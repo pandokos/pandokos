@@ -34,8 +34,9 @@ func TestTenantExportOfPolicies(t *testing.T) {
 	scopes := []string{"s-" + invented("q"), "s-" + invented("q")}
 	w.rec.people(name)
 	w.rec.addresses(address)
+	w.rec.emails(mail)
 
-	w.putPolicy(t, "strict", obj{"default": true, "description": "the default",
+	w.putPolicy(t, "strict", obj{"default": true, "description": "the default", "kinds": []string{"email", "phone", "person", "address"},
 		"patterns": []obj{{"label": "CASE", "expression": expression}}, "terms": terms("PROJECT", term), "allow": []string{allowed}})
 	policies := []string{"second", "strict"}
 	w.putPolicy(t, "second", obj{"kinds": []string{"email"}})

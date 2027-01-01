@@ -93,9 +93,6 @@ packages:
     - internal/modules/pseudonymization/detect
     - internal/modules/pseudonymization/jsontext
     - internal/modules/pseudonymization/migrations
-    - internal/modules/pseudonymization/names
-    - internal/modules/pseudonymization/names/namesgen
-    - internal/modules/pseudonymization/pattern
     - internal/modules/pseudonymization/perm
     - internal/modules/pseudonymization/policy
     - internal/modules/pseudonymization/psadmin
@@ -105,8 +102,6 @@ packages:
     - internal/modules/pseudonymization/psstore
     - internal/modules/pseudonymization/queries
     - internal/modules/pseudonymization/recognizer
-    - internal/modules/pseudonymization/role
-    - internal/modules/pseudonymization/rules
     - internal/modules/pseudonymization/scope
     - internal/modules/pseudonymization/token
   shell:

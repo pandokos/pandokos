@@ -112,7 +112,7 @@ func TestRecognizerSidecar(t *testing.T) {
 					}
 				}
 				res := mapAt(side, "resources")
-				if str(res, "requests", "memory") != "600Mi" || str(res, "limits", "memory") != "600Mi" ||
+				if str(res, "requests", "memory") != "1000Mi" || str(res, "limits", "memory") != "1000Mi" ||
 					fmt.Sprint(at(res, "requests", "cpu")) != "1" || at(res, "limits", "cpu") != nil {
 					t.Errorf("resources: %v", res)
 				}
@@ -147,10 +147,10 @@ func TestRecognizerSidecar(t *testing.T) {
 	// pods with the sidecar, in split too, where the file is read by the worker, which has no address.
 	t.Run("the digest and the timeout", func(t *testing.T) {
 		digest := "sha256:" + strings.Repeat("cd", 32)
-		set := []string{"recognizer.enabled=true", "config.pseudonymization.recognizer.model_digest=" + digest,
+		set := []string{"recognizer.enabled=true", "config.pseudonymization.recognizer.digest=" + digest,
 			"config.pseudonymization.recognizer.request_timeout=20s"}
 		single := Render(t, "single.yaml", set...)
-		if got := str(configOf(t, single), "pseudonymization", "recognizer", "model_digest"); got != digest {
+		if got := str(configOf(t, single), "pseudonymization", "recognizer", "digest"); got != digest {
 			t.Errorf("single: the file has the digest %q", got)
 		}
 		for f, deployments := range map[string][]string{"split.yaml": {"pandokos-gateway", "pandokos-admin"}} {
@@ -162,7 +162,7 @@ func TestRecognizerSidecar(t *testing.T) {
 				for _, e := range list(named(o, "pandokos"), "env") {
 					env[str(e, "name")] = str(e, "value")
 				}
-				got := [2]string{env["PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_MODEL_DIGEST"], env["PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_REQUEST_TIMEOUT"]}
+				got := [2]string{env["PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_DIGEST"], env["PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_REQUEST_TIMEOUT"]}
 				want := [2]string{}
 				if serving && slices.Contains(deployments, o.Name) {
 					with++

@@ -85,7 +85,7 @@ func TestClientCanary(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = metrics.Shutdown(context.Background()) })
 
-	target := answering(t, http.StatusOK, answerOf(digestA, ""))
+	target := answering(t, http.StatusOK, replyOf(digestA, found()))
 	quoted := strconv.Quote(all)
 	echo := func(status int, body string) func(http.ResponseWriter, *http.Request) {
 		return func(w http.ResponseWriter, _ *http.Request) {
@@ -97,12 +97,12 @@ func TestClientCanary(t *testing.T) {
 		h    func(http.ResponseWriter, *http.Request)
 		want error
 	}{
-		"an error body":         {echo(400, `{"error":{"code":"invalid_request","message":`+quoted+`}}`), recognizer.ErrInvalidResponse},
+		"an error body":         {echo(400, `{"error":{"code":"invalid_request","message":`+quoted+`}}`), recognizer.ErrRefused},
 		"an error code":         {echo(500, `{"error":{"code":`+quoted+`,"message":`+quoted+`}}`), recognizer.ErrUnavailable},
 		"a body that is text":   {echo(503, all), recognizer.ErrUnavailable},
-		"a broken document":     {echo(200, `{"results":[{"spans":[{"start":`+quoted), recognizer.ErrInvalidResponse},
+		"a broken document":     {echo(200, `{"results":[{"findings":[{"start":`+quoted), recognizer.ErrInvalidResponse},
 		"a wrong type":          {echo(200, `{"results":`+quoted+`}`), recognizer.ErrInvalidResponse},
-		"a wrong span":          {echo(200, answerOf(digestA, `{"start":`+quoted+`,"end":1}`)), recognizer.ErrInvalidResponse},
+		"a wrong span":          {echo(200, replyOf(digestA, found(`{"start":`+quoted+`,"end":1}`))), recognizer.ErrInvalidResponse},
 		"a number out of reach": {echo(200, `{"model":{"name":`+quoted+`},"results":1e999999}`), recognizer.ErrInvalidResponse},
 		"the content type": {func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "text/"+values[5])
@@ -139,7 +139,7 @@ func TestClientCanary(t *testing.T) {
 				}
 			})
 			ctx, span := provider.Tracer("test").Start(context.Background(), "call")
-			_, err := client.Analyze(ctx, []string{text})
+			_, err := client.Ask(ctx, question([]string{"person"}, text))
 			span.End()
 			if !errors.Is(err, c.want) {
 				t.Fatalf("%d seen; the error is not %v", len(seen), c.want)
@@ -224,9 +224,9 @@ func TestNoFormattedBodies(t *testing.T) {
 			return true
 		})
 	}
-	for _, want := range []string{"client.go", "contract.go", "errors.go", "decode.go"} {
+	for _, want := range []string{"ask.go", "catalogue.go", "client.go", "contract.go", "decode.go", "errors.go"} {
 		if !seen[want] {
-			t.Errorf("the package has no %s (step C6 writes it)", want)
+			t.Errorf("the package has no %s", want)
 		}
 	}
 }

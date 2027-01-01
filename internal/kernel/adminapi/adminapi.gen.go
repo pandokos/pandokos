@@ -53,13 +53,15 @@ var (
 	re28 = regexp.MustCompile("^([A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2})?$")
 	re29 = regexp.MustCompile("^p[a-z2-7]{16}$")
 	re30 = regexp.MustCompile("^(0|[1-9][0-9]{0,6})(\\.[0-9]{1,12})?$")
-	re31 = regexp.MustCompile("^[a-z0-9][a-z0-9_.-]{0,62}$")
-	re32 = regexp.MustCompile("^([a-z0-9][a-z0-9_.-]{0,62})?$")
-	re33 = regexp.MustCompile("^t[a-z2-7]{16}$")
-	re34 = regexp.MustCompile("^[a-z_]+\\.([a-z_]+)?$")
-	re35 = regexp.MustCompile("^[a-z_]{1,64}$")
-	re36 = regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$")
-	re37 = regexp.MustCompile("^(provider|model|caller|key)(,(provider|model|caller|key)){0,3}$")
+	re31 = regexp.MustCompile("^[a-z]{2}$")
+	re32 = regexp.MustCompile("^[A-Z]{2}$")
+	re33 = regexp.MustCompile("^[a-z0-9][a-z0-9_.-]{0,62}$")
+	re34 = regexp.MustCompile("^([a-z0-9][a-z0-9_.-]{0,62})?$")
+	re35 = regexp.MustCompile("^t[a-z2-7]{16}$")
+	re36 = regexp.MustCompile("^[a-z_]+\\.([a-z_]+)?$")
+	re37 = regexp.MustCompile("^[a-z_]{1,64}$")
+	re38 = regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$")
+	re39 = regexp.MustCompile("^(provider|model|caller|key)(,(provider|model|caller|key)){0,3}$")
 )
 
 // AccountPolicy is a schema of the administration API.
@@ -1924,7 +1926,7 @@ func (v *ErasedValue) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "text", Message: "length must be at most 512"})
 	}
 	if v.Kind != "" && !v.Kind.Valid() {
-		errs = append(errs, FieldError{Field: "kind", Message: "must be one of name, address, email, phone, tax_code, iban, card, vat, text, other"})
+		errs = append(errs, FieldError{Field: "kind", Message: "must be one of name, address, place, email, phone, card, bank_account, tax_code, vat, identity_document, id_code, date, organization, account, secret, network_address, url, coordinates, vehicle, iban, text, other"})
 	}
 	return errs
 }
@@ -7645,9 +7647,12 @@ func (v ProblemCode) Valid() bool {
 
 // ProtectRequest is a schema of the administration API.
 type ProtectRequest struct {
-	Scope  string                 `json:"scope"`
-	Texts  []ProtectText          `json:"texts"`
-	Detect PseudonymizationDetect `json:"detect,omitempty"`
+	Scope string        `json:"scope"`
+	Texts []ProtectText `json:"texts"`
+	// The language of the texts; left out, that of the tenant.
+	Language string `json:"language,omitempty"`
+	// The country of the texts; left out, that of the tenant.
+	Country string `json:"country,omitempty"`
 }
 
 var requiredProtectRequest = []string{"scope", "texts"}
@@ -7671,8 +7676,11 @@ func (v *ProtectRequest) Validate() []FieldError {
 			errs = append(errs, FieldError{Field: "texts[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
 		}
 	}
-	if v.Detect != "" && !v.Detect.Valid() {
-		errs = append(errs, FieldError{Field: "detect", Message: "must be one of all, known"})
+	if v.Language != "" && !re31.MatchString(v.Language) {
+		errs = append(errs, FieldError{Field: "language", Message: "must match ^[a-z]{2}$"})
+	}
+	if v.Country != "" && !re32.MatchString(v.Country) {
+		errs = append(errs, FieldError{Field: "country", Message: "must match ^[A-Z]{2}$"})
 	}
 	return errs
 }
@@ -7816,7 +7824,7 @@ func (v *ProviderCreate) Validate() []FieldError {
 	if runeCount(v.Description) > 500 {
 		errs = append(errs, FieldError{Field: "description", Message: "length must be at most 500"})
 	}
-	if v.DatasetProvider != "" && !re31.MatchString(v.DatasetProvider) {
+	if v.DatasetProvider != "" && !re33.MatchString(v.DatasetProvider) {
 		errs = append(errs, FieldError{Field: "dataset_provider", Message: "must match ^[a-z0-9][a-z0-9_.-]{0,62}$"})
 	}
 	if v.StreamUsageOption != "" && !v.StreamUsageOption.Valid() {
@@ -7877,7 +7885,7 @@ func (v *ProviderUpdate) Validate() []FieldError {
 	if v.Enabled.Set {
 	}
 	if v.DatasetProvider.Set {
-		if !re32.MatchString(v.DatasetProvider.Value) {
+		if !re34.MatchString(v.DatasetProvider.Value) {
 			errs = append(errs, FieldError{Field: "dataset_provider", Message: "must match ^([a-z0-9][a-z0-9_.-]{0,62})?$"})
 		}
 	}
@@ -7990,22 +7998,57 @@ func (v *PseudonymizationBindingList) Validate() []FieldError {
 	return errs
 }
 
-// PseudonymizationDetect is an enumeration of the administration API.
-type PseudonymizationDetect string
+// PseudonymizationCatalogue is a schema of the administration API.
+type PseudonymizationCatalogue struct {
+	Recognizer PseudonymizationRecognizerState `json:"recognizer"`
+	// The identity of the recognizer; absent when none was read.
+	Digest    string                          `json:"digest,omitempty"`
+	Languages []string                        `json:"languages"`
+	Countries []string                        `json:"countries"`
+	Kinds     []PseudonymizationCatalogueKind `json:"kinds"`
+}
 
-// Values of PseudonymizationDetect.
-const (
-	PseudonymizationDetectAll   PseudonymizationDetect = "all"
-	PseudonymizationDetectKnown PseudonymizationDetect = "known"
-)
+var requiredPseudonymizationCatalogue = []string{"recognizer", "languages", "countries", "kinds"}
 
-// Valid reports whether v is a value of the enumeration.
-func (v PseudonymizationDetect) Valid() bool {
-	switch v {
-	case PseudonymizationDetectAll, PseudonymizationDetectKnown:
-		return true
+var nestedPseudonymizationCatalogue = []nestedSpec{{Name: "kinds", Many: true, Required: requiredPseudonymizationCatalogueKind, Nested: nestedPseudonymizationCatalogueKind}}
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *PseudonymizationCatalogue) Validate() []FieldError {
+	var errs []FieldError
+	if !v.Recognizer.Valid() {
+		errs = append(errs, FieldError{Field: "recognizer", Message: "must be one of not_configured, unavailable, available"})
 	}
-	return false
+	for i := range v.Kinds {
+		for _, e := range v.Kinds[i].Validate() {
+			errs = append(errs, FieldError{Field: "kinds[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
+		}
+	}
+	return errs
+}
+
+// PseudonymizationCatalogueKind is a schema of the administration API.
+type PseudonymizationCatalogueKind struct {
+	Kind  string                    `json:"kind"`
+	Level PseudonymizationKindLevel `json:"level"`
+	// Pairs as it-IT.
+	Measured []string `json:"measured,omitempty"`
+	// Of a national kind: where it exists.
+	Countries []string `json:"countries,omitempty"`
+	// Whether a policy of this tenant can list it now.
+	Listable bool `json:"listable"`
+}
+
+var requiredPseudonymizationCatalogueKind = []string{"kind", "level", "listable"}
+
+var nestedPseudonymizationCatalogueKind []nestedSpec
+
+// Validate returns the rules of the document that v breaks. A message never repeats a value.
+func (v *PseudonymizationCatalogueKind) Validate() []FieldError {
+	var errs []FieldError
+	if !v.Level.Valid() {
+		errs = append(errs, FieldError{Field: "level", Message: "must be one of measured, declared"})
+	}
+	return errs
 }
 
 // PseudonymizationKind is an enumeration of the administration API.
@@ -8013,58 +8056,52 @@ type PseudonymizationKind string
 
 // Values of PseudonymizationKind.
 const (
-	PseudonymizationKindName    PseudonymizationKind = "name"
-	PseudonymizationKindAddress PseudonymizationKind = "address"
-	PseudonymizationKindEmail   PseudonymizationKind = "email"
-	PseudonymizationKindPhone   PseudonymizationKind = "phone"
-	PseudonymizationKindTaxCode PseudonymizationKind = "tax_code"
-	PseudonymizationKindIban    PseudonymizationKind = "iban"
-	PseudonymizationKindCard    PseudonymizationKind = "card"
-	PseudonymizationKindVat     PseudonymizationKind = "vat"
-	PseudonymizationKindText    PseudonymizationKind = "text"
-	PseudonymizationKindOther   PseudonymizationKind = "other"
+	PseudonymizationKindName             PseudonymizationKind = "name"
+	PseudonymizationKindAddress          PseudonymizationKind = "address"
+	PseudonymizationKindPlace            PseudonymizationKind = "place"
+	PseudonymizationKindEmail            PseudonymizationKind = "email"
+	PseudonymizationKindPhone            PseudonymizationKind = "phone"
+	PseudonymizationKindCard             PseudonymizationKind = "card"
+	PseudonymizationKindBankAccount      PseudonymizationKind = "bank_account"
+	PseudonymizationKindTaxCode          PseudonymizationKind = "tax_code"
+	PseudonymizationKindVat              PseudonymizationKind = "vat"
+	PseudonymizationKindIdentityDocument PseudonymizationKind = "identity_document"
+	PseudonymizationKindIdCode           PseudonymizationKind = "id_code"
+	PseudonymizationKindDate             PseudonymizationKind = "date"
+	PseudonymizationKindOrganization     PseudonymizationKind = "organization"
+	PseudonymizationKindAccount          PseudonymizationKind = "account"
+	PseudonymizationKindSecret           PseudonymizationKind = "secret"
+	PseudonymizationKindNetworkAddress   PseudonymizationKind = "network_address"
+	PseudonymizationKindURL              PseudonymizationKind = "url"
+	PseudonymizationKindCoordinates      PseudonymizationKind = "coordinates"
+	PseudonymizationKindVehicle          PseudonymizationKind = "vehicle"
+	PseudonymizationKindIban             PseudonymizationKind = "iban"
+	PseudonymizationKindText             PseudonymizationKind = "text"
+	PseudonymizationKindOther            PseudonymizationKind = "other"
 )
 
 // Valid reports whether v is a value of the enumeration.
 func (v PseudonymizationKind) Valid() bool {
 	switch v {
-	case PseudonymizationKindName, PseudonymizationKindAddress, PseudonymizationKindEmail, PseudonymizationKindPhone, PseudonymizationKindTaxCode, PseudonymizationKindIban, PseudonymizationKindCard, PseudonymizationKindVat, PseudonymizationKindText, PseudonymizationKindOther:
+	case PseudonymizationKindName, PseudonymizationKindAddress, PseudonymizationKindPlace, PseudonymizationKindEmail, PseudonymizationKindPhone, PseudonymizationKindCard, PseudonymizationKindBankAccount, PseudonymizationKindTaxCode, PseudonymizationKindVat, PseudonymizationKindIdentityDocument, PseudonymizationKindIdCode, PseudonymizationKindDate, PseudonymizationKindOrganization, PseudonymizationKindAccount, PseudonymizationKindSecret, PseudonymizationKindNetworkAddress, PseudonymizationKindURL, PseudonymizationKindCoordinates, PseudonymizationKindVehicle, PseudonymizationKindIban, PseudonymizationKindText, PseudonymizationKindOther:
 		return true
 	}
 	return false
 }
 
-// PseudonymizationLabels is an enumeration of the administration API.
-type PseudonymizationLabels string
+// PseudonymizationKindLevel is an enumeration of the administration API.
+type PseudonymizationKindLevel string
 
-// Values of PseudonymizationLabels.
+// Values of PseudonymizationKindLevel.
 const (
-	PseudonymizationLabelsEn PseudonymizationLabels = "en"
-	PseudonymizationLabelsIt PseudonymizationLabels = "it"
+	PseudonymizationKindLevelMeasured PseudonymizationKindLevel = "measured"
+	PseudonymizationKindLevelDeclared PseudonymizationKindLevel = "declared"
 )
 
 // Valid reports whether v is a value of the enumeration.
-func (v PseudonymizationLabels) Valid() bool {
+func (v PseudonymizationKindLevel) Valid() bool {
 	switch v {
-	case PseudonymizationLabelsEn, PseudonymizationLabelsIt:
-		return true
-	}
-	return false
-}
-
-// PseudonymizationOrdinaryWords is an enumeration of the administration API.
-type PseudonymizationOrdinaryWords string
-
-// Values of PseudonymizationOrdinaryWords.
-const (
-	PseudonymizationOrdinaryWordsSecondSign PseudonymizationOrdinaryWords = "second_sign"
-	PseudonymizationOrdinaryWordsAlways     PseudonymizationOrdinaryWords = "always"
-)
-
-// Valid reports whether v is a value of the enumeration.
-func (v PseudonymizationOrdinaryWords) Valid() bool {
-	switch v {
-	case PseudonymizationOrdinaryWordsSecondSign, PseudonymizationOrdinaryWordsAlways:
+	case PseudonymizationKindLevelMeasured, PseudonymizationKindLevelDeclared:
 		return true
 	}
 	return false
@@ -8142,15 +8179,18 @@ func (v *PseudonymizationPattern) Validate() []FieldError {
 
 // PseudonymizationPolicy is a schema of the administration API.
 type PseudonymizationPolicy struct {
-	Name          string                        `json:"name"`
-	Description   string                        `json:"description"`
-	Default       bool                          `json:"default"`
-	Kinds         []PseudonymizationPolicyKind  `json:"kinds"`
-	OrdinaryWords PseudonymizationOrdinaryWords `json:"ordinary_words"`
-	Labels        PseudonymizationLabels        `json:"labels"`
-	Unreadable    PseudonymizationUnreadable    `json:"unreadable"`
-	ExemptModels  []string                      `json:"exempt_models"`
-	Analyse       PseudonymizationAnalyse       `json:"analyse"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Default     bool   `json:"default"`
+	// A policy written before release 1.0 may hold name or iban.
+	Kinds []string `json:"kinds"`
+	// Whether the installation can apply the policy now.
+	Usable bool `json:"usable"`
+	// Why it cannot: recognizer_not_configured, recognizer_unavailable, kind_unknown, country_required or label_reserved.
+	UnusableReason string                     `json:"unusable_reason,omitempty"`
+	Unreadable     PseudonymizationUnreadable `json:"unreadable"`
+	ExemptModels   []string                   `json:"exempt_models"`
+	Analyse        PseudonymizationAnalyse    `json:"analyse"`
 	// A call through the gateway must name a scope.
 	ScopeRequired bool `json:"scope_required"`
 	PatternCount  int  `json:"pattern_count"`
@@ -8164,24 +8204,13 @@ type PseudonymizationPolicy struct {
 	UpdatedAt     time.Time `json:"updated_at"`
 }
 
-var requiredPseudonymizationPolicy = []string{"name", "description", "default", "kinds", "ordinary_words", "labels", "unreadable", "exempt_models", "analyse", "scope_required", "pattern_count", "term_count", "allow_count", "content_lost", "version", "bound_accounts", "created_at", "updated_at"}
+var requiredPseudonymizationPolicy = []string{"name", "description", "default", "kinds", "usable", "unreadable", "exempt_models", "analyse", "scope_required", "pattern_count", "term_count", "allow_count", "content_lost", "version", "bound_accounts", "created_at", "updated_at"}
 
 var nestedPseudonymizationPolicy []nestedSpec
 
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PseudonymizationPolicy) Validate() []FieldError {
 	var errs []FieldError
-	for _, item := range v.Kinds {
-		if !item.Valid() {
-			errs = append(errs, FieldError{Field: "kinds", Message: "every item must be one of email, phone, tax_code, iban, card, vat, name, address"})
-		}
-	}
-	if !v.OrdinaryWords.Valid() {
-		errs = append(errs, FieldError{Field: "ordinary_words", Message: "must be one of second_sign, always"})
-	}
-	if !v.Labels.Valid() {
-		errs = append(errs, FieldError{Field: "labels", Message: "must be one of en, it"})
-	}
 	if !v.Unreadable.Valid() {
 		errs = append(errs, FieldError{Field: "unreadable", Message: "must be one of refuse, allow"})
 	}
@@ -8228,20 +8257,31 @@ type PseudonymizationPolicyKind string
 
 // Values of PseudonymizationPolicyKind.
 const (
-	PseudonymizationPolicyKindEmail   PseudonymizationPolicyKind = "email"
-	PseudonymizationPolicyKindPhone   PseudonymizationPolicyKind = "phone"
-	PseudonymizationPolicyKindTaxCode PseudonymizationPolicyKind = "tax_code"
-	PseudonymizationPolicyKindIban    PseudonymizationPolicyKind = "iban"
-	PseudonymizationPolicyKindCard    PseudonymizationPolicyKind = "card"
-	PseudonymizationPolicyKindVat     PseudonymizationPolicyKind = "vat"
-	PseudonymizationPolicyKindName    PseudonymizationPolicyKind = "name"
-	PseudonymizationPolicyKindAddress PseudonymizationPolicyKind = "address"
+	PseudonymizationPolicyKindPerson           PseudonymizationPolicyKind = "person"
+	PseudonymizationPolicyKindAddress          PseudonymizationPolicyKind = "address"
+	PseudonymizationPolicyKindPlace            PseudonymizationPolicyKind = "place"
+	PseudonymizationPolicyKindEmail            PseudonymizationPolicyKind = "email"
+	PseudonymizationPolicyKindPhone            PseudonymizationPolicyKind = "phone"
+	PseudonymizationPolicyKindCard             PseudonymizationPolicyKind = "card"
+	PseudonymizationPolicyKindBankAccount      PseudonymizationPolicyKind = "bank_account"
+	PseudonymizationPolicyKindTaxCode          PseudonymizationPolicyKind = "tax_code"
+	PseudonymizationPolicyKindVat              PseudonymizationPolicyKind = "vat"
+	PseudonymizationPolicyKindIdentityDocument PseudonymizationPolicyKind = "identity_document"
+	PseudonymizationPolicyKindIdCode           PseudonymizationPolicyKind = "id_code"
+	PseudonymizationPolicyKindDate             PseudonymizationPolicyKind = "date"
+	PseudonymizationPolicyKindOrganization     PseudonymizationPolicyKind = "organization"
+	PseudonymizationPolicyKindAccount          PseudonymizationPolicyKind = "account"
+	PseudonymizationPolicyKindSecret           PseudonymizationPolicyKind = "secret"
+	PseudonymizationPolicyKindNetworkAddress   PseudonymizationPolicyKind = "network_address"
+	PseudonymizationPolicyKindURL              PseudonymizationPolicyKind = "url"
+	PseudonymizationPolicyKindCoordinates      PseudonymizationPolicyKind = "coordinates"
+	PseudonymizationPolicyKindVehicle          PseudonymizationPolicyKind = "vehicle"
 )
 
 // Valid reports whether v is a value of the enumeration.
 func (v PseudonymizationPolicyKind) Valid() bool {
 	switch v {
-	case PseudonymizationPolicyKindEmail, PseudonymizationPolicyKindPhone, PseudonymizationPolicyKindTaxCode, PseudonymizationPolicyKindIban, PseudonymizationPolicyKindCard, PseudonymizationPolicyKindVat, PseudonymizationPolicyKindName, PseudonymizationPolicyKindAddress:
+	case PseudonymizationPolicyKindPerson, PseudonymizationPolicyKindAddress, PseudonymizationPolicyKindPlace, PseudonymizationPolicyKindEmail, PseudonymizationPolicyKindPhone, PseudonymizationPolicyKindCard, PseudonymizationPolicyKindBankAccount, PseudonymizationPolicyKindTaxCode, PseudonymizationPolicyKindVat, PseudonymizationPolicyKindIdentityDocument, PseudonymizationPolicyKindIdCode, PseudonymizationPolicyKindDate, PseudonymizationPolicyKindOrganization, PseudonymizationPolicyKindAccount, PseudonymizationPolicyKindSecret, PseudonymizationPolicyKindNetworkAddress, PseudonymizationPolicyKindURL, PseudonymizationPolicyKindCoordinates, PseudonymizationPolicyKindVehicle:
 		return true
 	}
 	return false
@@ -8273,13 +8313,11 @@ type PseudonymizationPolicyRequest struct {
 	// At most 500 characters. It must hold no personal data.
 	Description string `json:"description,omitempty"`
 	Default     bool   `json:"default,omitempty"`
-	// Left out means all of them; an empty list means none. address needs name.
-	Kinds         []PseudonymizationPolicyKind  `json:"kinds,omitzero"`
-	OrdinaryWords PseudonymizationOrdinaryWords `json:"ordinary_words,omitempty"`
-	Labels        PseudonymizationLabels        `json:"labels,omitempty"`
-	Unreadable    PseudonymizationUnreadable    `json:"unreadable,omitempty"`
-	ExemptModels  []string                      `json:"exempt_models,omitempty"`
-	Analyse       PseudonymizationAnalyse       `json:"analyse,omitempty"`
+	// Required. An empty list means known values and the rules of the tenant only.
+	Kinds        []PseudonymizationPolicyKind `json:"kinds"`
+	Unreadable   PseudonymizationUnreadable   `json:"unreadable,omitempty"`
+	ExemptModels []string                     `json:"exempt_models,omitempty"`
+	Analyse      PseudonymizationAnalyse      `json:"analyse,omitempty"`
 	// A call through the gateway must name a scope. Left out means true; false, for callers whose calls store nothing, needs weaken.
 	ScopeRequired bool                      `json:"scope_required"`
 	Patterns      []PseudonymizationPattern `json:"patterns,omitempty"`
@@ -8287,7 +8325,7 @@ type PseudonymizationPolicyRequest struct {
 	Allow         []string                  `json:"allow,omitempty"`
 }
 
-var requiredPseudonymizationPolicyRequest = []string{}
+var requiredPseudonymizationPolicyRequest = []string{"kinds"}
 
 var nestedPseudonymizationPolicyRequest = []nestedSpec{{Name: "patterns", Many: true, Required: requiredPseudonymizationPattern, Nested: nestedPseudonymizationPattern}, {Name: "terms", Many: true, Required: requiredPseudonymizationTerms, Nested: nestedPseudonymizationTerms}}
 
@@ -8299,14 +8337,8 @@ func (v *PseudonymizationPolicyRequest) Validate() []FieldError {
 	var errs []FieldError
 	for _, item := range v.Kinds {
 		if !item.Valid() {
-			errs = append(errs, FieldError{Field: "kinds", Message: "every item must be one of email, phone, tax_code, iban, card, vat, name, address"})
+			errs = append(errs, FieldError{Field: "kinds", Message: "every item must be one of person, address, place, email, phone, card, bank_account, tax_code, vat, identity_document, id_code, date, organization, account, secret, network_address, url, coordinates, vehicle"})
 		}
-	}
-	if v.OrdinaryWords != "" && !v.OrdinaryWords.Valid() {
-		errs = append(errs, FieldError{Field: "ordinary_words", Message: "must be one of second_sign, always"})
-	}
-	if v.Labels != "" && !v.Labels.Valid() {
-		errs = append(errs, FieldError{Field: "labels", Message: "must be one of en, it"})
 	}
 	if v.Unreadable != "" && !v.Unreadable.Valid() {
 		errs = append(errs, FieldError{Field: "unreadable", Message: "must be one of refuse, allow"})
@@ -8347,6 +8379,25 @@ const (
 func (v PseudonymizationPolicySource) Valid() bool {
 	switch v {
 	case PseudonymizationPolicySourceBinding, PseudonymizationPolicySourceDefault, PseudonymizationPolicySourceExempt, PseudonymizationPolicySourceNone:
+		return true
+	}
+	return false
+}
+
+// PseudonymizationRecognizerState is an enumeration of the administration API.
+type PseudonymizationRecognizerState string
+
+// Values of PseudonymizationRecognizerState.
+const (
+	PseudonymizationRecognizerStateNotConfigured PseudonymizationRecognizerState = "not_configured"
+	PseudonymizationRecognizerStateUnavailable   PseudonymizationRecognizerState = "unavailable"
+	PseudonymizationRecognizerStateAvailable     PseudonymizationRecognizerState = "available"
+)
+
+// Valid reports whether v is a value of the enumeration.
+func (v PseudonymizationRecognizerState) Valid() bool {
+	switch v {
+	case PseudonymizationRecognizerStateNotConfigured, PseudonymizationRecognizerStateUnavailable, PseudonymizationRecognizerStateAvailable:
 		return true
 	}
 	return false
@@ -8433,6 +8484,10 @@ type PseudonymizationSettings struct {
 	ExportHeadersSet bool `json:"export_headers_set"`
 	// The destination of the organization, used when the tenant has none.
 	OrganizationExportEndpoint string `json:"organization_export_endpoint,omitempty"`
+	// The language of the tenant; absent when it has none.
+	Language Nullable[string] `json:"language,omitzero"`
+	// The country of the tenant; absent when it has none.
+	Country Nullable[string] `json:"country,omitzero"`
 }
 
 var requiredPseudonymizationSettings = []string{"default_restore", "default_similar_words", "export_enabled", "export_headers_set"}
@@ -8460,6 +8515,10 @@ type PseudonymizationSettingsUpdate struct {
 	ExportEndpoint Optional[string] `json:"export_endpoint,omitzero"`
 	// Headers sent to the destination, secrets; empty removes them. Given again whenever the endpoint changes.
 	ExportHeaders Optional[map[string]string] `json:"export_headers,omitzero"`
+	// Two lower-case letters; null clears.
+	Language Nullable[string] `json:"language,omitzero"`
+	// Two capitals; null clears.
+	Country Nullable[string] `json:"country,omitzero"`
 }
 
 var requiredPseudonymizationSettingsUpdate = []string{}
@@ -8501,6 +8560,12 @@ func (v *PseudonymizationSettingsUpdate) Validate() []FieldError {
 				errs = append(errs, FieldError{Field: "export_headers", Message: "length must be at most 4096"})
 			}
 		}
+	}
+	if v.Language.Set && !v.Language.Null && !re31.MatchString(v.Language.Value) {
+		errs = append(errs, FieldError{Field: "language", Message: "must match ^[a-z]{2}$"})
+	}
+	if v.Country.Set && !v.Country.Null && !re32.MatchString(v.Country.Value) {
+		errs = append(errs, FieldError{Field: "country", Message: "must match ^[A-Z]{2}$"})
 	}
 	return errs
 }
@@ -11054,7 +11119,7 @@ var nestedValueCount []nestedSpec
 func (v *ValueCount) Validate() []FieldError {
 	var errs []FieldError
 	if !v.Kind.Valid() {
-		errs = append(errs, FieldError{Field: "kind", Message: "must be one of name, address, email, phone, tax_code, iban, card, vat, text, other"})
+		errs = append(errs, FieldError{Field: "kind", Message: "must be one of name, address, place, email, phone, card, bank_account, tax_code, vat, identity_document, id_code, date, organization, account, secret, network_address, url, coordinates, vehicle, iban, text, other"})
 	}
 	return errs
 }
@@ -11064,7 +11129,7 @@ type VaultValue struct {
 	ScopeID string `json:"scope_id"`
 	// The name of the scope.
 	Scope string `json:"scope"`
-	// With its brackets. A label is written in English; a token in Italian names the same value. A token of a person holds several words, each a line.
+	// With its brackets. A token of a person holds several words, each a line.
 	Token string `json:"token"`
 	Kind  string `json:"kind"`
 	// What restore gives for this token alone.
@@ -11170,7 +11235,7 @@ var nestedVirtualKey []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *VirtualKey) Validate() []FieldError {
 	var errs []FieldError
-	if !re33.MatchString(v.ID) {
+	if !re35.MatchString(v.ID) {
 		errs = append(errs, FieldError{Field: "id", Message: "must match ^t[a-z2-7]{16}$"})
 	}
 	if !re3.MatchString(v.TenantID) {
@@ -11549,6 +11614,7 @@ var Operations = []Operation{
 	{ID: "listPolicyBindings", Owner: "pseudonymization", Method: "GET", Path: "/v1/tenants/{tenant}/pseudonymization/bindings", Permission: "pseudonymization_policy:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
 	{ID: "checkTexts", Owner: "pseudonymization", Method: "POST", Path: "/v1/tenants/{tenant}/pseudonymization/check", Permission: "pseudonymization:protect", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}, CarriesValues: true},
 	{ID: "eraseValues", Owner: "pseudonymization", Method: "POST", Path: "/v1/tenants/{tenant}/pseudonymization/erase", Permission: "pseudonymization:manage", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}, CarriesValues: true},
+	{ID: "getPseudonymizationKinds", Owner: "pseudonymization", Method: "GET", Path: "/v1/tenants/{tenant}/pseudonymization/kinds", Permission: "pseudonymization:manage", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
 	{ID: "registerPeople", Owner: "pseudonymization", Method: "POST", Path: "/v1/tenants/{tenant}/pseudonymization/people/register", Permission: "pseudonymization:protect", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}, CarriesValues: true},
 	{ID: "removePeople", Owner: "pseudonymization", Method: "POST", Path: "/v1/tenants/{tenant}/pseudonymization/people/remove", Permission: "pseudonymization:protect", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}, CarriesValues: true},
 	{ID: "listPolicies", Owner: "pseudonymization", Method: "GET", Path: "/v1/tenants/{tenant}/pseudonymization/policies", Permission: "pseudonymization_policy:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
@@ -11596,8 +11662,8 @@ var Operations = []Operation{
 	{ID: "getUsageReport", Owner: "llm-gateway", Method: "GET", Path: "/v1/tenants/{tenant}/usage-report", Permission: "usage:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
 	{ID: "listVirtualKeys", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
 	{ID: "createVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys", Permission: "virtual_key:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}}},
-	{ID: "getVirtualKey", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys/{key}", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "key", Pattern: re33}}},
-	{ID: "revokeVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys/{key}/revoke", Permission: "virtual_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "key", Pattern: re33}}},
+	{ID: "getVirtualKey", Owner: "kernel", Method: "GET", Path: "/v1/tenants/{tenant}/virtual-keys/{key}", Permission: "virtual_key:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "key", Pattern: re35}}},
+	{ID: "revokeVirtualKey", Owner: "kernel", Method: "POST", Path: "/v1/tenants/{tenant}/virtual-keys/{key}/revoke", Permission: "virtual_key:revoke", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: true, PathParams: []PathParam{{Name: "tenant", Pattern: re3}, {Name: "key", Pattern: re35}}},
 	{ID: "listUsers", Owner: "kernel", Method: "GET", Path: "/v1/users", Permission: "user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{}},
 	{ID: "createUser", Owner: "kernel", Method: "POST", Path: "/v1/users", Permission: "user:write", Public: false, Idempotent: true, ReasonRequired: false, Status: 201, HasBody: true, PathParams: []PathParam{}},
 	{ID: "getUser", Owner: "kernel", Method: "GET", Path: "/v1/users/{user}", Permission: "user:read", Public: false, Idempotent: false, ReasonRequired: false, Status: 200, HasBody: false, PathParams: []PathParam{{Name: "user", Pattern: re3}}},
@@ -13337,6 +13403,11 @@ type EraseValuesInput struct {
 	Body   EraseRequest
 }
 
+// GetPseudonymizationKindsInput is the input of getPseudonymizationKinds.
+type GetPseudonymizationKindsInput struct {
+	Tenant string // path
+}
+
 // RegisterPeopleInput is the input of registerPeople.
 type RegisterPeopleInput struct {
 	Tenant string // path
@@ -14344,6 +14415,8 @@ type PseudonymizationServer interface {
 	CheckTexts(ctx context.Context, in CheckTextsInput) (*CheckResponse, error)
 	// EraseValues: POST /v1/tenants/{tenant}/pseudonymization/erase. Erase people, values, tokens or everything from a scope and its group
 	EraseValues(ctx context.Context, in EraseValuesInput) (*EraseResponse, error)
+	// GetPseudonymizationKinds: GET /v1/tenants/{tenant}/pseudonymization/kinds. List the kinds of personal data this installation finds
+	GetPseudonymizationKinds(ctx context.Context, in GetPseudonymizationKindsInput) (*PseudonymizationCatalogue, error)
 	// RegisterPeople: POST /v1/tenants/{tenant}/pseudonymization/people/register. Declare the people of a scope
 	RegisterPeople(ctx context.Context, in RegisterPeopleInput) (*RegisterResponse, error)
 	// RemovePeople: POST /v1/tenants/{tenant}/pseudonymization/people/remove. End the declaration of people; their tokens still restore
@@ -14842,7 +14915,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Action = v
 			}
-			if in.Action != "" && !re34.MatchString(in.Action) {
+			if in.Action != "" && !re36.MatchString(in.Action) {
 				errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
 			}
 			if v, ok := q["resource_type"]; ok {
@@ -14851,7 +14924,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ResourceType = v
 			}
-			if in.ResourceType != "" && !re35.MatchString(in.ResourceType) {
+			if in.ResourceType != "" && !re37.MatchString(in.ResourceType) {
 				errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
 			}
 			if v, ok := q["resource_id"]; ok {
@@ -14878,7 +14951,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ActorID = v
 			}
-			if in.ActorID != "" && !re36.MatchString(in.ActorID) {
+			if in.ActorID != "" && !re38.MatchString(in.ActorID) {
 				errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
 			}
 			if v, ok := q["outcome"]; ok {
@@ -16536,7 +16609,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Action = v
 			}
-			if in.Action != "" && !re34.MatchString(in.Action) {
+			if in.Action != "" && !re36.MatchString(in.Action) {
 				errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
 			}
 			if v, ok := q["resource_type"]; ok {
@@ -16545,7 +16618,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ResourceType = v
 			}
-			if in.ResourceType != "" && !re35.MatchString(in.ResourceType) {
+			if in.ResourceType != "" && !re37.MatchString(in.ResourceType) {
 				errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
 			}
 			if v, ok := q["resource_id"]; ok {
@@ -16572,7 +16645,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ActorID = v
 			}
-			if in.ActorID != "" && !re36.MatchString(in.ActorID) {
+			if in.ActorID != "" && !re38.MatchString(in.ActorID) {
 				errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
 			}
 			if v, ok := q["outcome"]; ok {
@@ -17614,7 +17687,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.Action = v
 			}
-			if in.Action != "" && !re34.MatchString(in.Action) {
+			if in.Action != "" && !re36.MatchString(in.Action) {
 				errs = append(errs, FieldError{Field: "action", Message: "must match ^[a-z_]+\\.([a-z_]+)?$"})
 			}
 			if v, ok := q["resource_type"]; ok {
@@ -17623,7 +17696,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ResourceType = v
 			}
-			if in.ResourceType != "" && !re35.MatchString(in.ResourceType) {
+			if in.ResourceType != "" && !re37.MatchString(in.ResourceType) {
 				errs = append(errs, FieldError{Field: "resource_type", Message: "must match ^[a-z_]{1,64}$"})
 			}
 			if v, ok := q["resource_id"]; ok {
@@ -17650,7 +17723,7 @@ func KernelRoutes(s KernelServer) Routes {
 				}
 				in.ActorID = v
 			}
-			if in.ActorID != "" && !re36.MatchString(in.ActorID) {
+			if in.ActorID != "" && !re38.MatchString(in.ActorID) {
 				errs = append(errs, FieldError{Field: "actor_id", Message: "must match ^[A-Za-z0-9_-]{1,64}$"})
 			}
 			if v, ok := q["outcome"]; ok {
@@ -23065,7 +23138,7 @@ func LlmGatewayRoutes(s LlmGatewayServer) Routes {
 				}
 				in.GroupBy = v
 			}
-			if in.GroupBy != "" && !re37.MatchString(in.GroupBy) {
+			if in.GroupBy != "" && !re39.MatchString(in.GroupBy) {
 				errs = append(errs, FieldError{Field: "group_by", Message: "must match ^(provider|model|caller|key)(,(provider|model|caller|key)){0,3}$"})
 			}
 			if v, ok := q["provider"]; ok {
@@ -23292,6 +23365,20 @@ func PseudonymizationRoutes(s PseudonymizationServer) Routes {
 				return
 			}
 			out, err := s.EraseValues(r.Context(), in)
+			if err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			writeJSON(w, 200, out)
+		},
+		"getPseudonymizationKinds": func(h *handler, op *Operation, w http.ResponseWriter, r *http.Request, params map[string]string) {
+			var in GetPseudonymizationKindsInput
+			in.Tenant = params["tenant"]
+			if _, err := parseQuery(r); err != nil {
+				h.fail(w, r, op, err)
+				return
+			}
+			out, err := s.GetPseudonymizationKinds(r.Context(), in)
 			if err != nil {
 				h.fail(w, r, op, err)
 				return
@@ -27049,6 +27136,16 @@ func (c *Client) EraseValues(ctx context.Context, in EraseValuesInput) (*EraseRe
 	q := url.Values{}
 	var out EraseResponse
 	if err := c.do(ctx, "POST", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/pseudonymization/erase", q, &in.Body, 200, &out, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetPseudonymizationKinds calls GET /v1/tenants/{tenant}/pseudonymization/kinds. List the kinds of personal data this installation finds
+func (c *Client) GetPseudonymizationKinds(ctx context.Context, in GetPseudonymizationKindsInput) (*PseudonymizationCatalogue, error) {
+	q := url.Values{}
+	var out PseudonymizationCatalogue
+	if err := c.do(ctx, "GET", "/v1/tenants/"+url.PathEscape(in.Tenant)+"/pseudonymization/kinds", q, nil, 200, &out, nil); err != nil {
 		return nil, err
 	}
 	return &out, nil

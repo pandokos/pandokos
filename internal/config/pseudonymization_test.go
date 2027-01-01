@@ -45,7 +45,7 @@ func TestRecognizerConfiguration(t *testing.T) {
 			"tls.client_key_file":  {"PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_TLS_CLIENT_KEY_FILE", ""},
 			"request_timeout":      {"PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_REQUEST_TIMEOUT", "10s"},
 			"max_request_bytes":    {"PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_MAX_REQUEST_BYTES", "262144"},
-			"model_digest":         {"PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_MODEL_DIGEST", ""},
+			"digest":               {"PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_DIGEST", ""},
 		}
 		found := 0
 		for _, k := range Keys() {
@@ -72,7 +72,7 @@ func TestRecognizerConfiguration(t *testing.T) {
 	t.Run("http", func(t *testing.T) {
 		c, _ := mustLoad(t, recognizerSource(t, map[string]string{
 			"address": "http://recognizer:8090", "local_networks": "172.31.254.3/29,fd00:1:2::9/64",
-			"request_timeout": "100ms", "max_request_bytes": "20480", "model_digest": "sha256:" + strings.Repeat("0a", 32),
+			"request_timeout": "100ms", "max_request_bytes": "20480", "digest": "sha256:" + strings.Repeat("0a", 32),
 		}))
 		r := c.Pseudonymization.Recognizer
 		want := []netip.Prefix{netip.MustParsePrefix("172.31.254.0/29"), netip.MustParsePrefix("fd00:1:2::/64")}
@@ -124,7 +124,7 @@ func TestRecognizerConfiguration(t *testing.T) {
 	t.Run("a key without the address", func(t *testing.T) {
 		for key, value := range map[string]string{
 			"local_networks": "10.0.0.0/8", "tls.ca_file": caFile, "tls.client_cert_file": certFile, "tls.client_key_file": keyFile,
-			"request_timeout": "11s", "max_request_bytes": "2048", "model_digest": "sha256:" + strings.Repeat("0a", 32),
+			"request_timeout": "11s", "max_request_bytes": "2048", "digest": "sha256:" + strings.Repeat("0a", 32),
 		} {
 			if msg := refused(t, map[string]string{key: value}, key, value); msg != "" && !strings.Contains(msg, recognizerKey+"address") {
 				t.Errorf("%s: %q does not name the address key", key, msg)
@@ -176,7 +176,7 @@ func TestRecognizerConfiguration(t *testing.T) {
 			"local_networks":    {"10.0.0.1", "10.0.0.0/33", "recognizer", "10.0.0.0/8,nothing"},
 			"request_timeout":   {"99ms", "121s", "0s", "-1s", "soon"},
 			"max_request_bytes": {"1023", "20479", "1048577", "0", "-1", "many"},
-			"model_digest": {strings.Repeat("0a", 32), "sha256:" + strings.Repeat("0a", 31), "sha256:" + strings.Repeat("0g", 32),
+			"digest": {strings.Repeat("0a", 32), "sha256:" + strings.Repeat("0a", 31), "sha256:" + strings.Repeat("0g", 32),
 				"sha512:" + strings.Repeat("0a", 32), "sha256:" + strings.Repeat("0a", 33)},
 		} {
 			for _, v := range values {

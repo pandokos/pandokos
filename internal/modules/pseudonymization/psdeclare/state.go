@@ -126,20 +126,16 @@ func (h *held) read(ctx context.Context, c *adminapi.Client, tenant string) erro
 // stored is a policy as the administration returns it, without its content.
 func stored(a adminapi.PseudonymizationPolicy) *policy.Policy {
 	p := &policy.Policy{Name: a.Name, Description: a.Description, Default: a.Default,
-		OrdinaryWords: string(a.OrdinaryWords), Unreadable: string(a.Unreadable), ExemptModels: a.ExemptModels,
+		Unreadable: string(a.Unreadable), ExemptModels: a.ExemptModels,
 		Analyse: string(a.Analyse), ScopeRequired: a.ScopeRequired}
-	kinds := make([]string, len(a.Kinds)) // never nil: a policy with no kind is not one with all of them
-	for i, k := range a.Kinds {
-		kinds[i] = string(k)
-	}
-	p.SetWritten(kinds, string(a.Labels))
+	p.SetWritten(a.Kinds)
 	return p
 }
 
 // written is a policy as a document writes it.
 func written(p *policy.Policy) Policy {
 	out := Policy{Name: p.Name, Description: p.Description, Default: p.Default, Kinds: kindNames(p),
-		OrdinaryWords: p.OrdinaryWords, Labels: string(p.Labels), Unreadable: p.Unreadable,
+		Unreadable:   p.Unreadable,
 		ExemptModels: declare.NonEmptyStrings(p.ExemptModels), Analyse: p.Analyse, ScopeRequired: &p.ScopeRequired,
 		Allow: declare.NonEmptyStrings(p.Content.Allow)}
 	for _, x := range p.Content.Patterns {

@@ -1,7 +1,6 @@
 package scope_test
 
 import (
-	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -11,7 +10,6 @@ import (
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
@@ -23,29 +21,10 @@ var (
 		{"Marco", "Rossin"}, {"Nicol\u00f2", "D'Angelo"}, {"Mario", "Rossin"},
 	}
 	listedFirst = []string{"mario", "marco", "maria", "enrico", "elisabetta", "rosa", "luca", "nicol\u00f2", "nicolo"}
-	listedLast  = []string{"rossi", "costa", "bianchi", "de luca", "d angelo"}
+	listedLast  = []string{"rossi", "costa", "bianchi", "de luca", "d'angelo"}
 	unlisted    = []string{"rossin", "enrcio", "maro", "bianchii", "betta"}
 	ordinary    = []string{"rosa", "costa", "rossi", "bianchi"}
 )
-
-// lists builds lists of names from words: the first names, the surnames and the ordinary words.
-func lists(t testing.TB, first, last, common []string) *names.Lists {
-	t.Helper()
-	data := func(words []string, n int) []byte {
-		var b strings.Builder
-		for _, w := range words {
-			fmt.Fprintf(&b, "%s\t%d\n", w, n)
-		}
-		return []byte(b.String())
-	}
-	l, err := names.Parse(data(first, 100), data(last, 100), nil, data(common, 500))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return l
-}
-
-func modelLists(t testing.TB) *names.Lists { return lists(t, listedFirst, listedLast, ordinary) }
 
 var unaccent = strings.NewReplacer("\u00e0", "a", "\u00e8", "e", "\u00e9", "e", "\u00ec", "i", "\u00f2", "o", "\u00f9", "u")
 
@@ -79,6 +58,7 @@ type spot struct {
 	kind, label    string
 	run            int
 	asNumber, part bool
+	family         bool
 }
 
 // box is one scope as the store holds it: the state, and the text to restore of each entry, kept from the plans.
@@ -90,8 +70,8 @@ type box struct {
 	more  []string             // words the stand-in of detection knows besides the invented people
 }
 
-func newBox(t testing.TB, l *names.Lists, o scope.Options) *box {
-	return &box{t: t, s: &scope.State{Options: o, Lists: l}, shown: map[scope.Ref]scope.Shown{}, words: map[scope.Ref]string{}}
+func newBox(t testing.TB, o scope.Options) *box {
+	return &box{t: t, s: &scope.State{Options: o}, shown: map[scope.Ref]scope.Shown{}, words: map[scope.Ref]string{}}
 }
 
 func (b *box) apply(p scope.Plan) {
@@ -142,7 +122,7 @@ func (b *box) detect(text string) (out []spot) {
 				run++
 			}
 			last = m[1]
-			out = append(out, spot{start: from + m[0], end: from + m[1], kind: "name", run: run})
+			out = append(out, spot{start: from + m[0], end: from + m[1], kind: "name", run: run, family: slices.Contains(listedLast, fold(w))})
 		}
 	}
 	at := 0
@@ -184,7 +164,7 @@ func (b *box) protect(in ...input) answer {
 		for _, s := range x.spots {
 			f = append(f, scope.Found{
 				Start: s.start, End: s.end, Kind: canon.Kind(s.kind), Label: s.label, Written: x.text[s.start:s.end],
-				AsNumber: s.asNumber, Part: s.part, NameRun: s.run,
+				AsNumber: s.asNumber, Part: s.part, NameRun: s.run, Family: s.family,
 			})
 		}
 		found = append(found, f)
@@ -253,12 +233,23 @@ func (b *box) register(p ...scope.Person) (scope.RegisterReport, error) {
 	return rep, err
 }
 
-// declare registers one person with names given as texts, and gives its number.
+// named is a declared name of these words: a first name and a listed surname as the two parts, each kept whole, and
+// anything else as a text.
+func named(words []string) scope.Name {
+	if len(words) > 1 {
+		if family := strings.Join(words[1:], " "); slices.Contains(listedLast, fold(family)) {
+			return scope.Name{Given: words[0], Family: family}
+		}
+	}
+	return scope.Name{Text: strings.Join(words, " ")}
+}
+
+// declare registers one person, and gives its number.
 func (b *box) declare(id string, fullNames ...string) int {
 	b.t.Helper()
 	p := scope.Person{ID: id}
 	for _, n := range fullNames {
-		p.Names = append(p.Names, scope.Name{Text: n})
+		p.Names = append(p.Names, named(strings.Fields(n)))
 	}
 	rep, err := b.register(p)
 	if err != nil {

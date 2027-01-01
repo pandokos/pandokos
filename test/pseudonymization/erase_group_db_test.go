@@ -19,7 +19,7 @@ func TestEraseAcrossRestoreModes(t *testing.T) {
 		{"people, exact into a normalized scope", "normalized", "exact", false, "named"},
 		{"tokens, exact into a normalized scope", "normalized", "exact", true, "named"},
 	} {
-		w := newWorld(t)
+		w := newWorld(t).detecting(t)
 		w.rec.people("Mario Zanetti")
 		w.must(t, "/scopes/configure", obj{"scope": "old", "restore": c.from}, nil)
 		w.must(t, "/scopes/configure", obj{"scope": "new", "restore": c.to}, nil)

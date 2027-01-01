@@ -42,8 +42,7 @@ func TestDocumentValidation(t *testing.T) {
   policies:
     - name: standard
       default: true
-      kinds: [email, phone, name, address]
-      labels: it
+      kinds: [email, phone, person, address]
       patterns:
         - {label: PRACTICE, expression: 'PR-[0-9]{6}'}
       terms:
@@ -64,17 +63,18 @@ func TestDocumentValidation(t *testing.T) {
 	one := func(members string) string { return "pseudonymization:\n  policies:\n    - " + members + "\n" }
 	for name, c := range map[string]struct{ doc, want string }{
 		"an unknown member":           {one("{name: a, extra: 1}"), "extra"},
-		"a name twice":                {"pseudonymization:\n  policies: [{name: a}, {name: a}]\n", "twice"},
-		"two defaults":                {"pseudonymization:\n  policies: [{name: a, default: true}, {name: b, default: true}]\n", "default"},
+		"a name twice":                {"pseudonymization:\n  policies: [{name: a, kinds: []}, {name: a, kinds: []}]\n", "twice"},
+		"two defaults":                {"pseudonymization:\n  policies: [{name: a, kinds: [], default: true}, {name: b, kinds: [], default: true}]\n", "default"},
 		"no name":                     {one("{default: true}"), "name"},
 		"a bad name":                  {one("{name: 'Bad Name'}"), "policies[0]"},
-		"address without name":        {one("{name: a, kinds: [address]}"), "address needs name"},
+		"no kinds":                    {one("{name: a}"), "kinds is required"},
+		"a kind of release 0.7":       {one("{name: a, kinds: [name]}"), "kinds is not one of"},
 		"an unknown kind":             {one("{name: a, kinds: [passport]}"), "kinds"},
-		"a bad expression":            {one("{name: a, patterns: [{label: CASE, expression: '" + secret + "('}]}"), "patterns[0].expression"},
-		"a short term":                {one("{name: a, terms: [{label: CASE, values: [z]}], allow: [" + secret + "]}"), "terms[0].values[0]"},
+		"a bad expression":            {one("{name: a, kinds: [], patterns: [{label: CASE, expression: '" + secret + "('}]}"), "patterns[0].expression"},
+		"a short term":                {one("{name: a, kinds: [], terms: [{label: CASE, values: [z]}], allow: [" + secret + "]}"), "terms[0].values[0]"},
 		"a term that is not a list":   {one("{name: a, terms: [{label: CASE, values: " + secret + "}]}"), "unmarshal"},
-		"an account in two policies":  {"pseudonymization:\n  policies: [{name: a, service_accounts: [x]}, {name: b, service_accounts: [x]}]\n", "x"},
-		"an account bound and exempt": {"pseudonymization:\n  policies: [{name: a, service_accounts: [x]}]\n  exempt_service_accounts: [x]\n", "x"},
+		"an account in two policies":  {"pseudonymization:\n  policies: [{name: a, kinds: [], service_accounts: [x]}, {name: b, kinds: [], service_accounts: [x]}]\n", "x"},
+		"an account bound and exempt": {"pseudonymization:\n  policies: [{name: a, kinds: [], service_accounts: [x]}]\n  exempt_service_accounts: [x]\n", "x"},
 		"an account exempt twice":     {"pseudonymization:\n  exempt_service_accounts: [x, x]\n", "x"},
 		"an empty account":            {"pseudonymization:\n  exempt_service_accounts: ['']\n", "service_accounts"},
 	} {

@@ -6,7 +6,6 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/test/boundtest"
 	"github.com/pandokos/pandokos/test/dbtest"
 )
@@ -33,12 +32,12 @@ func TestAppliedPolicyIsBounded(t *testing.T) {
 	}
 	t.Run("a silent database", func(t *testing.T) {
 		t.Parallel()
-		read(t, New(Options{DB: boundtest.SilentStore(t, store.RoleGateway, 1), Lists: names.Load()}))
+		read(t, New(Options{DB: boundtest.SilentStore(t, store.RoleGateway, 1)}))
 	})
 	t.Run("a locked table", func(t *testing.T) {
 		t.Parallel()
 		d := dbtest.NewMigrated(t)
-		s := New(Options{DB: d.Open(t, store.RoleGateway), Lists: names.Load()})
+		s := New(Options{DB: d.Open(t, store.RoleGateway)})
 		d.Lock(t, "pseudonymization_policy")
 		read(t, s)
 	})

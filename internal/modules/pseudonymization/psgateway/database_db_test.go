@@ -10,7 +10,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	kernelvault "github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psgateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
@@ -43,12 +42,12 @@ func newTables(t *testing.T, content policy.Content) *tables {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return psstore.New(psstore.Options{DB: db, Keys: ring, Lists: names.Load()})
+		return psstore.New(psstore.Options{DB: db, Keys: ring})
 	}
 	b := &tables{t: t, ctx: ctx, d: d, id: d.SeedTenant(t, "acme"), admin: over(store.RoleAdmin),
 		gateway: psgateway.Database(over(store.RoleGateway))}
 	if _, err := b.admin.PutPolicy(ctx, b.id, policy.Policy{Name: "standard", Default: true,
-		Kinds: []canon.Kind{canon.Email}, OrdinaryWords: "second_sign", Unreadable: "refuse", Analyse: "all",
+		Kinds: []canon.Kind{canon.Email}, Unreadable: "refuse", Analyse: "all",
 		Content: content, ExemptModels: []string{"openai/m-free"}}, true, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -70,6 +69,11 @@ func (b *tables) exec(sql string, args ...any) {
 	}
 }
 
+// over is a gateway over a store, with a recognizer that finds the e-mail addresses.
+func (b *tables) over(s psgateway.Store) *psgateway.Gateway {
+	return psgateway.New(psgateway.Options{Store: s, Recognizer: recognizing(b.t, nil).client(b.t)})
+}
+
 // entries counts the entries of the scope of a name.
 func (b *tables) entries(name string) int {
 	b.t.Helper()
@@ -84,7 +88,7 @@ func (b *tables) entries(name string) int {
 // scope is made, a second call gives the same tokens, and the two rows of the audit log are written.
 func TestDatabase(t *testing.T) {
 	b := newTables(t, policy.Content{Terms: []policy.Terms{{Label: "CLIENT", Values: []string{"Zanzibar"}}}})
-	g := psgateway.New(psgateway.Options{Store: b.gateway})
+	g := b.over(b.gateway)
 	c := b.call("s1", "Zanzibar at a@example.com")
 	var first string
 	for range 2 {
@@ -122,7 +126,7 @@ func TestDatabaseFirstDataKey(t *testing.T) {
 	if n := b.count(keys, b.id.String()); n != 1 {
 		t.Fatalf("%d data keys after the policy", n)
 	}
-	g := psgateway.New(psgateway.Options{Store: b.gateway})
+	g := b.over(b.gateway)
 	begin(t, g, b.call("s1", "a@example.com"))
 	if n := b.entries("s1"); n != 1 {
 		t.Errorf("%d entries", n)
@@ -130,7 +134,7 @@ func TestDatabaseFirstDataKey(t *testing.T) {
 
 	b = newTables(t, policy.Content{})
 	b.exec(`DELETE FROM pandokos.tenant_data_key WHERE tenant_id = $1::uuid`, b.id.String())
-	g = psgateway.New(psgateway.Options{Store: b.gateway})
+	g = b.over(b.gateway)
 	_, err := g.Begin(b.ctx, b.call("s1", "a@example.com"))
 	if code(t, err) != "protection_unavailable" {
 		t.Errorf("without a data key: %q", code(t, err))
@@ -143,7 +147,7 @@ func TestDatabaseFirstDataKey(t *testing.T) {
 // A scope that another transaction holds locked: the call is refused and writes nothing, and passes afterwards.
 func TestDatabaseBusyScope(t *testing.T) {
 	b := newTables(t, policy.Content{})
-	g := psgateway.New(psgateway.Options{Store: b.gateway})
+	g := b.over(b.gateway)
 	begin(t, g, b.call("s1", "a@example.com"))
 	holder, err := b.d.SharedSuper(t).Begin(b.ctx)
 	if err != nil {
@@ -200,7 +204,7 @@ func (b *tables) retire(from, into string) {
 func TestDatabaseRetiredScope(t *testing.T) {
 	b := newTables(t, policy.Content{})
 	hooked := &between{Store: b.gateway}
-	g := psgateway.New(psgateway.Options{Store: hooked})
+	g := b.over(hooked)
 	begin(t, g, b.call("old", "a@example.com"))
 	begin(t, g, b.call("new", "b@example.com"))
 	hooked.step = func() { b.retire("old", "new") }
@@ -227,7 +231,7 @@ func TestDatabaseRetiredScope(t *testing.T) {
 func TestDatabaseUsedEntryDeleted(t *testing.T) {
 	b := newTables(t, policy.Content{})
 	hooked := &between{Store: b.gateway}
-	g := psgateway.New(psgateway.Options{Store: hooked})
+	g := b.over(hooked)
 	c := b.call("s1", "a@example.com")
 	begin(t, g, c)
 	// Only an entry that was not used today is touched.

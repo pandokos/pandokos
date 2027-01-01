@@ -50,6 +50,7 @@ Commands:
   pseudonymization protect|restore|check|register|remove|erase|retire [--file FILE]
   pseudonymization scope list|describe|configure
   pseudonymization settings get|update
+  pseudonymization kinds
   pseudonymization policy list|get|content|apply|delete
   pseudonymization account list|get|bind|exempt|clear
   provider list|create|get|update|delete

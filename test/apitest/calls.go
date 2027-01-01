@@ -337,9 +337,9 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 	case "startConnectionConsent", "revokeConnectionConsent":
 		// Sprint 15.3: the start of a consent takes no member; the revocation is one that a refused call leaves alone.
 	// The operations of pseudonymization: the scope is a member of the body.
-	case "listScopes", "getPseudonymizationSettings":
+	case "listScopes", "getPseudonymizationSettings", "getPseudonymizationKinds":
 	case "protectTexts":
-		body = map[string]any{"scope": "a-scope", "texts": []any{map[string]any{"text": "a text"}}, "detect": "known"}
+		body = map[string]any{"scope": "a-scope", "texts": []any{map[string]any{"text": "a text"}}}
 	case "restoreTexts", "checkTexts":
 		body = map[string]any{"scope": "a-scope", "texts": []any{"a text"}}
 	case "registerPeople":

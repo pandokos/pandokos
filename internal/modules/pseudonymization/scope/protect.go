@@ -2,27 +2,14 @@ package scope
 
 import (
 	"cmp"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/role"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
-
-// title is a title of a person at the end of what precedes a word.
-var title = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(?:sig\.?(?:ra|na)?|signor[ae]?|signorina|dott\.?(?:ssa)?|` +
-	`dottor(?:e|essa)?|dr\.?(?:ssa)?|prof\.?(?:ssa)?|professor(?:e|essa)?|avv\.?|avvocato|ing\.?|ingegnere?|` +
-	`geom\.?|geometra|arch\.?|architetto|rag\.?)[ \t]+$`)
-
-// titleWindow is how far before a word a title is looked for, in bytes.
-const titleWindow = 40
-
-// AfterTitle reports whether a title of a person, such as "sig." or "dott.", stands before the byte at of text.
-func AfterTitle(text string, at int) bool { return title.MatchString(text[max(0, at-titleWindow):at]) }
 
 // protecting is one call of Protect.
 type protecting struct {
@@ -94,12 +81,12 @@ func (c *protecting) text(text Text, found []Found) (out []jsontext.Replacement,
 func (c *protecting) word(ref Ref) token.Word {
 	label := ref.Label
 	if ref.Kind != canon.Other {
-		label = token.Label(string(ref.Kind), ref.Kind == canon.Name && c.roleOf(ref) == role.Family, c.s.Options.Labels)
+		label = token.Label(string(ref.Kind), ref.Kind == canon.Name && c.roleOf(ref) == Family, c.s.Options.Labels)
 	}
 	return token.Word{Label: label, Number: ref.Number}
 }
 
-func (c *protecting) roleOf(ref Ref) role.Role {
+func (c *protecting) roleOf(ref Ref) Role {
 	if i, ok := c.added[ref]; ok {
 		return c.plan.Entries[i].Role
 	}
@@ -112,27 +99,26 @@ func (c *protecting) token(ref Ref) string {
 
 // run gives a run of name words its tokens: one token of a person when the run is a declared name of one person.
 func (c *protecting) run(view string, run []Found, out []jsontext.Replacement) ([]jsontext.Replacement, error) {
-	keys := make([]string, len(run))
+	var refs []Ref
+	ends := make([]int, len(run)) // where the words of each finding end in refs
+	plain := true                 // every word has its own token, and one space parts it from the next
 	for i, f := range run {
-		keys[i] = keyOf(canon.Name, canon.Normalized, f.Written)
-	}
-	afterTitle := AfterTitle(view, run[0].Start)
-	refs := make([]Ref, len(run))
-	plain := true // every word has its own token, and one space parts it from the next
-	for i, f := range run {
-		ref, err := c.name(f.Written, keys, i, afterTitle)
+		words, err := c.name(f)
 		if err != nil {
 			return nil, err
 		}
-		c.use(ref)
-		refs[i] = ref
-		if target := c.aliasOf(ref); target != 0 {
-			refs[i], plain = Ref{Kind: canon.Name, Number: target}, false
-			c.use(refs[i])
+		for _, ref := range words {
+			c.use(ref)
+			if target := c.aliasOf(ref); target != 0 {
+				ref, plain = Ref{Kind: canon.Name, Number: target}, false
+				c.use(ref)
+			}
+			refs = append(refs, ref)
 		}
+		ends[i] = len(refs)
 		plain = plain && (i == 0 || view[run[i-1].End:f.Start] == " ")
 	}
-	if plain && len(run) <= token.MaxWords {
+	if plain && len(refs) <= token.MaxWords {
 		if number, ok := c.s.personNamed(refs); ok {
 			t := token.Token{Person: number, Language: c.s.Options.Labels}
 			for _, ref := range refs {
@@ -144,34 +130,50 @@ func (c *protecting) run(view string, run []Found, out []jsontext.Replacement) (
 			}
 		}
 	}
+	at := 0
 	for i, f := range run {
-		out = append(out, jsontext.Replacement{Start: f.Start, End: f.End, With: c.token(refs[i])})
+		tokens := make([]string, 0, 1)
+		for _, ref := range refs[at:ends[i]] {
+			tokens = append(tokens, c.token(ref))
+		}
+		at = ends[i]
+		out = append(out, jsontext.Replacement{Start: f.Start, End: f.End, With: strings.Join(tokens, " ")})
 	}
 	return out, nil
 }
 
-// name gives the entry of a name word, new if the scope has none; keys are those of the words of its run.
-func (c *protecting) name(written string, keys []string, i int, afterTitle bool) (Ref, error) {
+// name gives the entries of a finding of a name, which is one word: new if the scope has none. One that the scope
+// does not have whole and that is made only of words it has takes those.
+func (c *protecting) name(f Found) ([]Ref, error) {
 	mode := c.s.Options.Restore
-	id := identity{kind: canon.Name, key: keyOf(canon.Name, mode, written)}
+	said := f.Written
+	if mode == canon.Normalized && f.Canonical != "" && len(f.Canonical) <= maxValue {
+		said = f.Canonical
+	}
+	id := identity{kind: canon.Name, key: keyOf(canon.Name, mode, said)}
 	if ref, ok := c.find(id); ok {
-		return ref, nil
+		return []Ref{ref}, nil
 	}
-	alias := c.similarTo(id.key)
-	ref, err := c.add(id, NewEntry{
-		Role: role.Decide(keys, i, afterTitle, c.s.Lists), AliasOf: alias, Shown: canon.Shown(canon.Name, mode, written),
-	})
+	if words := canon.Words(said); len(words) > 1 {
+		var refs []Ref
+		for _, w := range words {
+			if ref, ok := c.find(identity{kind: canon.Name, key: keyOf(canon.Name, mode, w)}); ok {
+				refs = append(refs, ref)
+			}
+		}
+		if len(refs) == len(words) {
+			return refs, nil
+		}
+	}
+	role := Given
+	if f.Family {
+		role = Family
+	}
+	ref, err := c.add(id, NewEntry{Role: role, Shown: canon.Shown(canon.Name, mode, said)})
 	if err != nil {
-		return Ref{}, err
+		return nil, err
 	}
-	if c.s.Options.SimilarWords {
-		c.slips.add(id.key, ref.Number)
-	}
-	if alias != 0 {
-		target := Ref{Kind: canon.Name, Number: alias}
-		c.rep.SimilarWords = append(c.rep.SimilarWords, SimilarWord{Given: c.token(ref), TakenFor: c.token(target)})
-	}
-	return ref, nil
+	return []Ref{ref}, nil
 }
 
 // personNamed gives the number of the one active person who declared these words as a name: two words in either
@@ -222,7 +224,12 @@ func (c *protecting) value(f Found, out []jsontext.Replacement) ([]jsontext.Repl
 	written := f.Written
 	mode := c.s.Options.Restore
 	id := identity{kind: f.Kind, label: label, asNumber: f.AsNumber, part: f.Part, key: keyOf(f.Kind, mode, written)}
+	// A value known as written keeps its entry; one that is not is looked for, and made, under its canonical form.
 	ref, ok := c.find(id)
+	if !ok && mode == canon.Normalized && f.Canonical != "" && len(f.Canonical) <= maxValue {
+		id.key = keyOf(f.Kind, mode, f.Canonical)
+		ref, ok = c.find(id)
+	}
 	if !ok {
 		var err error
 		if ref, err = c.add(id, NewEntry{Shown: canon.Shown(f.Kind, mode, written)}); err != nil {

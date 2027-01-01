@@ -15,6 +15,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/perm"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psadmin"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psdeclare"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psgateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 	"github.com/pandokos/pandokos/internal/telemetry"
@@ -27,6 +28,11 @@ const Name = "pseudonymization"
 type Options struct {
 	// Recognizer is the client of the installation's recognizer; nil when there is none.
 	Recognizer *recognizer.Client
+	// Asks is how the process asks it, shared with the gateway so that one limit and one memory serve both; nil: one
+	// of Recognizer with the defaults.
+	Asks *psgateway.Recognizer
+	// Catalogues gives what the recognizer in use finds; nil: that of Recognizer.
+	Catalogues psadmin.Catalogues
 	// DataKeyTTL is how long an opened data key of the vault is kept in memory; 5 minutes when zero.
 	DataKeyTTL time.Duration
 	// ExportPrivateHosts are the hosts that may name a private address as a destination of the text export.
@@ -71,7 +77,16 @@ func (m *pseudonymization) Register(k module.Kernel, r module.Registrar) error {
 	db, metrics := k.DB[module.RoleAdmin], metricsOf(k)
 	m.vault = psstore.New(psstore.Options{DB: db, Keys: k.Keys, Logger: k.Logger, DataKeyTTL: m.o.DataKeyTTL,
 		LockWait: func(_ context.Context, d time.Duration) { metrics().PseudonymizationLockWait(d) }})
-	r.Admin(psadmin.New(psadmin.Options{Logger: k.Logger, Store: m.vault, Recognizer: m.o.Recognizer,
+	// A nil client in the interface would say that a recognizer is configured.
+	catalogues := m.o.Catalogues
+	if catalogues == nil && m.o.Recognizer != nil {
+		catalogues = m.o.Recognizer
+	}
+	asks := m.o.Asks
+	if asks == nil {
+		asks = psgateway.NewRecognizer(psgateway.RecognizerOptions{Client: m.o.Recognizer})
+	}
+	r.Admin(psadmin.New(psadmin.Options{Logger: k.Logger, Store: m.vault, Recognizer: asks, Catalogues: catalogues,
 		Upgraded: db.UpgradeCompleted, Metrics: metrics,
 		PrivateHosts: m.o.ExportPrivateHosts}).Part())
 	return nil

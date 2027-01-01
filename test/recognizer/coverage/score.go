@@ -1,22 +1,17 @@
-// Package coverage reads the corpus, the recorded answers and the golden files of the recognizer's tests and
+// Package coverage reads the corpus of the recognizer's tests and
 // counts what a set of spans covers, as score.py of the prototype does: a value counts only if every letter and
 // digit of it is covered, and positions count code points.
 package coverage
 
 import (
 	"bufio"
-	"compress/gzip"
 	"encoding/json"
 	"fmt"
-	"io"
 	"math"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strings"
 	"testing"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/pandokos/pandokos/test/testutil"
 )
@@ -37,37 +32,11 @@ type Row struct {
 	Entities []Entity `json:"entities"`
 }
 
-// Span is a span of a recorded answer or of a golden file, in code points.
+// Span is a span that an answer found, in code points.
 type Span struct {
 	Start, End int
 	Kind       string
-	Score      float64 // 1 in a golden file, which has none
-}
-
-// UnmarshalJSON reads [start, end, kind] or [start, end, kind, score].
-func (s *Span) UnmarshalJSON(b []byte) error {
-	var v []any
-	if err := json.Unmarshal(b, &v); err != nil {
-		return err
-	}
-	if len(v) != 3 && len(v) != 4 {
-		return fmt.Errorf("a span of %d members", len(v))
-	}
-	start, ok1 := v[0].(float64)
-	end, ok2 := v[1].(float64)
-	kind, ok3 := v[2].(string)
-	if !ok1 || !ok2 || !ok3 {
-		return fmt.Errorf("a span with a member of another type")
-	}
-	*s = Span{Start: int(start), End: int(end), Kind: kind, Score: 1}
-	if len(v) == 4 {
-		score, ok := v[3].(float64)
-		if !ok {
-			return fmt.Errorf("a score that is not a number")
-		}
-		s.Score = score
-	}
-	return nil
+	Score      float64
 }
 
 // Dir is test/recognizer.
@@ -76,27 +45,7 @@ func Dir(tb testing.TB) string {
 	return filepath.Join(testutil.RepoRoot(tb), "test", "recognizer")
 }
 
-// Digest is the hexadecimal digest of the model that recognizer/model.lock names.
-func Digest(tb testing.TB) string {
-	tb.Helper()
-	b, err := os.ReadFile(filepath.Join(testutil.RepoRoot(tb), "recognizer", "model.lock"))
-	if err != nil {
-		tb.Fatal(err)
-	}
-	m := regexp.MustCompile(`(?m)^digest\s+sha256:([0-9a-f]{64})\s*$`).FindSubmatch(b)
-	if m == nil {
-		tb.Fatal("recognizer/model.lock has no digest line: step C1 writes it")
-	}
-	return string(m[1])
-}
-
-// Recorded is the directory of the answers recorded from the model of model.lock.
-func Recorded(tb testing.TB) string {
-	tb.Helper()
-	return filepath.Join(Dir(tb), "recorded", Digest(tb))
-}
-
-// lines decodes each line of a JSONL file, gzipped when its name says so.
+// lines decodes each line of a JSONL file.
 func lines(tb testing.TB, path, step string, each func([]byte) error) {
 	tb.Helper()
 	f, err := os.Open(path)
@@ -104,15 +53,7 @@ func lines(tb testing.TB, path, step string, each func([]byte) error) {
 		tb.Fatalf("%v (step %s makes it)", err, step)
 	}
 	defer f.Close()
-	var r io.Reader = f
-	if strings.HasSuffix(path, ".gz") {
-		z, err := gzip.NewReader(f)
-		if err != nil {
-			tb.Fatalf("%s: %v", path, err)
-		}
-		r = z
-	}
-	s := bufio.NewScanner(r)
+	s := bufio.NewScanner(f)
 	s.Buffer(make([]byte, 1<<20), 16<<20)
 	n := 0
 	for s.Scan() {
@@ -139,42 +80,6 @@ func Corpus(tb testing.TB, set, step string) []Row {
 	return out
 }
 
-// Spans reads a file of {"id", "spans"} lines: recorded answers or a golden file.
-func Spans(tb testing.TB, path, step string) map[string][]Span {
-	tb.Helper()
-	out := map[string][]Span{}
-	lines(tb, path, step, func(b []byte) error {
-		var r struct {
-			ID    string `json:"id"`
-			Spans []Span `json:"spans"`
-		}
-		err := json.Unmarshal(b, &r)
-		out[r.ID] = r.Spans
-		return err
-	})
-	return out
-}
-
-// Bytes turns code point positions of text into byte offsets.
-func Bytes(text string, start, end int) (int, int) {
-	from, to, i := len(text), len(text), 0
-	for b := range text {
-		if i == start {
-			from = b
-		}
-		if i == end {
-			to = b
-		}
-		i++
-	}
-	return from, to
-}
-
-// CodePoints turns byte offsets of text, on rune boundaries, into code point positions.
-func CodePoints(text string, start, end int) (int, int) {
-	return utf8.RuneCountInString(text[:start]), utf8.RuneCountInString(text[:end])
-}
-
 // Count is how many values were covered, of how many.
 type Count struct {
 	Covered int `json:"covered"`
@@ -188,28 +93,6 @@ type Table struct {
 	Harmless  int   `json:"harmless_words"`
 	// ByClass counts the names by each of their tags and by the style of their text.
 	ByClass map[string]Count `json:"-"`
-}
-
-// Expected is test/recognizer/recorded/<digest>/expected.json: the counts of score.py on the golden file of the
-// holdout, those measured on the final set and the harmless words marked on the medical set.
-type Expected struct {
-	Table
-	Final           *Table `json:"final"`
-	MedicalHarmless *int   `json:"medical_harmless_words"`
-}
-
-// ReadExpected reads expected.json.
-func ReadExpected(tb testing.TB) Expected {
-	tb.Helper()
-	b, err := os.ReadFile(filepath.Join(Recorded(tb), "expected.json"))
-	if err != nil {
-		tb.Fatalf("%v (step C2 writes it)", err)
-	}
-	var e Expected
-	if err := json.Unmarshal(b, &e); err != nil {
-		tb.Fatal(err)
-	}
-	return e
 }
 
 func word(r rune) bool  { return unicode.IsLetter(r) || unicode.IsNumber(r) || r == '_' }

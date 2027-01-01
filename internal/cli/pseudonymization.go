@@ -145,6 +145,17 @@ var pseudonymizationCommands = []command{
 		}
 		return a.printResource(out)
 	}},
+	{[]string{"pseudonymization", "kinds"}, "getPseudonymizationKinds", func(a *app, args []string) error {
+		tid, err := a.tenantCommand(a.flags("pseudonymization kinds"), args)
+		if err != nil {
+			return err
+		}
+		out, err := a.client.GetPseudonymizationKinds(a.ctx, adminapi.GetPseudonymizationKindsInput{Tenant: tid})
+		if err != nil {
+			return err
+		}
+		return a.printResource(out)
+	}},
 	{[]string{"pseudonymization", "scope", "list"}, "listScopes", func(a *app, args []string) error {
 		fs := a.flags("pseudonymization scope list")
 		var l listFlags

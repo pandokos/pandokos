@@ -14,7 +14,6 @@ type draft struct {
 	roles   map[Ref]int // the position in plan.Roles
 	others  int         // the new entries that are not of token-shaped input
 	texts   int         // and those that are
-	slips   slipIndex   // the new name words
 }
 
 func (s *State) draft() *draft {

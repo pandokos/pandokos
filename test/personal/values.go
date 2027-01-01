@@ -5,12 +5,12 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
+	"math/big"
 	mrand "math/rand/v2"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
-
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/pattern"
 )
 
 // Kind is a kind of personal value.
@@ -93,6 +93,10 @@ func For(tenant, scope string) Set {
 		}
 		return string(b)
 	}
+	// A tax code that the recognizer takes for one: a day that a month has and the code of a town, A to M.
+	taxCode := func() string {
+		return upper(6) + digits(2) + "A" + fmt.Sprintf("%02d", 1+r.IntN(28)) + string(rune('A'+r.IntN(13))) + digits(3)
+	}
 	// Parts with an accent, and the apostrophe, joined at run time.
 	title := func(s string) string { return strings.ToUpper(s[:1]) + s[1:] }
 	// Each word is searched alone, and one run makes hundreds of names: a word that two of them share would make one
@@ -107,10 +111,10 @@ func For(tenant, scope string) Set {
 	add(Address, "via dell'"+"Èlm"+letters(6)+" "+digits(3)+", "+title(letters(8)))
 	add(Email, "nome"+"+"+"qz"+letters(7)+"@"+letters(8)+".example")
 	add(Phone, "+39 3"+digits(2)+" "+digits(3)+" "+digits(4))
-	add(TaxCode, checked(upper(6)+digits(2)+"A"+digits(2)+upper(1)+digits(3), "ABCDEFGHIJKLMNOPQRSTUVWXYZ", pattern.TaxCodeChecked))
+	add(TaxCode, checked(taxCode(), "ABCDEFGHIJKLMNOPQRSTUVWXYZ", TaxCodeChecked))
 	add(IBAN, spaced(iban(upper(1)+digits(10)+digits(12))))
-	add(Card, spaced(checked("4"+digits(14), "0123456789", pattern.CardChecked)))
-	add(VAT, checked(digits(10), "0123456789", pattern.VATChecked))
+	add(Card, spaced(checked("4"+digits(14), "0123456789", LuhnChecked)))
+	add(VAT, checked(digits(10), "0123456789", LuhnChecked))
 	add(Term, "Progetto "+title(letters(9)))
 	add(Labeled, "TK-"+upper(4)+"-"+digits(6))
 	add(Match, s.Literal+"-"+digits(6))
@@ -131,11 +135,57 @@ func checked(base, alphabet string, valid func(string) bool) string {
 // iban puts the check digits of an Italian IBAN before the account.
 func iban(account string) string {
 	for n := 2; n <= 98; n++ {
-		if s := fmt.Sprintf("IT%02d%s", n, account); pattern.IBANChecked(s) {
+		if s := fmt.Sprintf("IT%02d%s", n, account); IBANChecked(s) {
 			return s
 		}
 	}
 	panic("personal: no check digits for a generated value")
+}
+
+// The check characters of the values, which the recognizer verifies when it runs from its image: a value that fails
+// its check may not be found. Nothing of the product reads them.
+
+// LuhnChecked reports whether the digits of a card or of an Italian VAT number end in their check digit.
+func LuhnChecked(s string) bool {
+	sum := 0
+	for i := range len(s) {
+		d := int(s[len(s)-1-i] - '0')
+		if i%2 == 1 {
+			d = d*2 - d/5*9
+		}
+		sum += d
+	}
+	return sum%10 == 0
+}
+
+// IBANChecked reports whether the number of an IBAN, its country and check digits moved after the account and each
+// letter read as a number from 10, leaves 1 divided by 97.
+func IBANChecked(s string) bool {
+	var digits strings.Builder
+	for _, c := range s[4:] + s[:4] {
+		n, _ := strconv.ParseInt(string(c), 36, 8)
+		digits.WriteString(strconv.FormatInt(n, 10))
+	}
+	n, ok := new(big.Int).SetString(digits.String(), 10)
+	return ok && n.Mod(n, big.NewInt(97)).Int64() == 1
+}
+
+// TaxCodeChecked reports whether the sixteenth character of an Italian tax code is that of the fifteen before it: in
+// the odd places a character counts by a table, in the even ones by its position.
+func TaxCodeChecked(s string) bool {
+	odd := [26]int{1, 0, 5, 7, 9, 13, 15, 17, 19, 21, 2, 4, 18, 20, 11, 3, 6, 8, 12, 14, 16, 10, 22, 25, 24, 23}
+	sum := 0
+	for i := range 15 {
+		n := int(s[i] - 'A')
+		if s[i] <= '9' {
+			n = int(s[i] - '0')
+		}
+		if i%2 == 0 {
+			n = odd[n]
+		}
+		sum += n
+	}
+	return s[15] == byte('A'+sum%26)
 }
 
 // spaced writes s in groups of four, as a person does.

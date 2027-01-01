@@ -164,7 +164,8 @@ python -B $B/phones.py         # phones
 python -B $B/protect.py        # protective behaviours
 ```
 
-`gofind.go` is the Go side (`GOMAXPROCS=2 go run`, built by none of `./...`). `common.py` makes the e-mail recognizer
+`gofind.go`, the Go side, asked the checked patterns of v0.7; it went with them, so what calls `go` of `common.py`
+cannot be run again. `common.py` makes the e-mail recognizer
 use the list of public suffixes shipped with `tldextract`, so that nothing is downloaded.
 
 ## Not measured

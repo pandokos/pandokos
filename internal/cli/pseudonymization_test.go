@@ -64,7 +64,7 @@ func (s *psServer) last() (psCall, int) {
 func TestPseudonymizationCommands(t *testing.T) {
 	s := newPSServer(t)
 	for _, words := range []string{"protect", "restore", "check", "register", "remove", "erase", "retire",
-		"scope list", "scope describe", "scope configure", "settings get", "settings update"} {
+		"scope list", "scope describe", "scope configure", "settings get", "settings update", "kinds"} {
 		args := append(append([]string{"pseudonymization"}, strings.Fields(words)...), "--help")
 		code, out, errs := runWith(t, s.environ, args...)
 		if code != 0 {

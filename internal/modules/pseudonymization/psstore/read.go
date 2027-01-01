@@ -11,9 +11,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/queries"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/role"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
@@ -134,11 +132,7 @@ func readRows(ctx context.Context, q *queries.Queries, row scopeRow) (r rows, er
 
 // emptyState is the state of a scope that does not exist.
 func (s *Store) emptyState(restore string, similarWords bool) *scope.State {
-	lists := s.lists
-	if lists == nil {
-		lists = names.Load()
-	}
-	return &scope.State{Lists: lists, Options: scope.Options{Restore: modeOf(restore), SimilarWords: similarWords}}
+	return &scope.State{Options: scope.Options{Restore: modeOf(restore), SimilarWords: similarWords}}
 }
 
 // entryShape is an entry as a State takes it, with the columns that tie it to the others.
@@ -215,15 +209,15 @@ func (s *Store) build(ctx context.Context, t tenant.ID, r rows) (*loaded, error)
 	return l, nil
 }
 
-func roleOf(s string) role.Role {
+func roleOf(s string) scope.Role {
 	if s == "family" {
-		return role.Family
+		return scope.Family
 	}
-	return role.Given
+	return scope.Given
 }
 
-func roleName(r role.Role) string {
-	if r == role.Family {
+func roleName(r scope.Role) string {
+	if r == scope.Family {
 		return "family"
 	}
 	return "given"

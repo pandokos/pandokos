@@ -2,9 +2,11 @@ package psadmin
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 
 	"github.com/pandokos/pandokos/internal/kernel/admin"
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
@@ -15,7 +17,6 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/perm"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
 
 // The operations on the policies of a tenant. No error, line or audit row holds an expression, a term or an allow
@@ -53,13 +54,21 @@ func (s *Server) ListPolicies(ctx context.Context, in adminapi.ListPoliciesInput
 		if err != nil {
 			return nil, err
 		}
+		use, err := s.use(ctx, t)
+		if err != nil {
+			return nil, err
+		}
 		out := &adminapi.PseudonymizationPolicyList{Items: []adminapi.PseudonymizationPolicy{}}
 		if len(rows) > limit {
 			rows = rows[:limit]
 			out.NextCursor = rows[limit-1].Policy.Name
 		}
 		for _, r := range rows {
-			out.Items = append(out.Items, *policyAnswer(r))
+			answer, err := s.answer(ctx, t, r, use)
+			if err != nil {
+				return nil, err
+			}
+			out.Items = append(out.Items, *answer)
 		}
 		return out, nil
 	})
@@ -72,7 +81,11 @@ func (s *Server) GetPolicy(ctx context.Context, in adminapi.GetPolicyInput) (*ad
 		if err != nil {
 			return nil, err
 		}
-		return policyAnswer(r), nil
+		use, err := s.use(ctx, t)
+		if err != nil {
+			return nil, err
+		}
+		return s.answer(ctx, t, r, use)
 	})
 }
 
@@ -107,8 +120,12 @@ func (s *Server) PutPolicy(ctx context.Context, in adminapi.PutPolicyInput) (*ad
 			}
 			return nil, admin.InvalidFields(fields)
 		}
-		if p.NeedsRecognizer() && s.o.Recognizer == nil {
-			return nil, refusal(http.StatusConflict, adminapi.ProblemCodeRecognizerNotConfigured)
+		use, err := s.use(ctx, t)
+		if err != nil {
+			return nil, err
+		}
+		if err := writable(in.Body.Kinds, use); err != nil {
+			return nil, err
 		}
 		c, err := s.o.Store.PutPolicy(ctx, t, p, mayWeaken(ctx, t), func(ctx context.Context, tx store.Tx, c psstore.Change) error {
 			return s.recordPut(ctx, tx, t, c)
@@ -121,7 +138,7 @@ func (s *Server) PutPolicy(ctx context.Context, in adminapi.PutPolicyInput) (*ad
 		if err != nil {
 			return nil, err
 		}
-		return policyAnswer(r), nil
+		return s.answer(ctx, t, r, use)
 	})
 }
 
@@ -178,8 +195,6 @@ func changeDetail(c psstore.Change) map[string]any {
 	}
 	member("default", before.Default == after.Default, before.Default, after.Default)
 	member("kinds", slices.Equal(before.Kinds, after.Kinds), before.Kinds, after.Kinds)
-	member("ordinary_words", before.OrdinaryWords == after.OrdinaryWords, before.OrdinaryWords, after.OrdinaryWords)
-	member("labels", before.Labels == after.Labels, before.Labels, after.Labels)
 	member("unreadable", before.Unreadable == after.Unreadable, before.Unreadable, after.Unreadable)
 	member("exempt_models", slices.Equal(before.ExemptModels, after.ExemptModels), before.ExemptModels, nonNil(after.ExemptModels))
 	member("analyse", before.Analyse == after.Analyse, before.Analyse, after.Analyse)
@@ -236,10 +251,9 @@ func without(a, b map[string]bool) []string {
 	return slices.DeleteFunc(slices.Sorted(maps.Keys(a)), func(l string) bool { return b[l] })
 }
 
-// requested is the policy a request writes. Kinds left out stay nil, all of them; an empty list stays empty, none.
+// requested is the policy a request writes. Kinds left out stay nil, which is refused; an empty list stays empty.
 func requested(name string, b adminapi.PseudonymizationPolicyRequest) policy.Policy {
-	p := policy.Policy{Name: name, Description: b.Description, Default: b.Default, OrdinaryWords: string(b.OrdinaryWords),
-		Labels: token.Language(b.Labels), Unreadable: string(b.Unreadable), ExemptModels: b.ExemptModels,
+	p := policy.Policy{Name: name, Description: b.Description, Default: b.Default, Unreadable: string(b.Unreadable), ExemptModels: b.ExemptModels,
 		Analyse: string(b.Analyse), ScopeRequired: b.ScopeRequired, Content: policy.Content{Allow: b.Allow}}
 	if b.Kinds != nil {
 		p.Kinds = make([]canon.Kind, len(b.Kinds))
@@ -256,18 +270,95 @@ func requested(name string, b adminapi.PseudonymizationPolicyRequest) policy.Pol
 	return p
 }
 
-// policyAnswer is a policy without its content.
-func policyAnswer(r psstore.PolicyRow) *adminapi.PseudonymizationPolicy {
+// usage is what a stored policy of a tenant is judged against.
+type usage struct {
+	installation policy.Installation
+	country      string
+}
+
+func (s *Server) use(ctx context.Context, t tenant.ID) (usage, error) {
+	settings, err := s.o.Store.Settings(ctx, t)
+	if err != nil {
+		return usage{}, err
+	}
+	in, _ := s.installation()
+	return usage{in, settings.Country}, nil
+}
+
+// writable refuses kinds that the installation does not find for the tenant, each at its place in the request.
+func writable(written []adminapi.PseudonymizationPolicyKind, use usage) error {
+	switch {
+	case len(written) == 0:
+		return nil
+	case !use.installation.Configured:
+		return refusal(http.StatusConflict, adminapi.ProblemCodeRecognizerNotConfigured)
+	case !use.installation.Held:
+		return refusal(http.StatusServiceUnavailable, adminapi.ProblemCodeRecognizerUnavailable)
+	}
+	var fields []adminapi.FieldError
+	for i, k := range written {
+		message := ""
+		switch findable(string(k), use.installation, use.country) {
+		case "kind_unknown":
+			message = "is not found by the recognizer of this installation"
+		case "country_required":
+			message = "is a national kind and the tenant has no country"
+		}
+		if message != "" {
+			fields = append(fields, adminapi.FieldError{Field: "kinds[" + strconv.Itoa(i) + "]", Message: message})
+		}
+	}
+	if fields != nil {
+		return admin.InvalidFields(fields)
+	}
+	return nil
+}
+
+// usable says whether a stored policy can be applied, and why not. The labels of its content are checked too, so the
+// content is opened when it has any; one that cannot be opened makes the policy unusable with no reason of its own.
+func (s *Server) usable(ctx context.Context, t tenant.ID, r psstore.PolicyRow, use usage) (bool, string, error) {
+	compiled := &policy.Compiled{Kinds: r.Policy.Kinds}
+	if r.ContentLost {
+		return false, "", nil
+	}
+	if r.Counts.Patterns+r.Counts.Terms > 0 {
+		whole, err := s.o.Store.Policy(ctx, t, r.Policy.Name, true)
+		switch {
+		case errors.Is(err, psstore.ErrNotFound): // deleted since it was listed
+		case err != nil:
+			// Whatever keeps this one content shut, the others are still listed; only the end of the request is an error.
+			// An unusable content was said by the store; of another failure the line holds no error.
+			if ctx.Err() == nil && !errors.Is(err, psstore.ErrPolicyUnusable) {
+				s.o.Logger.ErrorContext(ctx, "pseudonymization policy unusable", "request_id", admin.RequestID(ctx), "cause", "read")
+			}
+			return false, "", ctx.Err()
+		}
+		for _, x := range whole.Policy.Content.Patterns {
+			compiled.Patterns = append(compiled.Patterns, policy.Expression{Label: x.Label})
+		}
+		for _, x := range whole.Policy.Content.Terms {
+			compiled.Terms = append(compiled.Terms, policy.Term{Label: x.Label})
+		}
+	}
+	reason := policy.Usable(compiled, use.installation, use.country)
+	return reason == "", reason, nil
+}
+
+// answer is a policy without its content.
+func (s *Server) answer(ctx context.Context, t tenant.ID, r psstore.PolicyRow, use usage) (*adminapi.PseudonymizationPolicy, error) {
+	usable, reason, err := s.usable(ctx, t, r, use)
+	if err != nil {
+		return nil, err
+	}
 	p := r.Policy
-	kinds := make([]adminapi.PseudonymizationPolicyKind, len(p.Kinds))
+	kinds := make([]string, len(p.Kinds))
 	for i, k := range p.Kinds {
-		kinds[i] = adminapi.PseudonymizationPolicyKind(k)
+		kinds[i] = string(k)
 	}
 	return &adminapi.PseudonymizationPolicy{Name: p.Name, Description: p.Description, Default: p.Default, Kinds: kinds,
-		OrdinaryWords: adminapi.PseudonymizationOrdinaryWords(p.OrdinaryWords),
-		Labels:        adminapi.PseudonymizationLabels(p.Labels), Unreadable: adminapi.PseudonymizationUnreadable(p.Unreadable),
+		Usable: usable, UnusableReason: reason, Unreadable: adminapi.PseudonymizationUnreadable(p.Unreadable),
 		ExemptModels: nonNil(p.ExemptModels), Analyse: adminapi.PseudonymizationAnalyse(p.Analyse),
 		ScopeRequired: p.ScopeRequired, PatternCount: r.Counts.Patterns, TermCount: r.Counts.Terms,
 		AllowCount: r.Counts.Allow, ContentLost: r.ContentLost, Version: int(r.Version), BoundAccounts: r.BoundAccounts,
-		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC()}
+		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC()}, nil
 }

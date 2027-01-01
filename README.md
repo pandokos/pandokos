@@ -74,8 +74,8 @@ curl "https://pandokos.example.com/-/connections/crm/v1/contacts?limit=10" \
 
 ### 3. It keeps personal data out of the prompt
 
-For the programs that a tenant chooses, names, addresses, phones, e-mails, tax codes, IBANs and terms of its own become
-tokens before the call, and values again in the answer.
+For the programs that a tenant chooses, names, addresses, phones, e-mails, tax codes, bank accounts and terms of its own
+become tokens before the call, and values again in the answer.
 
 <p align="center">
   <img src="docs/assets/pseudonymization.svg" alt="The program sends a name and an e-mail address; the model receives and writes tokens; the program gets the answer with the values." width="100%">
@@ -86,8 +86,9 @@ tokens before the call, and values again in the answer.
 - **If it cannot protect, it refuses.** A protected call is never forwarded in clear because something failed.
 - **Erase a person** and their tokens are no longer restored (a backup holds them until it expires).
 
-It is not magic, and we say where it stops: detection is not perfect, names and addresses in free text are recognised in
-Italian and need an optional second container, and some parts of a request leave in clear by design.
+It is not magic, and we say where it stops: detection is not perfect; finding personal data, in five languages and six
+countries, needs an optional second container, and without it only known values and the tenant's own rules are replaced;
+and some parts of a request leave in clear by design.
 [What the provider sees](docs/operations/pseudonymization.md#16-what-the-provider-sees) lists them.
 
 [Pseudonymization](docs/operations/pseudonymization.md) · [Protected calls](docs/operations/protected-calls.md) ·
@@ -230,8 +231,7 @@ date, please open an issue.
   [protected model calls](docs/operations/protected-calls.md).
 - **Secure:** [tokens bound to client certificates](docs/operations/certificate-bound-tokens.md),
   [restore drill](docs/operations/restore-drill-2026-12d.md).
-- **Reference:** [events](docs/reference/events.md), [contract of the recognizer](docs/reference/recognizer-contract.md)
-  ([version 2, of the next version](docs/reference/recognizer-contract-v2.md)),
+- **Reference:** [events](docs/reference/events.md), [contract of the recognizer](docs/reference/recognizer-contract.md),
   [notices](docs/reference/notices.md), [architecture overview](docs/architecture/overview.md), [data model](docs/architecture/data-model.md).
 
 </details>

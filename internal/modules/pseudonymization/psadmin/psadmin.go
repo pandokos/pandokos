@@ -16,8 +16,8 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psgateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
@@ -42,8 +42,8 @@ const operationTimeout = 30 * time.Second
 type Options struct {
 	Logger     *slog.Logger
 	Store      Store
-	Recognizer *recognizer.Client // nil: none is configured
-	Lists      *names.Lists       // nil: the built-in ones, loaded by the first call that needs them
+	Recognizer *psgateway.Recognizer // nil: none is configured
+	Catalogues Catalogues            // what the recognizer in use finds; nil: none is configured
 	// Upgraded reports whether the upgrade to a schema was declared complete (store.DB.UpgradeCompleted).
 	Upgraded func(ctx context.Context, schema int) (bool, error)
 	// Record writes a row of the tenant's audit log; nil is audit.RecordTenant.
@@ -69,7 +69,7 @@ type Server struct {
 
 // finder is what a call of protect asks of package detect.
 type finder interface {
-	Recognize(ctx context.Context, mode detect.Mode, views []jsontext.View, options ...recognizer.AnalyzeOption) (detect.Spans, error)
+	Recognize(ctx context.Context, mode detect.Mode, views []jsontext.View, r detect.Request, options ...recognizer.AskOption) (detect.Spans, error)
 	Scan(views []jsontext.View, rules *policy.Compiled) (detect.Scanned, error)
 	Find(views []jsontext.View, spans detect.Spans, scanned detect.Scanned, known scope.Known, near func(string) bool) ([][]scope.Found, []jsontext.View, detect.Report)
 }
@@ -87,19 +87,15 @@ func New(o Options) *Server {
 	return &Server{o: o}
 }
 
-// lists are the name lists. An installation that never calls the module never loads them.
-func (s *Server) lists() *names.Lists {
-	if s.o.Lists != nil {
-		return s.o.Lists
-	}
-	return names.Load()
-}
-
-func (s *Server) pipeline() finder {
+func (s *Server) pipeline(t tenant.ID) finder {
 	if s.newFinder != nil {
 		return s.newFinder()
 	}
-	return &detect.Pipeline{Recognizer: s.o.Recognizer, Lists: s.lists()}
+	p := &detect.Pipeline{}
+	if s.o.Recognizer != nil {
+		p.Recognizer = s.o.Recognizer.Of(t)
+	}
+	return p
 }
 
 // Part is what the module registers with the administration API.

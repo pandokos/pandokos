@@ -65,9 +65,7 @@
           "propertyNames": {
             "enum": [
               "RECOGNIZER_THREADS",
-              "RECOGNIZER_QUEUE",
-              "RECOGNIZER_PART_CHARS",
-              "RECOGNIZER_PART_OVERLAP"
+              "RECOGNIZER_QUEUE"
             ]
           },
           "additionalProperties": {

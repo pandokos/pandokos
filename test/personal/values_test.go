@@ -11,7 +11,6 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/pattern"
 	"github.com/pandokos/pandokos/test/personal"
 )
 
@@ -47,15 +46,33 @@ func TestValuesAreTheirOwn(t *testing.T) {
 			kind  personal.Kind
 			valid func(string) bool
 		}{
-			{personal.IBAN, func(s string) bool { return pattern.IBANChecked(plain(s)) }},
-			{personal.TaxCode, func(s string) bool { return pattern.TaxCodeChecked(plain(s)) }},
-			{personal.Card, func(s string) bool { return pattern.CardChecked(plain(s)) }},
-			{personal.VAT, func(s string) bool { return pattern.VATChecked(plain(s)) }},
+			{personal.IBAN, func(s string) bool { return personal.IBANChecked(plain(s)) }},
+			{personal.TaxCode, func(s string) bool { return personal.TaxCodeChecked(plain(s)) }},
+			{personal.Card, func(s string) bool { return personal.LuhnChecked(plain(s)) }},
+			{personal.VAT, func(s string) bool { return personal.LuhnChecked(plain(s)) }},
 		}
 		for _, c := range checked {
 			if !c.valid(set.Value(c.kind).Text) {
 				t.Errorf("the %s of %v has a wrong check character", c.kind, p)
 			}
+		}
+	}
+}
+
+// The checks that the values are made with, on the published examples of each and with one character changed.
+func TestChecksOfTheValues(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		valid       func(string) bool
+		good, wrong string
+	}{
+		{personal.LuhnChecked, "4111111111111111", "4111111111111112"},
+		{personal.LuhnChecked, "00743110157", "00743110158"},
+		{personal.IBANChecked, "GB82WEST12345698765432", "GB82WEST12345698765431"},
+		{personal.TaxCodeChecked, "RSSMRA85T10A562S", "RSSMRA85T10A562T"},
+	} {
+		if !c.valid(c.good) || c.valid(c.wrong) {
+			t.Errorf("the check of %s", c.good)
 		}
 	}
 }

@@ -12,7 +12,6 @@ import (
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 )
 
@@ -20,7 +19,7 @@ import (
 // or its number, with nothing between, makes it another value.
 func TestBeside(t *testing.T) {
 	v := holding(key("phone", "3331234567"), key("email", "mario@example.com"), key("email", "luca@example.com"),
-		key("name", "mario"), key("name", "王伟"), other("CODE", "X-77"))
+		key("name", "mario"), key("name", "王伟"), other("TICKET", "X-77"))
 	mail := func(s string) want { return want{part: s, kind: "email"} }
 	phone := func(s string) want { return want{part: s, kind: "phone"} }
 	for i, c := range []struct {
@@ -45,10 +44,10 @@ func TestBeside(t *testing.T) {
 		{"utente mario85, id 7mario", []want{name("mario"), name("mario")}},
 		{"我叫王伟。", []want{name("王伟")}},
 		{"Mariolino", nil},
-		{"code=X-77&n=1", []want{{part: "X-77", kind: "other", label: "CODE"}}},
+		{"code=X-77&n=1", []want{{part: "X-77", kind: "other", label: "TICKET"}}},
 		{"X-771 AX-77", nil},
 	} {
-		one(t, fmt.Sprintf("case %d", i), "known", v, c.text, nil, c.wants...)
+		one(t, fmt.Sprintf("case %d", i), v, c.text, nil, c.wants...)
 	}
 }
 
@@ -64,10 +63,22 @@ func TestBesideAnything(t *testing.T) {
 		{"email", "", "anna.o'neil@example.com", "Anna.O'Neil@example.com"},
 		{"tax_code", "", "VRDGLI85M41F205X", "vrdgli85m41f205x"},
 		{"iban", "", "IT60X0542811101000000123456", "IT60 X054 2811 1010 0000 0123 456"},
+		{"bank_account", "", "IT60X0542811101000000123456", "IT60 X054 2811 1010 0000 0123 456"},
+		{"place", "", "borgo zzyzx", "Borgo  Zzyzx"},
+		{"organization", "", "alfa zzyzx spa", "Alfa Zzyzx SpA"},
+		{"identity_document", "", "ca 12345 zz", "CA 12345 ZZ"},
+		{"id_code", "", "zz-99/b", "ZZ-99/B"},
+		{"date", "", "3 maggio 1980", "3 Maggio 1980"},
+		{"account", "", "zzyzx_77", "Zzyzx_77"},
+		{"secret", "", "s3-gr3t0!x", "S3-gr3t0!X"},
+		{"network_address", "", "10.20.30.40", "10.20.30.40"},
+		{"url", "", "https://example.com/a?b=1", "https://Example.com/a?b=1"},
+		{"coordinates", "", "45.4642, 9.1900", "45.4642,  9.1900"},
+		{"vehicle", "", "zz123yy", "ZZ123YY"},
 		{"card", "", "4111111111111111", "4111 1111 1111 1111"},
 		{"vat", "", "IT01234567890", "IT01234567890"},
 		{"address", "", "via roma 12", "Via Roma, 12"},
-		{"other", "CODE", "AB/77-x", "AB/77-x"},
+		{"other", "TICKET", "AB/77-x", "AB/77-x"},
 	}
 	separators := []string{
 		" ", ", ", ",", ";", ":", "=", "/", "\"", "'", "(", ")", "[", "]", "{", "}", "<", ">", "|", "&", "?", "#", "*", ".",
@@ -75,6 +86,7 @@ func TestBesideAnything(t *testing.T) {
 	}
 	// Letters of other alphabets, glued with nothing between: a Latin value or a number ends there.
 	glued := []string{"漢", "ト", "ы", "α"}
+	none := ruled(t, nil)
 	for _, exact := range []bool{false, true} {
 		for i, x := range values {
 			v := holding(value{kind: x.kind, label: x.label, key: x.key})
@@ -83,7 +95,6 @@ func TestBesideAnything(t *testing.T) {
 				v = holding(value{kind: x.kind, label: x.label, key: written})
 				v.state.Options.Restore = canon.Exact
 			}
-			p := &detect.Pipeline{Lists: names.Load()}
 			random := rand.New(rand.NewPCG(1, uint64(i)))
 			pick := func() string {
 				if x.kind != "name" || !strings.HasSuffix(written, "\u00f2") {
@@ -107,7 +118,8 @@ func TestBesideAnything(t *testing.T) {
 				}
 				from, to := len(before), len(before)+len(written)
 				covered := false
-				for _, f := range found(t, p, "known", v, vs)[0] {
+				got, _, _ := call(t, marking(), none, v, before+written+after)
+				for _, f := range got[0] {
 					covered = covered || f.Start <= from && f.End >= to
 				}
 				if !covered {
@@ -124,8 +136,9 @@ func TestRequestID(t *testing.T) {
 	var log strings.Builder
 	p := &detect.Pipeline{Recognizer: client(t, f.URL, func(o *recognizer.Options) {
 		o.Logger = slog.New(slog.NewTextHandler(io.Writer(&log), nil))
-	}), Lists: names.Load()}
-	_, err := p.Recognize(context.Background(), "all", views(t, "ciao"), recognizer.WithRequestID("req-1234"))
+	})}
+	_, err := p.Recognize(context.Background(), "all", views(t, "ciao"), detect.Request{Kinds: named},
+		recognizer.WithRequestID("req-1234"))
 	if err == nil || !strings.Contains(log.String(), "request_id=req-1234") {
 		t.Errorf("no line with the identifier: %v", err)
 	}

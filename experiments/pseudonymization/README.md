@@ -1,9 +1,10 @@
 # Pseudonymization experiments
 
 Material for the experiments of the [pseudonymization design](../../planning/proposals/pseudonymization-high-level-design.md),
-section 9. It is not part of the product: nothing here is built, shipped or run by the tests. The product's copy of
-the rules of `rules.py` is Go, in `internal/modules/pseudonymization/rules`, with the lists of names beside it in
-`names`; `golden.py` writes what `rules.py` returns, which the Go rules must return too.
+section 9. It is not part of the product: nothing here is built, shipped or run by the tests. The product no longer
+finds personal data itself: the Go copy of the rules of `rules.py`, its lists of names and its checked patterns are
+gone, with the programs here that asked them, so what compared with them cannot be run again. The scripts that read
+the lists of names find them in the tag `v0.7.0`: `git restore -s v0.7.0 internal/modules/pseudonymization/names/data`.
 
 **Everything is invented.** Names, addresses and sentences were written for this purpose and combined by a
 generator; no real conversation is included or paraphrased. Where a random value could belong to somebody,
@@ -32,7 +33,6 @@ real messages**, not even with the names replaced.
 | `roles.py` | first name or surname? Position alone (`nameparser`) or position and lists; needs `nameparser` 1.1.3 |
 | `structured.py` | texts with JSON inside: whole text or only the values? |
 | `languages/` | the choice of a multilingual model: a corpus in five languages, ten models measured, and the Italian rules on them |
-| `golden.py` | what `rules.py` returns on the corpus of the product's tests, for the parity of the Go rules |
 | `vault_model.py` | the rules of the vault as an executable model, attacked with random sequences of calls |
 | `vault_golden.py` | the traces of that model, which the Go tests of the vault read; from this folder, `python3 -B vault_golden.py` |
 | `models.py` | asks a language model the same questions with real names and with three shapes of token |
@@ -67,12 +67,12 @@ criterion they must meet. It was written and committed before any pattern. The d
 quoted below are those of that document.
 
 ```
-python3 structured_corpus.py            # writes the five files and the product's copies of the three measure parts
+python3 structured_corpus.py            # writes the five files
 python3 structured_corpus.py --check    # writes nothing: fails unless the files hold exactly these bytes
 python3 birthdates.py
 ```
 
-The copies, compressed, are in `internal/modules/pseudonymization/detect/testdata`. Each line is
+Each line is
 `{"id", "text", "writing", "entities": [{"start", "end", "label"}]}`, positions in characters; a line of a negative
 part has a `category` and no entity.
 

@@ -10,8 +10,10 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
@@ -47,6 +49,8 @@ func TestGuideExamples(t *testing.T) {
 		blocks = append(blocks, m[1])
 	}
 	w := newWorld(t)
+	// The guide protects under a policy that lists person and phone.
+	w.putPolicy(t, "standard", obj{"default": true, "kinds": []string{"person", "phone"}})
 	w.rec.people("Anna", "Luca", "Bianchi")
 	next := func() string {
 		t.Helper()
@@ -99,6 +103,33 @@ func TestGuideExamples(t *testing.T) {
 	post("/scopes/retire")
 	call(http.MethodPost, "/protect", `{"scope":"contact-1998","texts":[{"text":"Luca"}]}`, http.StatusConflict)
 	post("/erase")
+	// The list of the kinds is shortened in the guide: each kind it shows is as the answer has it, for a tenant with
+	// no country and a catalogue of what the guide says.
+	c := &w.rec.catalogue.Value
+	c.Countries = []string{"DE", "ES", "FR", "GB", "IT", "US"}
+	c.Kinds["person"] = recognizer.KindInfo{Level: "measured",
+		Measured: []recognizer.Pair{{Language: "it", Country: "IT"}, {Language: "en", Country: "GB"}}}
+	c.Kinds["vat"] = recognizer.KindInfo{Level: "measured", Countries: []string{"DE", "ES", "FR", "GB", "IT"}}
+	kinds := worldOn(t, w.d, w.server).send(t, http.MethodGet, "/kinds", nil)
+	type listed struct {
+		Recognizer string           `json:"recognizer"`
+		Languages  []string         `json:"languages"`
+		Countries  []string         `json:"countries"`
+		Kinds      []map[string]any `json:"kinds"`
+	}
+	var got, want listed
+	kinds.JSON(t, &got)
+	if err := json.Unmarshal([]byte(next()), &want); err != nil || len(want.Kinds) == 0 {
+		t.Fatalf("the example of the kinds: %d kinds, %v", len(want.Kinds), err)
+	}
+	if got.Recognizer != want.Recognizer || !reflect.DeepEqual(got.Languages, want.Languages) || !reflect.DeepEqual(got.Countries, want.Countries) {
+		t.Errorf("GET /kinds: %q %v %v", got.Recognizer, got.Languages, got.Countries)
+	}
+	for _, k := range want.Kinds {
+		if !slices.ContainsFunc(got.Kinds, func(g map[string]any) bool { return reflect.DeepEqual(g, k) }) {
+			t.Errorf("GET /kinds does not answer the kind %v as the guide shows it", k["kind"])
+		}
+	}
 	if len(blocks) != 0 {
 		t.Errorf("%d examples of the guide are not run", len(blocks))
 	}
