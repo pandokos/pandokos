@@ -111,8 +111,6 @@ Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection, `
 | `pandokos.pseudonymization.lock.wait` | M97 | H | `s` | none | `pandokos_pseudonymization_lock_wait_seconds` | Each wait of a request for the lock of a scope, or of the scopes of a group, a wait that failed included. |
 | `pandokos.pseudonymization.retention.entries` | M98 | C | `{entry}` | none | `pandokos_pseudonymization_retention_entries_total` | Entries of the vault of pseudonymization removed by their retention: no call had used them for the configured days. |
 | `pandokos.pseudonymization.findings` | M99 | C | `{finding}` | `pandokos.pseudonymization.stage` | `pandokos_pseudonymization_findings_total` | For each successful protect, the findings of its answer by stage: values the scope knew, custom patterns, terms and the recognizer; and the values an allow list left in clear. A finding counts for the stage that found it first; what only the search for the values of the call itself found, such as a word learnt in it, counts as known. |
-| `pandokos.pseudonymization.mark` | `known`, `similar` |
-| `pandokos.pseudonymization.verdict` | `name`, `misspelled`, `not_a_name` |
 | `pandokos.pseudonymization.gateway.calls` | M100 | C | `{request}` | `pandokos.pseudonymization.gateway.state` | `pandokos_pseudonymization_gateway_calls_total` | Each call of the gateway that reaches protection, when it ends, by the state of its usage record. |
 | `pandokos.pseudonymization.gateway.refusals` | M101 | C | `{request}` | `pandokos.pseudonymization.gateway.code`, `pandokos.pseudonymization.gateway.reason` | `pandokos_pseudonymization_gateway_refusals_total` | Each call that protection refused. |
 | `pandokos.pseudonymization.gateway.protect.duration` | M102 | H | `s` | none | `pandokos_pseudonymization_gateway_protect_duration_seconds` | For each call that reaches protection, the time to decide its treatment and, for a protected one, to write its request. |
@@ -211,6 +209,8 @@ The duration of the HTTP server uses the boundaries of the GenAI durations, not 
 | `pandokos.pseudonymization.value` | `known`, `new` |
 | `pandokos.pseudonymization.token` | `restored`, `unknown`, `incomplete`, `near`, `nested` |
 | `pandokos.pseudonymization.stage` | `known`, `custom`, `term`, `recognizer`, `allowed` |
+| `pandokos.pseudonymization.mark` | `known`, `similar` |
+| `pandokos.pseudonymization.verdict` | `name`, `misspelled`, `not_a_name` |
 | `pandokos.pseudonymization.gateway.state` | `none`, `protected`, `exempt_account`, `exempt_model`, `refused` |
 | `pandokos.pseudonymization.gateway.code` | `scope_required`, `content_not_protectable`, `protection_limit`, `protection_unavailable`, `restoration_failed`, `invalid_request` |
 | `pandokos.pseudonymization.gateway.reason` | `policy`, `exempt_record`, `body`, `operation`, `kept_at_provider`, `unreadable`, `scope_name`, `scope_required`, `marker`, `searched`, `identifier`, `document`, `value`, `successor`, `panic`, `timeout`, `vault`, `recognizer`, `scope_full`, `new_values`, `text`, `internal`, `port`, `label_reserved`, `recognizer_not_configured`, `recognizer_unavailable`, `kind_unknown`, `country_required`, `language`, `country` |

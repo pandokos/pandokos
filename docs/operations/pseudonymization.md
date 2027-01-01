@@ -200,6 +200,19 @@ pandokos pseudonymization protect --tenant acme --file request.json
 
 The examples below follow one contact. All names and numbers are invented.
 
+### What the comparison does not find
+
+- A value written on to letters: a declared phone `3420001234` is not found in `tel3420001234`.
+- A value without a digit with a sign added or dropped: `Acme S.p.A.` is not found in "Acme S.p.A", and a family
+  name declared as `D' Amico`, with the space, is not found in "d'amico".
+- An address written with other signs, with or without digits: a comma added or dropped is enough. The same holds for
+  a value of `others` and an e-mail address: they are found only with the signs they were declared with. In a web
+  address, "via+roma" is not the address "via roma".
+
+**And it can find what nobody declared.** A given value that holds a digit does not count signs and spaces, so a
+declared `12` is also found in "1, 2", and a term `1.12.2026` in `11.2.2026`, which then comes back as `1.12.2026`.
+Write dates with their zeros, or use a scope with `restore: exact`.
+
 ### Register
 
 Declare the people you know. It can be done before or after the messages.
@@ -494,6 +507,10 @@ never the known word.
 A link is a known word from then on: found again it is judged like one, and `name` writes the token of the word it is
 taken for. Without a recognizer it is replaced with that token every time. Declaring the word ends the link.
 
+A slip that is itself another name ("Giovani" for "Giovanni", "Andersen" for "Anderson") is judged `name` and gets a
+token of its own, not that of the known word. A word with an apostrophe or a hyphen, such as "D'Angelo", is not asked
+about when it is written wrong.
+
 Some ordinary words one slip from a name, written with a capital, can be judged `name` and get a token they did not
 need; it restores to what was written.
 
@@ -565,6 +582,9 @@ nothing: repeat it.
 
 **A value inside another value stays**, such as a name in a stored address (`Via Verdi 3, presso Anna Bianchi`): that address
 still comes back whole. Erase the address or its token too, or the scope with `all`.
+
+**Another accent is another value.** Erasing a person declared as "Nicolò" leaves an entry made later for "Nicolo",
+of any kind or label. Erase it by its value or its token.
 
 `unmatched` gives the positions, from 0, of selectors that matched nothing anywhere. After an erasure the tokens of what was
 erased no longer restore. Numbers are never issued again. A scope erased whole loses its clear name; a keyed fingerprint of the
