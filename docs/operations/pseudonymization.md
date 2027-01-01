@@ -102,12 +102,13 @@ What a scope already knows is looked for by Pandokos itself, with one comparison
   its prefix, and so takes the token of the declared phone that has it.
 
 **Given values and values as written.** A value is *given* when the application declared it (in any member but
-`emails` and `others`), when it is a term of a policy, or when the recognizer found it and gave one written form with no sign
-between its letters and digits. Every other value is kept **as written**: an address in `emails`, a value of `others`,
+`addresses`, `emails` and `others`), when it is a term of a policy, or when the recognizer found it and gave one written form with no sign
+between its letters and digits. Every other value is kept **as written**: a value of `addresses`, of `emails` or of `others`,
 a match of an expression, and what the recognizer found with no such form, such as a date, a network address, a web address or an
 organization. A value as written is found with every sign it has, capitals, accents and white space apart:
-`j.doe1@example.com` and `jdoe1@example.com` are two addresses, and `1.12.2026` and `11.2.2026` two dates. So a value
-of `others` declared as `AB-123` is not found in `AB 123`: declare both writings when texts hold both.
+"Via Roma 1/2" and "Via Roma 12" are two addresses, `j.doe1@example.com` and `jdoe1@example.com` two more, and
+`1.12.2026` and `11.2.2026` two dates. So a value of `others` declared as `AB-123` is not found in `AB 123`, nor a
+declared "Via Roma, 12" in "Via Roma 12": declare both writings when texts hold both.
 
 **When two writings are one value.** "Nicolò" and "Nicolo" are two values with two tokens, though either finds the
 other. A place found by the comparison is replaced with the token of the known value when it is the same value, and
@@ -115,9 +116,9 @@ with a new one when it is not; with a recognizer, a [word of a name](#names-the-
 A policy's term keeps its own rule: every occurrence is the term as the policy writes it.
 
 **Two declared values can be one.** A value that was given and holds a digit loses its signs, so two declared values
-of one kind whose letters and numbers are equal are one: "Via Roma 1, 12" and "Via Roma 11, 2" declared as addresses,
-for one. One of the two is then restored as the other. Where it matters, use a scope with `restore: exact`, which
-compares every character as written. Values of `emails` and of `others` are never made one by their signs.
+of one kind whose letters and numbers are equal are one: the names `sofi_85` and `sofi.85`, for one. One of the two is
+then restored as the other. Where it matters, use a scope with `restore: exact`, which compares every character as
+written. Values of `addresses`, of `emails` and of `others` are never made one by their signs.
 
 **Values stored by version 0.7** are compared with this rule without being rewritten. Phones, tax codes, IBANs, cards,
 VAT numbers and names are given values; e-mail addresses, addresses and values of `others` are as written. So **an
@@ -410,7 +411,7 @@ values.
 
 When the recognizer gives a value one written form (a phone number with its country prefix, an IBAN without spaces),
 the value is known by that form too, so two writings have one token. A form with a sign between its letters and digits,
-such as an e-mail address, is compared with that sign.
+such as an e-mail address, is compared with that sign. An address is always compared as it is written.
 
 A model call with no scope has no setting of its own to read: it restores as `normalized`, with similar words off.
 

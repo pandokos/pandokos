@@ -177,7 +177,7 @@ So a value is one of two things, and what tells them apart is **who said what it
 | | Who | Key | Looked for |
 |---|---|---|---|
 | **Given** | The application declared it, in any member but `emails` and `others`; or the tenant wrote it as a term; or the recognizer found it and gave a canonical form **with no sign inside** | `Form` of the canonical form when there is one, else of the writing | in its view of §5.2 |
-| **As written** | The recognizer found it and gave no canonical form, or one **with a sign inside**; or the application declared it in `emails` or `others`; or an expression of the tenant matched it | `Written` of the canonical form when there is one, else of the writing | in the words view, every character of it |
+| **As written** | The recognizer found it and gave no canonical form, or one **with a sign inside**; it is an address, however it was found or declared; or the application declared it in `emails` or `others`; or an expression of the tenant matched it | `Written` of the canonical form when there is one, else of the writing | in the words view, every character of it |
 
 - **A sign inside** is a character that is neither a letter nor a digit and stands between two that are. A
   canonical form is already the one way to write a value, so the recognizer has taken out of it every sign that
@@ -189,6 +189,9 @@ So a value is one of two things, and what tells them apart is **who said what it
 - **A value declared in `others` is as written** (the maintainer, 2027-01-01: nothing says what it is, so no sign
   of it can be dropped; `1-11` and `11-1`, `1.12.1980` and `11.2.1980` stay two values). Its cost: `AB-123`
   declared is not found in `AB 123`, and the application declares both writings.
+- **An address is as written** (the maintainer, 2027-01-01, on ADR 0115: "Via Roma 1/2" and "Via Roma 12" were one
+  value, so a wrong address could be given back silently). Declared or found, every sign of it counts, and no canonical
+  form of an address is used. Its cost: a declared "Via Roma, 12" is not found in "Via Roma 12".
 - **An address declared in `emails` is as written.** The member says what the value is; the comparison does not
   ask. So a declared address and a found one are one value exactly when their lower case is the same.
 - A given value is what step 5 decided, unchanged: one comparison, the same for every kind; two writings of a
@@ -213,9 +216,9 @@ So a value is one of two things, and what tells them apart is **who said what it
 because the maintainer decided so (step 5, point 3) and a declared phone needs it. Two declared values of one
 kind and label whose letters and digits are equal are one value. Every way a value reaches `Form`, checked: a
 declared phone, tax code or bank account (wanted); a found value with a canonical form without a sign inside
-(the recognizer vouches); and three where a sign can matter: a declared **address** ("Via Roma 1, 12" and "Via
-Roma 11, 2"), a term of the tenant with a digit, and a name with a digit (`sofi_85` and `sofi.85`). E-mail addresses
-and values of `others` are not among them (M-1 changed on 2027-01-01 for `others`). An application that declares
+(the recognizer vouches); and two where a sign can matter: a term of the tenant with a digit, and a name with a
+digit (`sofi_85` and `sofi.85`). E-mail addresses, addresses and values of `others` are not among them (M-1 changed on
+2027-01-01 for `others`, and the same day for addresses). An application that declares
 such values keeps its scope `exact`.
 
 **The nature of an entry is kept in its sealed value**, with no column: §5.4.
@@ -287,7 +290,8 @@ What the application declares is looked for whole, and the application decides t
 |---|---|---|
 | A name as `text`: "Mamma di Leo", "Paolo De Luca", "Betta", "sofi_85" | **one** name word, the whole text | whole, with any white space between its words |
 | A name as `given` and `family`: "Paolo", "De Luca" | one name word each, whole **[17.2 §5.6]**; together, in either order, a person | each alone, and together in either order (`scope/protect.go:179-203`) |
-| A phone, an address, a tax code, a bank account | a given value of its kind | §5.2 |
+| A phone, a tax code, a bank account | a given value of its kind | §5.2 |
+| A postal address | a value as written (§5.3) | whole, capitals apart, every sign of it |
 | An e-mail address | a value as written (§5.3) | whole, capitals apart, every sign of it |
 | `others`: a label and a text: the words that are not a person's name (a pet, a project, a ward) | a value as written (§5.3) under the tenant's label | whole, capitals apart, every sign of it; never judged |
 
@@ -462,7 +466,7 @@ The character rule stays in Pandokos, the judgement is the recognizer's (step 5)
 | # | Decision | Why |
 |---|---|---|
 | D-1 | Two functions, `Written` and `Form`, and no kind in the comparison | Step 1; the binary knows no form |
-| D-2 | A value is given or kept as written, by who said what it is; only a given value loses its separators. A canonical form with a sign inside, and a declared e-mail address, are as written | Step 5 says the recognizer knows when two writings are one value. Without this, two dates, or two e-mail addresses, are one token and one is restored as the other |
+| D-2 | A value is given or kept as written, by who said what it is; only a given value loses its separators. A canonical form with a sign inside, an address, and a declared e-mail address, are as written | Step 5 says the recognizer knows when two writings are one value. Without this, two dates, or two e-mail addresses, are one token and one is restored as the other |
 | D-3 | Every new row says its nature in a third form of its sealed value; no column. A row of v0.7 is read as v0.7 compared it, by a list of five kinds in one place | Nothing stored changes, and no value of v0.7 loses a sign v0.7 kept but in the five kinds |
 | D-4 | The index of a new row has its own first byte; no index of v0.7 is rewritten | An old and a new key can be the same text for two different values; a rewrite could not be undone |
 | D-5 | Of two stored values with one key the lowest number answers, and both restore | Step 7; the case is made by this sprint's comparison |
@@ -621,7 +625,7 @@ These are measures of a design, on a few hundred sentences written for it. T-280
    it. It can come from §5.3 (a value taken for another) and §5.4 (two rows, one key). T-2780, T-2781, T-2783 and
    T-2794 are there for it, and the review of 17.4 starts from them.
 3. **A declared value with a digit that differs from another by its separators alone** is one value (M-1):
-   addresses, terms, names with a digit. Not e-mail addresses, nor values of `others`, which are found only with
+   terms, names with a digit. Not e-mail addresses, addresses, nor values of `others`, which are found only with
    their own signs (`AB-123` is not found in `AB 123`).
 3b. **The rule of the sign inside rests on what canonical forms look like today.** A recognizer that gave a
    phone as `+39 342 000 1234` would make it a value as written: two tokens for two writings, never a wrong one.
@@ -641,7 +645,7 @@ These are measures of a design, on a few hundred sentences written for it. T-280
 
 | | Point | Taken | Who |
 |---|---|---|---|
-| M-1 | A declared value with a digit loses its separators (step 5, point 3), so two declared values can be one: addresses, terms, names. An e-mail address does not: it is as written, declared or found. Nor does a value of `others`, since the maintainer's decision of 2027-01-01: nothing says what it is, so its signs count, and `AB-123` is declared also as `AB 123` to be found there | As the design says, but for e-mail addresses and `others`. The other way is to keep every declared value as written too, and then a declared phone in another writing is found under a second token, which erasing its person does not erase | maintainer |
+| M-1 | A declared value with a digit loses its separators (step 5, point 3), so two declared values can be one: terms, names. An e-mail address does not: it is as written, declared or found. Nor does an address, since the maintainer's decision of 2027-01-01 on ADR 0115: "Via Roma 1/2" and "Via Roma 12" were one value, and a wrong address could be given back silently. Nor does a value of `others`, since the maintainer's decision of 2027-01-01: nothing says what it is, so its signs count, and `AB-123` is declared also as `AB 123` to be found there | As the design says, but for e-mail addresses, addresses and `others`. The other way is to keep every declared value as written too, and then a declared phone in another writing is found under a second token, which erasing its person does not erase | maintainer |
 | M-2 | A name given as one text is not found word by word | Whole only. The other ways: the particles in the binary (what the epic removes), or `register` asking the recognizer for the parts, which makes declaring depend on it | maintainer |
 | M-3 | Closed on 2027-01-01: a name given as one text is judged like any known word | The maintainer rejected "always replaced": it contradicts step 6, where the recognizer decides on a known word, without exceptions, which is what keeps a name that is also a common word from taking every such word of a text | maintainer |
 | M-3b | A setting to turn the verdict off for a scope | Closed on 2027-01-01: no setting. A term or `others` gives a value with no judgement | maintainer |

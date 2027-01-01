@@ -50,15 +50,15 @@ measure on invented sentences). To have a value replaced with no judgement, give
 it in `others` instead of as a name ([names the scope knows](pseudonymization.md#names-the-scope-already-knows)).
 
 The other values are looked for whole, capitals and accents apart; in a value with a digit, spaces and punctuation
-do not count, except in `emails` and `others`:
+do not count, except in `addresses`, `emails` and `others`:
 
 - declare the value alone, not "Casa 395 123 4567": the word becomes part of what is looked for;
-- an e-mail address and a value of `others` are compared with every sign of them: `AB-123` declared is not found in
-  `AB 123`, so declare both writings when texts hold both;
+- an address, an e-mail address and a value of `others` are compared with every sign of them: `AB-123` declared is not
+  found in `AB 123`, nor "Via Roma, 12" in "Via Roma 12", so declare both writings when texts hold both;
 - a phone is found without its prefix only as far as its digits go: `395 123 4567` is not found as the declared
   `+39 395 123 4567` unless the recognizer and the country of the text give it its prefix;
-- **where a sign tells two values apart** and they hold a digit (an address), use a scope with
-  `restore: exact`: "Via Roma 1, 12" and "Via Roma 11, 2" are otherwise one value
+- **where a sign tells two values apart** and they hold a digit (a term, a name such as `sofi_85`), use a scope with
+  `restore: exact`: the names `sofi_85` and `sofi.85` are otherwise one value
   ([the comparison](pseudonymization.md#what-is-found-without-the-recognizer)).
 
 Say the language and the country of your texts, unless the tenant's settings already do, with

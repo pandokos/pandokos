@@ -1,6 +1,6 @@
 # 0115. What the module does alone, and who decides on a known word
 
-- Status: proposed
+- Status: accepted
 - Date: 2027-01-01
 
 Requirements PSN-02, PSN-03, PSN-04, PSN-08, PSN-11, PSN-13 and PSN-14. Follows
@@ -61,10 +61,11 @@ judged by Italian lists, and two places could disagree on what a value is.
     takes from that, when it holds a digit, every sign: only letters and numbers stay. Accents tell two values apart
     and are ignored to find one. A value is found as whole words.
 11. **A value is given or kept as written, by who said what it is**, and only a given value loses its separators.
-    Given: declared in any member but `emails` and `others`, a term of the tenant, or found by the recognizer with a canonical form
+    Given: declared in any member but `addresses`, `emails` and `others`, a term of the tenant, or found by the recognizer with a canonical form
     that has no sign between its letters and digits. As written: found with no canonical form or with one that has such
-    a sign, declared in `emails` or `others`, or matched by an expression. Without this two dates, two codes or two
-    e-mail addresses would be one token and one would be restored as the other. Of `others` nothing is known, so its
+    a sign, an address however it was found or declared, declared in `emails` or `others`, or matched by an expression.
+    Without this two dates, two codes, two addresses ("Via Roma 1/2" and "Via Roma 12") or two e-mail addresses would be
+    one token and one would be restored as the other. Of `others` nothing is known, so its
     signs count, also with a digit. Of a value as written the lower case counts, every sign of it.
 12. **No migration: a new row says its nature inside its sealed value**, in a third form of it. A row of version 0.7 is
     read as 0.7 compared it: a phone, a tax code, an IBAN, a card, a VAT number and a name word as given values, every
@@ -124,10 +125,12 @@ of a design, on a few hundred invented values for each case, run once on the rec
 - A name declared as one text such as "Paolo De Luca" is found whole only. With a recognizer "Paolo" alone is found
   as a person and gets a token of its own, which is not tied to the declared person; **without one a single word of
   such a name stays in clear**. Version 0.7 found it.
-- A declared value with a digit that differs from another by its separators alone is the same value: an address, a
+- A declared value with a digit that differs from another by its separators alone is the same value: a
   term, a name with a digit. An application that needs the difference keeps its scope `exact`.
-- A value of `others` is found only with the signs it was declared with: `AB-123` is not found in `AB 123`, and the
-  application declares both writings.
+- An address, an e-mail address and a value of `others` are compared with their signs: one declared as "Via Roma, 12"
+  is not found in "Via Roma 12", and the application declares both writings.
+- So `AB-123` declared in `others` is not found in `AB 123`.
+
 - A declared name that is an ordinary word can be judged not a name, and then stays in clear: of nicknames that are
   ordinary words, used in lower case as the person, 5 of 256 in a measure of this design. `ordinary_left` counts them.
   In return an ordinary use in lower case is rightly left (14 of 24); with a capital it is replaced anyway (24 of 24).
@@ -165,3 +168,4 @@ of a design, on a few hundred invented values for each case, run once on the rec
   [ADR 0103](0103-the-token-vault-scopes-tokens-per-word-the-register-and-erasure.md) (one token for a name given as
   one text, what is restored, similar words, declared people) and the comparison of terms (D-13) of
   [ADR 0104](0104-detection-policies-and-refusal.md).
+- 2027-01-01: accepted by the maintainer, with addresses compared as written.
