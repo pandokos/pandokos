@@ -20,7 +20,7 @@ var (
 	proseEN = []string{"Yesterday %s rang me about the report.", "I will see %s before dinner.", "I wrote to %s but got no answer.",
 		"%s will collect the prescription on Friday.", "Listen %s, I will call you back.", "We agreed on ten o'clock with %s.",
 		"%s says the fever is down.", "Can you tell %s that the time changed?"}
-	linesIT = []string{"Contatto: %s", "Nome: %s; ruolo: familiare", "| %s | 12 | confermato |", `{"contatto": "%s"}`,
+	linesIT = []string{"Contatto: %s", "Nome: %s; ruolo: madre", "| %s | 12 | confermato |", `{"contatto": "%s"}`,
 		"@%s ok per domani", "Da: %s", "- %s (pomeriggio)", "%s, 18:30"}
 
 	// The sentences where a word that is also a name is no person.
@@ -143,7 +143,7 @@ func TestT2803Nicknames(t *testing.T) {
 	frames := []string{"Ho mandato i documenti a %s ieri.", "Domani sento %s e poi ti dico.", "%s ha detto che arriva alle dieci."}
 	c.asked(t, "similar", "it", "IT", []string{"Giovani", "Chiarra", "Francseco", "Alesandro", "Bianhci", "Ferarri"}, frames,
 		add("similar: slips of a name"))
-	c.asked(t, "similar", "en", "GB", []string{"Micheal", "Jonh", "Elizabteh", "Johsnon", "Willaims", "Robrets"},
+	c.asked(t, "similar", "en", "GB", []string{"Micheal", "Jonh", "Elizabteh", "Johsnon", "Willaims", "Robrets"}, //nolint:misspell // slips on purpose
 		[]string{"I sent the papers to %s yesterday.", "I will ask %s tomorrow.", "%s said she will be here at ten."},
 		add("similar: slips of an English name"))
 	c.asked(t, "similar", "it", "IT", []string{"Giovanna", "Paolo", "Paola", "Mario", "Maria", "Elena"}, frames,
