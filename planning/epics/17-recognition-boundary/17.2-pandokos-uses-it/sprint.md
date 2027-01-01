@@ -230,6 +230,11 @@ limits of the new contract, and no new mechanism is added.
   question: who reads the memory without the text opens nothing. 64 MiB and one hour as today
   (`recognize.go:14-18`); emptied when the digest changes.
 
+*Corrected on 2027-01-01, while building: the candidates do not travel in the question that looks for values (§5.6),
+so the entry of that question is keyed by the text and stays good whatever the scope learns. With the candidates in it,
+each word learnt made it a question never asked, and a call made again took as long as the first (T-2776: 14,000
+characters, 13.6 s and then 13.9 s).*
+
 ### 5.3 Language and country
 
 `language` is two lower-case letters, `country` two capitals. Each is optional at every level, and the nearest
@@ -349,6 +354,11 @@ those of v0.7 (ADR 0104, D-14 and D-15).
 - **A word learnt in this call is known in this call.** When the first answers created name words that occur
   elsewhere in the texts outside any finding, those places are asked once more, with `kinds` empty. There is no
   third time: a verdict creates no word.
+  *Corrected on 2027-01-01, while building: two questions, and not the words learnt alone in the second. The first has
+  the kinds and no candidate. The second has `kinds` empty and, as candidates, the words known before and those learnt
+  now, where no finding of the first touches them, for the texts that have one; with none there is no second question.
+  A word inside a finding gets no verdict: the finding holds, or the known value takes its span (§5.5). The cost: a new
+  text with a known word that the model did not find is read twice. The gain: nothing already asked is asked again.*
 - **Without a recognizer configured** no verdict exists, and every occurrence of a known name word is replaced
   (step 7). With one configured and down, a call that has a candidate is refused.
 - **Declared names.** `given` and `family` are each one word, whole. A name given as `text` is divided at white

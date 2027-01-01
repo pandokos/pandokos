@@ -200,7 +200,8 @@ The key of version 0.7 that pinned the model is gone ([upgrade guide](upgrade.md
 | In reading at one time, on each listener | 256 connections and 32 bodies | `503 overloaded` without reading, `Retry-After: 1`; far over it, the connection is closed with no answer |
 | Requests of a connection | 1 | the answer says `Connection: close` |
 
-Pandokos cuts long texts into parts of at most 3,000 characters that share 200, and asks them in batches, so a call of
+Pandokos asks about a text twice at most: what it holds of the kinds of the policy, and then, with no kind, whether the
+name words that a scope knows are names where the first answer found nothing. Pandokos cuts long texts into parts of at most 3,000 characters that share 200, and asks them in batches, so a call of
 the direct API or of a model can be larger than one request of the recognizer. It does not retry. What was answered is
 remembered for one hour, encrypted, in the memory of the process: a call of a protected model that ends for lack of
 time gets further when it is made again. A text of many tokens for each character (emoji, Chinese) is several times

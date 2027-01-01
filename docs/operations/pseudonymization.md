@@ -401,7 +401,12 @@ stays in clear is listed [under what the provider sees](#16-what-the-provider-se
 
 A name word that the scope knows can also be an ordinary word ("Rosa", "Mark"). With a recognizer configured, Pandokos
 asks it about each place where such a word stands, and **obeys the answer**: a name is replaced, what is not a name is
-left. Without a recognizer every occurrence is replaced.
+left. Where the recognizer has already found a value at that place, that finding holds and nothing more is asked.
+Without a recognizer every occurrence is replaced.
+
+The recognizer gets two questions: the first says what the texts hold of the kinds of the policy, and the second is
+about the known words where the first found nothing. The answer to the first depends on the text alone, so a call made
+again, or the history of a conversation sent again, is answered from memory also when the scope has learnt names since.
 
 ## 7. Similar words
 

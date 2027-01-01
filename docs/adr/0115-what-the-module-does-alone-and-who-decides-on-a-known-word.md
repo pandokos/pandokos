@@ -23,10 +23,11 @@ judged by Italian lists, and two places could disagree on what a value is.
    rule that finds data comes back into the program. One exception stays until the comparison of known values is made
    the same for every kind: the code that knows how a phone, a tax code, an IBAN, a card and a VAT number are written.
    It finds nothing; it compares a text with a value that somebody gave.
-2. **A verdict is obeyed without exception.** The words a scope knows are sent with the question as candidates.
-   `name`: the word is replaced with its own token. `not_a_name`: the word is left, and what the recognizer found at
-   that place holds. A word that a call creates and that appears again elsewhere in the same call is asked about once
-   more, and never a third time. Without a recognizer configured there are no verdicts, and every occurrence of a known
+2. **A verdict is obeyed without exception.** The texts are asked about first, with the kinds and no candidate, so
+   that the answer about a text does not change with what a scope learns. The words a scope knows, and those the call
+   creates, are then the candidates of a second question, where no finding touches them: where one does, the finding
+   holds, or the known value takes its span. There is no third question. `name`: the word is replaced with its own
+   token. `not_a_name`: the word is left. Without a recognizer configured there are no verdicts, and every occurrence of a known
    word is replaced. With one configured and down, a call that has a candidate is refused.
 3. **A policy is checked when it is written and again when it is used**, by one function. A kind that the recognizer
    does not list, a national kind with no country, a custom label that became reserved: the policy is refused when
@@ -87,8 +88,8 @@ of a design, on a few hundred invented values for each case, run once on the rec
   restoring.
 - A name declared as one text such as "Paolo De Luca" makes "De" a known word. With a recognizer its verdict decides
   each occurrence; without one, every "De" is replaced.
-- The known name words of a call are a question more, and a call near the end of its time can be refused for it. Made
-  again, it is answered from memory.
+- A new text with a known name word that the model did not find is read twice, and a call near the end of its time can
+  be refused for it. Nothing already asked is asked again: made again, the call is answered from memory.
 
 ## Alternatives considered
 
