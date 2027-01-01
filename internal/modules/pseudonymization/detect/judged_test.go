@@ -119,7 +119,7 @@ func TestWhoDecidesOnADeclaredName(t *testing.T) {
 		t.Errorf("%d words left", got.Report.OrdinaryLeft)
 	}
 	got = judged(t, &double{}, rules, v, "it", text)
-	sent(t, "names", got, "<NAME_1>, <NAME_2>, <USER_1> e <PROJECT_1>")
+	sent(t, "names", got, "<PERSON_1:NAME_2>, <PERSON_3:NAME_4>, <USER_1> e <PROJECT_1>")
 
 	d = &double{}
 	judged(t, d, ruled(t, nil), enrico(t), "it", "Enrico Barbieri")
@@ -130,7 +130,7 @@ func TestWhoDecidesOnADeclaredName(t *testing.T) {
 func TestAWordInsideANameThatIsNoName(t *testing.T) {
 	v := registered(t, named1("a", scope.Name{Text: "Mamma di Leo"}), named1("b", scope.Name{Given: "Leo"}))
 	got := judged(t, &double{notNames: []string{"Mamma di Leo"}}, ruled(t, nil), v, "it", "Mamma di Leo")
-	sent(t, "inside", got, "Mamma di <NAME_2>")
+	sent(t, "inside", got, "Mamma di <PERSON_3:NAME_4>")
 	if got.Report.OrdinaryLeft != 1 {
 		t.Errorf("%d words left", got.Report.OrdinaryLeft)
 	}
@@ -140,7 +140,7 @@ func TestAWordInsideANameThatIsNoName(t *testing.T) {
 func TestAPersonOverADeclaredName(t *testing.T) {
 	v := registered(t, named1("a", scope.Name{Text: "Mamma di Leo"}))
 	d := &double{marks: []marked{person("Mamma di Leo Verdi")}, notNames: []string{"Mamma di Leo"}}
-	sent(t, "a person over it", judged(t, d, ruled(t, named), v, "it", "ciao Mamma di Leo Verdi"), "ciao <NAME_1> <NAME_2>")
+	sent(t, "a person over it", judged(t, d, ruled(t, named), v, "it", "ciao Mamma di Leo Verdi"), "ciao <NAME_2> <NAME_3>")
 	wereAsked(t, "under a finding", d)
 }
 
@@ -148,7 +148,7 @@ func TestAPersonOverADeclaredName(t *testing.T) {
 func TestNamesWithoutARecognizer(t *testing.T) {
 	v := registered(t, named1("a", scope.Name{Text: "Rosa"}), named1("p", scope.Name{Family: "Barbieri"}))
 	got := judged(t, nil, ruled(t, nil), v, "it", "una rosa, Rosa, Barbier")
-	sent(t, "no recognizer", got, "una <NAME_1>, <NAME_1>, Barbier")
+	sent(t, "no recognizer", got, "una <PERSON_1:NAME_2>, <PERSON_1:NAME_2>, Barbier")
 	if got.Report.OrdinaryLeft != 0 {
 		t.Errorf("%d words left", got.Report.OrdinaryLeft)
 	}
@@ -164,8 +164,8 @@ func TestSimilarVerdicts(t *testing.T) {
 		want    string
 		similar int
 	}{
-		{"misspelled", &double{misspelled: []string{"Barbier"}}, "chiama <SURNAME_2>, <SURNAME_2>", 1},
-		{"name", &double{}, "chiama <NAME_3>, <NAME_3>", 0},
+		{"misspelled", &double{misspelled: []string{"Barbier"}}, "chiama <SURNAME_3>, <SURNAME_3>", 1},
+		{"name", &double{}, "chiama <NAME_4>, <NAME_4>", 0},
 		{"not a name", &double{notNames: []string{"Barbier"}}, text, 0},
 		{"no verdict", &double{noVerdicts: true}, text, 0},
 	} {
@@ -174,7 +174,7 @@ func TestSimilarVerdicts(t *testing.T) {
 		sent(t, c.what, got, c.want)
 		links := 0
 		for _, e := range got.Plan.Entries {
-			if e.AliasOf == 2 {
+			if e.AliasOf == 3 {
 				links++
 			}
 		}
@@ -189,16 +189,16 @@ func TestSimilarUnderAFinding(t *testing.T) {
 	d := &double{marks: []marked{person("sig. Barbier", title("sig."), family("Barbier"))}, misspelled: []string{"Barbier"}}
 	got := judged(t, d, ruled(t, named), enrico(t), "it", "sig. Barbier")
 	wereAsked(t, "under", d, "similar Barbier")
-	sent(t, "under", got, "sig. <SURNAME_2>")
+	sent(t, "under", got, "sig. <SURNAME_3>")
 	d = &double{marks: []marked{person("sig. Barbier", title("sig."), family("Barbier"))}}
-	sent(t, "a name under it", judged(t, d, ruled(t, named), enrico(t), "it", "sig. Barbier"), "sig. <SURNAME_3>")
+	sent(t, "a name under it", judged(t, d, ruled(t, named), enrico(t), "it", "sig. Barbier"), "sig. <SURNAME_4>")
 }
 
 // A word judged misspelled in one place is the known word in every place of the call.
 func TestSimilarInTwoTexts(t *testing.T) {
 	d := &double{misspelled: []string{"Barbier"}}
 	sent(t, "two texts", judged(t, d, ruled(t, nil), enrico(t), "it", "Barbier", `{"a":"x Barbier"}`),
-		"<SURNAME_2>", `{"a":"x <SURNAME_2>"}`)
+		"<SURNAME_3>", `{"a":"x <SURNAME_3>"}`)
 }
 
 // T-2788: each condition for a similar word, one at a time, and what is already found is never one.
@@ -214,10 +214,10 @@ func TestNoSimilarCandidate(t *testing.T) {
 		{"no language", "", "Barbier", enrico(t), ruled(t, nil)},
 		{"no lists", "fr", "Barbier", enrico(t), ruled(t, nil)},
 		{"inside a term", "it", "progetto Barbier", enrico(t), ruled(t, nil, terms("PROJECT", "progetto Barbier"))},
-		{"inside an expression", "it", "cod Barbier", enrico(t), ruled(t, nil, custom("CODE", "cod [A-Za-z]+"))},
+		{"inside an expression", "it", "cod Barbier", enrico(t), ruled(t, nil, custom("PRACTICE", "cod [A-Za-z]{1,20}"))},
 		{"inside a known value", "it", "Barbier@example.org", registered(t, named1("p", scope.Name{Family: "Barbieri"}),
 			scope.Person{ID: "q", Emails: []string{"barbier@example.org"}}), ruled(t, nil)},
-		{"a token", "it", "<PERSON_1> PERSON", registered(t, named1("p", scope.Name{Family: "Persona"})), ruled(t, nil)},
+		{"a token", "it", "<PERSON_9>", registered(t, named1("p", scope.Name{Family: "Persona"})), ruled(t, nil)},
 		{"an escape before it", "it", `c:\users\Barbieri`, enrico(t), ruled(t, nil)},
 	} {
 		d := &double{misspelled: []string{"Barbier", "arbieri"}}
@@ -243,7 +243,7 @@ func TestCandidatesOfSearchedViews(t *testing.T) {
 		t.Fatal(err)
 	}
 	wereAsked(t, "searched", d, "known Enrico")
-	found, _, _ := p.Find(vs[1:2], spans.Part(1, 2).Certain(), detect.Scanned{}, v.state.Known(), near)
+	found, _, _ := p.Find(vs[1:2], spans.Part(1, 2).Certain(), scan(t, p, vs[1:2], ruled(t, nil)), v.state.Known(), near)
 	if len(found[0]) != 0 {
 		t.Errorf("a word judged no name is found in what is certain: %d", len(found[0]))
 	}

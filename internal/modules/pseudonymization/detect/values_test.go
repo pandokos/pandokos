@@ -37,8 +37,9 @@ func TestKinds(t *testing.T) {
 	one(t, "identifiers", v, "cf rssmra80a01h501u carta 4111 1111 1111 1111 iva IT 01234567890", nil,
 		want{part: "rssmra80a01h501u", kind: "tax_code"}, want{part: "4111 1111 1111 1111", kind: "card"},
 		want{part: "IT 01234567890", kind: "vat"})
-	e := holding(key("name", "Mario"), key("phone", "333 123 4567"), key("address", "Via Roma, 12"))
+	e := newVault()
 	e.state.Options.Restore = canon.Exact
+	e.hold(key("name", "Mario"), key("phone", "333 123 4567"), key("address", "Via Roma, 12"))
 	one(t, "exact", e, "Mario, mario, 333 123 4567, 3331234567, Via Roma, 12 e via Roma 12", nil,
 		name("Mario"), want{part: "333 123 4567", kind: "phone"}, address("Via Roma, 12"))
 }

@@ -113,8 +113,10 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 				if scanned, err = pipeline.Scan(views, rules); err != nil {
 					return err
 				}
+				_, catalogue := s.installation()
 				spans, err = pipeline.Recognize(ctx, "all", views, detect.Request{Kinds: rules.Kinds,
-					Of: slices.Repeat([]detect.Pair{pair}, len(views)), Known: state.Known()},
+					Of: slices.Repeat([]detect.Pair{pair}, len(views)), Known: state.Known(), State: state,
+					Languages: catalogue.Languages, Scanned: scanned},
 					recognizer.WithRequestID(admin.RequestID(ctx)))
 				if err != nil {
 					return err

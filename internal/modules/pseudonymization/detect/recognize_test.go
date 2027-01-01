@@ -237,25 +237,18 @@ func TestSpans(t *testing.T) {
 	expect(t, "persons count", vs[0], got[0], name("Olaf"))
 }
 
-// A view that is only searched has no candidate, and the words of the names found in it are asked nowhere.
+// A view that is only searched has the known words of the scope asked about, and the words of the names found in it
+// are asked nowhere; a view of the name of a participant has no candidate.
 func TestViewsThatAreSearched(t *testing.T) {
 	d := marking(of("person", "Olaf"))
 	p := &detect.Pipeline{Recognizer: d}
 	known := scope.Known{Mode: canon.Normalized, Names: []string{canon.Key(canon.Name, canon.Normalized, "Ada")}}
-	_, err := p.Recognize(context.Background(), "all", views(t, "hello Olaf said Ada", "Ada and Olaf", "Olaf"),
-		detect.Request{Kinds: []canon.Kind{"person"}, Known: known, Searched: 2})
+	_, err := p.Recognize(context.Background(), "all", views(t, "hello Olaf said Ada", "Ada and Olaf", "Ada"),
+		detect.Request{Kinds: []canon.Kind{"person"}, Known: known, Searched: 2, Unjudged: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range d.asked() {
-		for i, text := range q.Texts {
-			if text != "hello Olaf said Ada" && len(q.Candidates) > 0 && len(q.Candidates[i]) > 0 {
-				t.Errorf("a searched text has candidates")
-			}
-		}
-	}
-	// The text, and then the known word of the first view: nothing for the words of the names found.
-	if len(d.asked()) != 2 {
-		t.Errorf("%d questions", len(d.asked()))
-	}
+	// The texts, and then the known word where no finding touches it: nothing for the words of the names found.
+	asked(t, d, "- person: hello Olaf said Ada | Ada and Olaf | Ada",
+		"- : hello Olaf said Ada [Ada] | Ada and Olaf [Ada]")
 }

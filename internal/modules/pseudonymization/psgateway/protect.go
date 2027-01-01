@@ -223,10 +223,14 @@ func (x *call) usable() error {
 // ask asks the recognizer what the texts, what is searched and the names of participants hold of the kinds of the
 // policy, and whether the name words that the scope knows are names where they stand in the texts and in what is
 // searched. It asks once for a call, with what the scope held when first read: a word that it holds only later has
-// no verdict, and is replaced.
-func (x *call) ask(ctx context.Context, known scope.Known) error {
+// no verdict, and is replaced. With no state, of a scope that was not read, no word is taken for a known one.
+func (x *call) ask(ctx context.Context, state *scope.State) error {
 	if x.asked {
 		return nil
+	}
+	known := scope.Known{Mode: canon.Normalized}
+	if state != nil {
+		known = state.Known()
 	}
 	// A call that an identifier refuses for what is already known sends nothing to the recognizer.
 	if err := x.identifiers(ctx, known); err != nil {
@@ -241,7 +245,9 @@ func (x *call) ask(ctx context.Context, known scope.Known) error {
 		views = append(views, x.participantViews...)
 		of = append(of, slices.Repeat([]detect.Pair{x.pair}, unjudged)...)
 	}
+	_, catalogue := x.g.installation()
 	spans, err := x.pipeline.Recognize(ctx, "all", views, detect.Request{Kinds: x.rules.Kinds, Of: of, Known: known,
+		State: state, Languages: catalogue.Languages, Scanned: x.found,
 		Searched: len(views) - len(x.views), Unjudged: unjudged}, recognizer.WithRequestID(x.c.RequestID))
 	if err != nil {
 		return err
@@ -320,7 +326,7 @@ func (x *call) apply(ctx context.Context) (string, error) {
 	if x.c.Scope == "" {
 		// As a scope does by default: a value is known whatever its capitals and spaces.
 		state := &scope.State{Options: scope.Options{Restore: canon.Normalized}}
-		if err := x.ask(ctx, state.Known()); err != nil {
+		if err := x.ask(ctx, state); err != nil {
 			return "", err
 		}
 		return "", x.compute(ctx, state)
@@ -381,7 +387,7 @@ func (x *call) write(ctx context.Context, name string) (string, error) {
 		// The scope was not read: no verdict is asked, and every word it knows is replaced. The recognizer is not asked
 		// under the lock.
 		meta = psstore.Meta{}
-		if err := x.ask(ctx, scope.Known{Mode: canon.Normalized}); err != nil {
+		if err := x.ask(ctx, nil); err != nil {
 			return "", err
 		}
 	case err != nil:
@@ -391,7 +397,7 @@ func (x *call) write(ctx context.Context, name string) (string, error) {
 			return "", err
 		}
 		// Outside the lock of the scope, as the recognizer takes its time.
-		if err := x.ask(ctx, state.Known()); err != nil {
+		if err := x.ask(ctx, state); err != nil {
 			return "", err
 		}
 		p, err := limited(state, meta)

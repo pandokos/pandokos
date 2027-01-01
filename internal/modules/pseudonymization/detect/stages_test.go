@@ -203,7 +203,7 @@ func TestStagesTerms(t *testing.T) {
 	// One entry for the writings of one term, which comes back as the policy writes it.
 	view, got, _ = under(t, ruled(t, nil, project...), v, "AURORA e aurora", nil)
 	repl, plan, _, err := v.state.Protect([]scope.Text{{View: view}}, [][]scope.Found{got})
-	if err != nil || len(plan.Entries) != 1 || plan.Entries[0].Shown != "Aurora" || plan.Entries[0].Key != "Aurora" {
+	if err != nil || len(plan.Entries) != 1 || plan.Entries[0].Shown != "Aurora" || plan.Entries[0].Key != "aurora" {
 		t.Fatalf("%v, %d entries", err, len(plan.Entries))
 	}
 	if out, err := view.Rewrite(repl[0]); err != nil || out != "<PROJECT_1> e <PROJECT_1>" {

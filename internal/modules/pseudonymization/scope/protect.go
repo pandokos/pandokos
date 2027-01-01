@@ -17,6 +17,8 @@ type protecting struct {
 	rep     ProtectReport
 	listed  lists
 	literal map[string]bool // the token-shaped parts that become TEXT tokens
+	// misspelled are the words that were judged, at some place of the call, a known word written wrong.
+	misspelled map[string]bool
 }
 
 // Protect gives each finding its token. The findings of a text do not overlap. A number is issued in the order in
@@ -25,7 +27,15 @@ func (s *State) Protect(texts []Text, found [][]Found) (repl [][]jsontext.Replac
 	if len(found) != len(texts) {
 		return nil, Plan{}, ProtectReport{}, &Error{Code: codeBroken}
 	}
-	c := &protecting{draft: s.draft(), listed: lists{}, literal: map[string]bool{}}
+	c := &protecting{draft: s.draft(), listed: lists{}, literal: map[string]bool{}, misspelled: map[string]bool{}}
+	// What is judged of a word at one place holds at every place of the call, whichever is met first.
+	for _, list := range found {
+		for _, f := range list {
+			if f.Misspelled {
+				c.misspelled[canon.Form(f.Written)] = true
+			}
+		}
+	}
 	repl = make([][]jsontext.Replacement, len(texts))
 	for i, text := range texts {
 		if repl[i], err = c.text(text, found[i]); err != nil {
@@ -143,7 +153,8 @@ func (c *protecting) run(view string, run []Found, out []jsontext.Replacement) (
 }
 
 // name gives the entries of a finding of a name, which is one word: new if the scope has none. One that the scope
-// does not have whole and that is made only of words it has takes those.
+// does not have whole and that is made only of words it has takes those. A new word that was judged written wrong is
+// taken for the word of this state that is one slip from it, when there is one.
 func (c *protecting) name(f Found) ([]Ref, error) {
 	mode := c.s.Options.Restore
 	said := shownAs(mode, f.Written)
@@ -173,9 +184,17 @@ func (c *protecting) name(f Found) ([]Ref, error) {
 	if f.Family {
 		role = Family
 	}
-	ref, err := c.add(id, NewEntry{Role: role, Shown: said})
+	alias := 0
+	if c.misspelled[canon.Form(f.Written)] {
+		alias, _ = c.s.Similar(f.Written)
+	}
+	ref, err := c.add(id, NewEntry{Role: role, AliasOf: alias, Shown: said})
 	if err != nil {
 		return nil, err
+	}
+	if alias != 0 {
+		target := c.token(Ref{Kind: canon.Name, Number: alias})
+		c.rep.SimilarWords = append(c.rep.SimilarWords, SimilarWord{Given: c.token(ref), TakenFor: target})
 	}
 	return []Ref{ref}, nil
 }

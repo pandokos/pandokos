@@ -12,6 +12,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
 
 // Analyzer answers a question, as recognizer.Client does: one Result for each text, in order, with byte offsets of
@@ -25,6 +26,12 @@ type Request struct {
 	Kinds []canon.Kind // those of the policy; with none only verdicts are asked
 	Of    []Pair       // the language and the country of each view; nil says none
 	Known scope.Known  // what the scope holds: where its name words stand, a verdict is asked
+	// A word one slip from a name word of State is asked about too, in the views of a language that Languages says
+	// can judge such words, where nothing else was found: not what Known holds, and not what Scanned, the Scan of the
+	// same views, has. With no State no such word is asked about.
+	State     *scope.State
+	Languages map[string]recognizer.Language // those of the catalogue held
+	Scanned   Scanned
 	// Searched is how many of the last views are only searched, being never rewritten: no word is learnt from them.
 	Searched int
 	// Unjudged is how many of the last of those have no candidate: a known word there is what it is known as.
@@ -44,7 +51,10 @@ type viewSpans struct{ read, written, again reply }
 // reply is the answer for one reading of a text: its findings, and the places judged, all in offsets of it.
 type reply struct {
 	findings        []recognizer.Finding
-	names, notNames []piece
+	names, notNames []piece // where a known word was judged
+	// similar are the places where a similar word was judged a name, and misspelled those of them where it was
+	// judged a known word written wrong.
+	similar, misspelled []piece
 }
 
 // Part is what was answered for the views from one place to another, to give to Find with those views.
@@ -88,6 +98,8 @@ func before(list []reading, view int) []reading {
 // asking is the questions of one call.
 type asking struct {
 	p       *Pipeline
+	request Request
+	near    func(string) bool // which labels make a near miss of a token
 	of      []Pair
 	mode    canon.Mode
 	known   map[string]bool // the keys of the name words of the scope
@@ -96,7 +108,8 @@ type asking struct {
 }
 
 // Recognize asks the recognizer about the texts: what they hold of the kinds, and then whether the name words that the
-// scope knows, and those that the first answers bring, are names where they stand outside every finding. The first
+// scope knows, and those that the first answers bring, are names where they stand outside every finding, and what the
+// similar words are, under a finding or not. The first
 // question carries no candidate, so its answer depends on the text alone and stays good whatever the scope learns.
 // The texts of one language and country are one question. A backslash before a letter may be an escape or what it
 // looks like, so a name that starts with that letter is looked for in both readings (corp\nicola): the texts that are
@@ -118,7 +131,7 @@ func (p *Pipeline) Recognize(ctx context.Context, mode Mode, views []jsontext.Vi
 		}
 		return Spans{}, nil
 	}
-	a := &asking{p: p, of: r.Of, mode: r.Known.Mode, known: map[string]bool{}, learnt: map[string]bool{}, options: options}
+	a := &asking{p: p, request: r, near: token.NearOf(r.Known.Labels()), of: r.Of, mode: r.Known.Mode, known: map[string]bool{}, learnt: map[string]bool{}, options: options}
 	for _, key := range r.Known.Names {
 		a.known[key] = true
 	}
@@ -149,12 +162,22 @@ func (p *Pipeline) Recognize(ctx context.Context, mode Mode, views []jsontext.Vi
 	words.Names = slices.AppendSeq(slices.Clone(r.Known.Names), maps.Keys(a.learnt))
 	slices.Sort(words.Names)
 	wanted := newSearch(words)
+	// What the call learns is no known word yet: a finding may hold one that is a known word written wrong.
+	stored := newSearch(r.Known)
 	read, written = before(read, len(views)-r.Unjudged), before(written, len(views)-r.Unjudged)
 	for n := range read {
-		read[n].candidates = outside(candidates(wanted.in(newFinding(views[read[n].view]))), read[n].into.findings)
+		v := views[read[n].view]
+		f := newFinding(v)
+		matches := wanted.in(f)
+		read[n].candidates = merged(outside(candidates(matches), read[n].into.findings),
+			a.similarIn(read[n], v, f, stored.in(f), func(s scannedView) hits { return s.read }))
 	}
 	for n := range written {
-		written[n].candidates = outside(candidates(wanted.matches(written[n].text)), written[n].into.findings)
+		v := views[written[n].view]
+		f := newFinding(jsontext.Literal(v.Source()))
+		matches := wanted.matches(f.text)
+		written[n].candidates = merged(outside(candidates(matches), written[n].into.findings),
+			a.similarIn(written[n], v, f, stored.matches(f.text), func(s scannedView) hits { return s.written }))
 	}
 	// The second question asks for verdicts alone, and there is no third: a verdict makes no word.
 	for _, list := range [][]reading{read, written} {
@@ -183,6 +206,86 @@ func outside(list []recognizer.Candidate, findings []recognizer.Finding) []recog
 	return slices.DeleteFunc(list, func(c recognizer.Candidate) bool {
 		return slices.ContainsFunc(findings, func(f recognizer.Finding) bool { return c.Start < f.End && f.Start < c.End })
 	})
+}
+
+// similarIn gives the places of a reading of the view v where a similar word is asked about. f is the reading,
+// matches what is known in it, and found gives what Scan found in it.
+func (a *asking) similarIn(r reading, v jsontext.View, f *finding, matches []piece,
+	found func(scannedView) hits) (out []recognizer.Candidate) {
+	var pair Pair
+	if r.view < len(a.of) {
+		pair = a.of[r.view]
+	}
+	if r.searched || a.request.State == nil || !a.request.Languages[pair.Language].Similar {
+		return nil
+	}
+	var scanned hits
+	if r.view < len(a.request.Scanned.views) {
+		scanned = found(a.request.Scanned.views[r.view]).clone()
+	}
+	var taken [][2]int
+	for _, list := range append(scanned.lists(), &matches) {
+		for _, p := range *list {
+			taken = append(taken, [2]int{p.start, p.end})
+		}
+	}
+	for _, region := range f.parts {
+		for _, s := range token.Scan(f.text[region.start:region.end], a.near) {
+			taken = append(taken, [2]int{region.start + s.Start, region.start + s.End})
+		}
+	}
+	slices.SortFunc(taken, func(x, y [2]int) int { return cmp.Compare(x[0], y[0]) })
+	// A word beside an escape may be the letter of the escape and the rest of another word.
+	escapes := jsontext.LetterEscapes(f.text)
+	var source []int
+	if v.Plain() && v.Text() != v.Source() && f.text == v.Text() {
+		source = jsontext.LetterEscapes(v.Source())
+	}
+	first := 0
+	for _, region := range f.parts {
+		for first < len(taken) && taken[first][1] <= region.start {
+			first++
+		}
+		var here [][2]int
+		for _, t := range taken[first:] {
+			if t[0] >= region.end {
+				break
+			}
+			here = append(here, [2]int{t[0] - region.start, t[1] - region.start})
+		}
+		for _, w := range similar(f.text[region.start:region.end], here, a.request.State) {
+			c := recognizer.Candidate{Start: region.start + w[0], End: region.start + w[1], Mark: recognizer.Similar}
+			at := c.Start
+			if source != nil {
+				at, _ = v.Place(c.Start, c.End)
+			}
+			if !besideEscape(c.Start, escapes) && !besideEscape(at, source) {
+				out = append(out, c)
+			}
+		}
+	}
+	return out
+}
+
+// besideEscape reports whether a word starts with the letter of one of the escapes, or right after one.
+func besideEscape(start int, escapes []int) bool {
+	_, with := slices.BinarySearch(escapes, start-1)
+	_, after := slices.BinarySearch(escapes, start-escapeLength)
+	return with || after
+}
+
+// merged are the candidates of both lists, sorted; a similar word where a known one is asked about, which is a word
+// that the call learnt, is not asked about too.
+func merged(known, similar []recognizer.Candidate) (out []recognizer.Candidate) {
+	all := append(known, similar...)
+	slices.SortStableFunc(all, func(a, b recognizer.Candidate) int { return cmp.Compare(a.Start, b.Start) })
+	end := 0
+	for _, c := range all {
+		if c.Start >= end {
+			out, end = append(out, c), c.End
+		}
+	}
+	return out
 }
 
 // ask sends the readings, those of one language and country together. With no kinds the readings that have no
@@ -229,13 +332,22 @@ func (a *asking) ask(ctx context.Context, list []reading, kinds []string) error 
 func (a *asking) take(r reading, result recognizer.Result) {
 	r.into.findings = append(r.into.findings, result.Findings...)
 	for n, c := range r.candidates {
-		// A candidate with no verdict, like one that was not asked, is replaced.
+		// A known word with no verdict, like one that was not asked, is replaced; a similar one is no word.
 		if n >= len(result.Verdicts) {
 			break
 		}
-		if p := (piece{start: c.Start, end: c.End}); result.Verdicts[n] == recognizer.VerdictNotAName {
+		p := piece{start: c.Start, end: c.End, kind: canon.Name}
+		switch verdict := result.Verdicts[n]; {
+		case c.Mark == recognizer.Similar:
+			if verdict != recognizer.VerdictNotAName {
+				r.into.similar = append(r.into.similar, p)
+			}
+			if verdict == recognizer.VerdictMisspelled {
+				r.into.misspelled = append(r.into.misspelled, p)
+			}
+		case verdict == recognizer.VerdictNotAName:
 			r.into.notNames = append(r.into.notNames, p)
-		} else {
+		default:
 			r.into.names = append(r.into.names, p)
 		}
 	}

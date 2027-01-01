@@ -66,6 +66,7 @@ func (p *Pipeline) Find(views []jsontext.View, spans Spans, scanned Scanned, kno
 		recognized := f.recognized(answers.read.findings)
 		names, notNames := slices.Clone(answers.read.names), slices.Clone(answers.read.notNames)
 		found := scanned.views[i].read.clone()
+		similar, misspelled := slices.Clone(answers.read.similar), slices.Clone(answers.read.misspelled)
 		// A decoded text that still has escapes before letters is read once more decoded too.
 		if escapes := jsontext.LetterEscapes(v.Text()); len(escapes) > 0 {
 			if len(answers.again.findings) > 0 {
@@ -98,10 +99,12 @@ func (p *Pipeline) Find(views []jsontext.View, spans Spans, scanned Scanned, kno
 			// and every span of either reading is brought to it.
 			kept := v.Keeping(places)
 			move := func(start, end int) (int, int) { return kept.Cover(v.Place(start, end)) }
-			for _, list := range append(found.lists(), &matches, &recognized, &names, &notNames) {
+			writtenSimilar, writtenMisspelled := slices.Clone(answers.written.similar), slices.Clone(answers.written.misspelled)
+			for _, list := range append(found.lists(), &matches, &recognized, &names, &notNames, &similar, &misspelled) {
 				moved(*list, move)
 			}
-			for _, list := range append(written.lists(), &writtenMatches, &writtenRecognized, &writtenNames, &writtenNotNames) {
+			for _, list := range append(written.lists(), &writtenMatches, &writtenRecognized, &writtenNames, &writtenNotNames,
+				&writtenSimilar, &writtenMisspelled) {
 				moved(*list, kept.Cover)
 			}
 			for n, a := range found.allowed {
@@ -118,6 +121,7 @@ func (p *Pipeline) Find(views []jsontext.View, spans Spans, scanned Scanned, kno
 			matches = append(matches, writtenMatches...)
 			recognized = append(recognized, writtenRecognized...)
 			names, notNames = append(names, writtenNames...), append(notNames, writtenNotNames...)
+			similar, misspelled = append(similar, writtenSimilar...), append(misspelled, writtenMisspelled...)
 			f, read[i] = newFinding(kept), kept
 		}
 		f.exact = known.Mode == canon.Exact
@@ -125,6 +129,8 @@ func (p *Pipeline) Find(views []jsontext.View, spans Spans, scanned Scanned, kno
 			sortPieces(*list)
 		}
 		found.allowed.index()
+		// A similar word that was judged a name is a name word like a known one.
+		matches = append(matches, similar...)
 		// Two readings find most values twice.
 		slices.SortFunc(matches, func(a, b piece) int {
 			return cmp.Or(cmp.Compare(a.start, b.start), cmp.Compare(a.end, b.end), cmp.Compare(a.rank, b.rank),
@@ -141,6 +147,10 @@ func (p *Pipeline) Find(views []jsontext.View, spans Spans, scanned Scanned, kno
 		report.Allowed += allowed
 		report.OrdinaryLeft += left
 		out[i] = f.done()
+		wrong := spansOf(misspelled, nil)
+		for n, x := range out[i] {
+			out[i][n].Misspelled = x.Kind == canon.Name && wrong[[2]int{x.Start, x.End}]
+		}
 		for stage, n := range f.stages {
 			if report.Stages == nil {
 				report.Stages = map[string]int{}

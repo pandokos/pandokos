@@ -167,7 +167,11 @@ type value struct {
 }
 
 func holding(values ...value) *vault {
-	v := newVault()
+	return newVault().hold(values...)
+}
+
+// hold adds the entries to the scope, as its options say how they are compared.
+func (v *vault) hold(values ...value) *vault {
 	var p scope.Plan
 	for _, x := range values {
 		v.next++
