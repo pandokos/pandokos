@@ -5,7 +5,7 @@
 - Closing commit: the commit that merges sprint 17.4 into `main`
 - Continues: [the security assessment before release v1.0.0](threat-model-review-2026-12e.md)
 - Reviewed by: an automated reviewer that wrote none of the code, for the maintainers. It worked as three reviewers, each with one part and nothing of the others, and a second reader.
-- Risk: medium. One finding of high severity and four of medium were found and corrected, all in code that no release had. The corrections of the recognizer were not read by a separate reader, and the tests of its image were not run by this review.
+- Risk: medium. One finding of high severity and four of medium were found and corrected, all in code that no release had. The tests of the image of the recognizer were not run by this review.
 
 ## Limitation
 
@@ -24,10 +24,10 @@ read that part as it was before release 1.0 changed it, and it stays the record 
 
 ## Outcome
 
-- **Fourteen findings, F-128 to F-141: one high, four medium, nine low.** None is critical.
+- **Fifteen findings, F-128 to F-142: one high, four medium, ten low.** None is critical.
 - **The five above low are corrected.** In short: a token could come back as another value (F-128, F-129, F-131), and a name could leave in
   clear, in part (F-130) or whole (F-132). None was in a release.
-- **The nine low ones are limits, or sentences that were wrong.** The documents now state them. The maintainer has not accepted them one by one.
+- **The ten low ones are limits, or sentences that were wrong.** The documents now state them. The maintainer has not accepted them one by one.
 - **The stop of the upgrade holds**: no way was found for a policy or a stored value of 0.x to enter 1.0. The numbers of old tokens did get through (F-128).
 - **No way was found from one tenant to the data of another, and no personal value in a log or an error**, in what was tried. Part of both was
   checked by reading only.
@@ -48,11 +48,13 @@ trust boundaries and what Pandokos does not protect against. The texts that meas
 did not try. Then a second reader, with the whole tree and the first corrections (commit `079a8e7ea6751a7033656d8db65bcb5c7b27921b`), tried to refute the claims.
 
 **What the second reader did not cover.** Its verdicts are on the claims about the module and the upgrade. They include F-129 and F-131, which
-the reviewer of the recognizer had found too. For F-130, F-132, F-139, F-140 and F-141 its report gives no verdict: they rest on the proofs of the first pass.
+the reviewer of the recognizer had found too. For F-130, F-132 and F-139 to F-142 its report gives no verdict: they rest on the proofs of the first pass.
 
 **What came after the second reader, in the same pull request:** the corrections of F-130, F-131 and F-132 in the recognizer, and a narrower
-statement in migration `0057`, which now moves only the numbers that need it. No report shows a separate reader for them. The tests of the
-migrations were run again after the change.
+statement in migration `0057`, which now moves only the numbers that need it. The reviewer of the recognizer, who had found the three and wrote none
+of the corrections, read them and attacked them on the new image: about 900 texts under eight sets of kinds, and 33 hostile patterns at 20,000
+characters, none over 0.2 s. The three hold, and F-142 is what is left of F-130. Nobody but its author read the narrower statement of `0057`; the tests of the
+migrations and of the upgrade were run again after it.
 
 **The commits** are of a branch that is merged as one commit, so they are not in the history of `main`.
 
@@ -98,6 +100,7 @@ The reviewers of the module and of the recognizer say that no tool stopped them.
 | F-139 | wording | low | not checked | The [recognizer guide](../operations/recognizer.md#limits-and-what-the-caller-sees) | - | - | Requests that were sent and abandoned keep their places in the queue until their own time has passed, up to 120 s. Seventeen of them kept the recognizer refusing for more than 40 s. It takes someone on the recognizer's network; it was not tried through the gateway |
 | F-140 | wording | low | no | The [contract](../reference/recognizer-contract.md) and the [guide](../operations/recognizer.md#the-digest-pinning-the-recognizer) of the recognizer | - | - | Sentences that promised too much: that a form covers exactly one value, that nothing found goes back in clear, what an initial is, and that the setting `digest` protects against a hostile image. It stops a mix-up only, because it is what the recognizer says of itself |
 | F-141 | wording | low | not compared | The [recognizer guide](../operations/recognizer.md) | - | - | A card or a bank account written with two separators between the groups, with a slash, or with zero-width or full-width characters is found in part or not at all |
+| F-142 | wording | low | no | The [contract](../reference/recognizer-contract.md) of the recognizer | - | - | What is left of F-130: a word that changes alphabet after a dot, such as a Latin `ivan.ro` that goes on in Cyrillic, is still cut there. It takes a word written on purpose to escape |
 
 **Without a number:** the first pass found that the upgrade guide and the release page did not yet describe the stop of `0057`. They were written
 in the same sprint. The second reader also compared the work with its design and made eight points, on documents, on tests that were missing
@@ -184,7 +187,7 @@ maintainer has not accepted them with a date.**
 
 - **What the recognizer misses leaves in clear**, and a recognizer that lies by leaving values out cannot be noticed. Run it by the digest of its image.
 - A faulty recognizer can give two values one token (F-138).
-- Long values at a cut (F-135) and unusual writings of cards and bank accounts (F-141) can be missed.
+- Long values at a cut (F-135) and unusual writings of cards, bank accounts and words (F-141, F-142) can be missed.
 - A caller, or who manages the settings of the tenant, chooses the language and the country, and with them what is found (F-137).
 - A new policy can take up to 60 s to hold, and calls leave in clear meanwhile (F-136).
 - Someone on the recognizer's network can fill its queue (F-139).
@@ -203,7 +206,7 @@ maintainer has not accepted them with a date.**
 
 - **Identity and sessions.** See [Limitation](#limitation).
 - **No person outside the project** has read any of this.
-- **The corrections of the recognizer**, by a separate reader.
+- **The last change of migration `0057`**, by a separate reader.
 - **The image of the recognizer, in part.** Its reviewer ran it with texts of its own. The tests of the image, those of the Compose files, of the
   upgrade, of the restore drill and of whole installations, and the test of the chart, were not run by this review. So the rows TM-115 (TLS), TM-117
   and TM-118 rest in part on tests that the CI runs.
