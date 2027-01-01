@@ -111,8 +111,7 @@ class Names(unittest.TestCase):
                 ("Mario Rossi, Anna Conti, John Smith", ["Mario/given Rossi/family", "Anna/given Conti/family",
                                                          "John/given Smith/family"]),
                 ("Mario Rossi, Anna Conti", ["Mario/given Rossi/family", "Anna/given Conti/family"]),
-                ("Mario, Anna, Paola", ["Mario/given", "Anna/given", "Paola/given"]),
-                ("John Smith, Jr.", ["John/given Smith/family"])):
+                ("Mario, Anna, Paola", ["Mario/given", "Anna/given", "Paola/given"])):
             with self.subTest(finding=text):
                 self.assertEqual(people(text, LANGUAGES["it"]), expected)
 
@@ -122,6 +121,17 @@ class Names(unittest.TestCase):
                                ("De Luca, Maria", "De Luca/family Maria/given")):
             with self.subTest(finding=text):
                 self.assertEqual(people(text, LANGUAGES["it"]), [expected])
+
+    def test_the_comma_before_a_suffix_belongs_to_the_name(self):
+        for text, expected in (
+                ("John Smith, Jr", ["John/given Smith/family Jr/title"]),
+                ("John Smith, Jr.", ["John/given Smith/family Jr./title"]),
+                ("John Smith, PhD", ["John/given Smith/family PhD/title"]),
+                ("John Smith, Jr., Mary Jones", ["John/given Smith/family Jr./title", "Mary/given Jones/family"]),
+                ("Smith, John, Jr.", ["Smith/family John/given Jr./title"]),
+                ("John Smith, Dr. Mary Jones", ["John/given Smith/family", "Dr./title Mary/given Jones/family"])):
+            with self.subTest(finding=text):
+                self.assertEqual(people(text, LANGUAGES["en"]), expected)
 
     def test_without_lists_a_single_comma_does_not_divide_and_two_do(self):
         self.assertEqual(people("Mario Rossi, Anna Conti", MODULE.no_language), ["Mario/name Rossi/name Anna/name Conti/name"])

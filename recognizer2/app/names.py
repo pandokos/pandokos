@@ -19,11 +19,13 @@ def pieces(text, start, end):
 
 
 def people(text, start, end, language, particles):
-    """The stretches of [start, end) that hold one name each: the pieces, divided at every comma but that of
-    "Family, Given". Such a comma is alone, and has before it one part or no first name; without lists no first name is
-    known, so a single comma never divides."""
+    """The stretches of [start, end) that hold one name each: the pieces, divided at every comma but two. A comma
+    directly before a suffix belongs to the name and is not counted. That of "Family, Given" is the only one counted,
+    and has before it one part or no first name; without lists no first name is known, so a single comma never
+    divides."""
     for a, b in pieces(text, start, end):
-        commas = [i for i in range(a, b) if text[i] == ","]
+        commas = [i for i in range(a, b) if text[i] == ","
+                  and next(iter(WORD.findall(text, i + 1, b)), "").lower().rstrip(".") not in language.suffixes]
         if len(commas) == 1:
             before = divide(text, a, commas[0], language, particles) if language.listed else None
             family = [text[p["start"]:p["end"]].lower() for p in before[2] if p["role"] != "title"] if before else []

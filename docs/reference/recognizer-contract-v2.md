@@ -145,10 +145,11 @@ name), `family` (a surname), `name` (which of the two is not known) or `title`.
 - Initials, signs and words without a letter are in no part. A person made only of a title or of initials is not
   returned.
 - A name is divided at the end of a line and at `; : | ! ?`, tabs, quotes and brackets.
-- A comma divides a name too, but for the comma of "Family, Given": it is the only one of the name, and what stands
-  before it is one part, or holds no part that the lists give as a first name. So "Rossi, Mario" is one person and
-  "Mario Rossi, Anna Conti" are two. In a `language` without lists, or without a `language`, a single comma never
-  divides, and two or more do.
+- A comma divides a name too, but for two. A comma directly followed by a suffix of the language belongs to the name
+  and is not counted: "John Smith, Jr." is one person, with "Jr." a `title` part. The comma of "Family, Given" is the
+  only one counted in the name, and what stands before it is one part, or holds no part that the lists give as a first
+  name. So "Rossi, Mario" is one person and "Mario Rossi, Anna Conti" are two. In a `language` without lists, or
+  without a `language`, a single comma never divides, and two or more do.
 - `given` and `family` exist only for a `language` that has lists of names (`roles` in the catalogue). Without one,
   every role is `name`, and without a `language` no title is known.
 - A part may have `canonical`: the word with its usual capitals, when the text differs. A word all in capitals gets
