@@ -9,6 +9,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -161,6 +162,10 @@ func TestT2730CanaryValid(t *testing.T) {
 	c.quiet(t, headers.String(), planted.search)
 }
 
+// canonical is the one member of an answer that says a value, by contract: that of a finding. Some requests of T-2731
+// are valid, and a planted word can be found in them: `user_abc` as a person is answered with `User_abc`.
+var canonical = regexp.MustCompile(`"canonical": ?"(\\.|[^"\\])*"`)
+
 // TestT2731CanaryInvalid is T-2731: values in invalid requests come back nowhere, but a name of the allowed form.
 func TestT2731CanaryInvalid(t *testing.T) {
 	planted := canaries(t)
@@ -234,10 +239,7 @@ func TestT2731CanaryInvalid(t *testing.T) {
 		if x.method == http.MethodPost {
 			body = good
 		}
-		out := send(x.method, x.address, x.path, body, x.headers)
-		if x.headers["X-Other"] == "" { // that one is a valid request: its answer has canonical forms
-			answers.Write(out)
-		}
+		answers.Write(send(x.method, x.address, x.path, body, x.headers))
 	}
 	// Without a version on the request line, and a request cut before its end.
 	answers.WriteString(c.raw(t, "GET /v2/info?q="+marker+"\r\n\r\n"))
@@ -245,7 +247,7 @@ func TestT2731CanaryInvalid(t *testing.T) {
 	answers.WriteString(c.raw(t, "POST /v2/analyze HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 100000\r\n\r\n{\"texts\":[\""+marker))
 
 	search := slices.Clone(planted.search)
-	testutil.AssertAbsent(t, "the answers", answers.String(), search...)
+	testutil.AssertAbsent(t, "the answers", canonical.ReplaceAllString(answers.String(), ""), search...)
 	c.quiet(t, headers.String(), append(search, kind))
 }
 
