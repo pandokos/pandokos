@@ -3,7 +3,7 @@
 How to back Pandokos up, including its keys, and how to restore it (OPS-10). The procedure on this page is
 executed step by step by an automated drill against PostgreSQL servers and a key service that it starts and
 destroys; the steps carry the identifiers the drill uses, and the page and the drill change together (section
-7, [the record](restore-drill-2026-12d.md)). It follows from the vault ([vault guide](vault.md)), the audit
+7, [the record](restore-drill-2027-01.md)). It follows from the vault ([vault guide](vault.md)), the audit
 chains ([audit guide](audit.md)) and the deletion of tenants ([deletion guide](tenant-deletion.md)); the
 erasure rule for backups is [ADR 0068](../adr/0068-key-encryption-key-versions-rotation-and-erasure-in-backups.md).
 
@@ -490,7 +490,7 @@ a snapshot older than one organization's key. Every tenant of the drill has
 connections with a static credential, with client credentials and with a person's consent, and calls through each are
 made after every restore and after every recovery. Every step of this page that
 carries an identifier is a step of the suite, and a test of the repository holds the two equal. The
-[record of the drill](restore-drill-2026-12d.md) (the cases R1, the counter store, CB, the connections, and O1 to O4, a key for each organization; the earlier records, [November](restore-drill-2026-11.md), [December](restore-drill-2026-12.md), [the second](restore-drill-2026-12b.md) and [the third of December](restore-drill-2026-12c.md), stay) says what was drilled, what was found, what cannot be recovered
+[record of the drill](restore-drill-2027-01.md) (the cases R1, the counter store, CB, the connections, and O1 to O4, a key for each organization; the earlier records, [November](restore-drill-2026-11.md), [December](restore-drill-2026-12.md), [the second](restore-drill-2026-12b.md), [the third](restore-drill-2026-12c.md) and [the fourth of December](restore-drill-2026-12d.md), stay) says what was drilled, what was found, what cannot be recovered
 and what must be entered again, with the figures of one run. Repeat the drill, with a new dated record, when the
 procedure changes, when a migration changes a table the vault or the chains use, and on every release candidate.
 

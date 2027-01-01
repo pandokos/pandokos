@@ -571,8 +571,8 @@ Run on a shared virtual machine that is not the reference server, during the spr
 - On the recognizer's image built with the corrections: T-2734, T-2736, T-2738, T-2774 to T-2776, T-2802 to T-2804
   passed. Two cases of T-2743 (all the characters, all the texts) took more than the 30 s of the default while other tests had the processors;
   run alone they pass, in 23 s.
-
-TODO-DRILL
+- The restore drill, whole, on schema 57: 31 cases, all passed, in 9 min 58 s. The [record](../../../operations/restore-drill-2027-01.md) is the one in
+  force. It found no defect.
 
 TODO-LOAD
 
