@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -188,7 +189,7 @@ func TestTheComparisonNamesNoKind(t *testing.T) {
 		ast.Inspect(parsed, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.Ident:
-				if slices.Contains(kinds, x.Name) {
+				if rest, ok := strings.CutPrefix(x.Name, "Kind"); (ok || canonical) && slices.Contains(kinds, rest) {
 					t.Errorf("%s names the kind %s", f, x.Name)
 				}
 			case *ast.ImportSpec:
@@ -200,7 +201,7 @@ func TestTheComparisonNamesNoKind(t *testing.T) {
 				if x.Kind == token.STRING && slices.Contains(words, strings.Trim(x.Value, "\"`")) {
 					t.Errorf("%s names a kind: %s", f, x.Value)
 				}
-				if x.Kind == token.STRING && digits.MatchString(x.Value) {
+				if s, err := strconv.Unquote(x.Value); x.Kind == token.STRING && err == nil && digits.MatchString(s) {
 					t.Errorf("%s holds digits: %s", f, x.Value)
 				}
 			}
