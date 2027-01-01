@@ -80,7 +80,13 @@ func TestT2728Failures(t *testing.T) {
 		if strings.Contains(low, "zacconi") || strings.Contains(low, strings.ToLower(cf)) || strings.Contains(low, "it60") {
 			t.Errorf("the log:\n%s", log)
 		}
-		for _, line := range strings.Split(strings.TrimSpace(log), "\n") {
+		// The library of the model may write what it makes of the machine while it loads, before the first line of the
+		// server; it has no setting for it. From that line on, every line is JSON.
+		lines := strings.Split(strings.TrimSpace(log), "\n")
+		for len(lines) > 1 && strings.Contains(lines[0], "onnxruntime") && !json.Valid([]byte(lines[0])) {
+			lines = lines[1:]
+		}
+		for _, line := range lines {
 			if !json.Valid([]byte(line)) {
 				t.Errorf("a line that is not JSON: %s", line)
 			}
