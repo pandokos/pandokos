@@ -522,3 +522,24 @@ func TestTheTenantsPlaceUnlisted(t *testing.T) {
 		begin(t, w.Gateway, c)
 	}
 }
+
+// A call made again asks nothing, and the next turn of a conversation asks for its new message alone, although a
+// name was learnt in the turn before: what was asked about a text does not change with what the scope learns.
+func TestACallMadeAgainAsksNothing(t *testing.T) {
+	part := func(text, role string) personal.Part { return personal.Part{Text: text, Role: role} }
+	w := asking(t, []string{"person"})
+	w.store.applied.Language = "en"
+	w.recognizer.Person("Ms Zelda Quor", part("Ms", "title"), part("Zelda", "given"), part("Quor", "family"))
+	turn := []string{"Ms Zelda Quor", "then Zelda left"}
+	first := begin(t, w.Gateway, call("s1", turn...)).Texts()
+	before := len(w.recognizer.Asked())
+	again := begin(t, w.Gateway, call("s1", turn...)).Texts()
+	if asked := w.recognizer.Asked()[before:]; len(asked) != 0 || !slices.Equal(again, first) {
+		t.Errorf("the call made again asked %+v", asked)
+	}
+	begin(t, w.Gateway, call("s1", append(turn, "did Zelda say more?")...))
+	asked := w.recognizer.Asked()[before:]
+	if len(asked) != 2 || asked[0].Texts != 1 || asked[0].Candidates != 0 || asked[1].Texts != 1 || asked[1].Candidates != 1 {
+		t.Errorf("the next turn asked %+v", asked)
+	}
+}

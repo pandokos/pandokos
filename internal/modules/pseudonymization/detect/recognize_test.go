@@ -39,8 +39,8 @@ func asked(t *testing.T, d *double, want ...string) {
 	}
 }
 
-// One question for each language and country, with the kinds and the places of the known words; with no kind only
-// the texts that hold a known word are sent, and with neither nothing is.
+// One question for each language and country, with the kinds and no candidate, and then one with no kind and the
+// places of the known words; with no kind only the second is asked, and with neither nothing is.
 func TestQuestions(t *testing.T) {
 	known := holding(key("name", "mario")).state.Known()
 	it, fr := detect.Pair{Language: "it", Country: "IT"}, detect.Pair{Language: "fr"}
@@ -53,7 +53,7 @@ func TestQuestions(t *testing.T) {
 		return d
 	}
 	d := run(detect.Request{Kinds: named, Known: known, Of: []detect.Pair{it, fr, it}}, "ciao Mario", "salut", "addio")
-	asked(t, d, "it-IT person,address: ciao Mario [Mario] | addio", "fr- person,address: salut")
+	asked(t, d, "it-IT person,address: ciao Mario | addio", "fr- person,address: salut", "it-IT : ciao Mario [Mario]")
 	d = run(detect.Request{Known: known}, "ciao Mario", "salut")
 	asked(t, d, "- : ciao Mario [Mario]")
 	if q := d.asked(); len(q) == 1 && q[0].Kinds == nil {
@@ -91,6 +91,15 @@ func TestSecondQuestion(t *testing.T) {
 	expect(t, "the finding", vs[0], got[0], name("Rosa"), name("Bianchi"))
 	// The word left as no name is still replaced where it is the person's.
 	expect(t, "elsewhere", vs[1], got[1])
+}
+
+// A known word is asked about where the first answer leaves it: in a second question, with that candidate alone.
+func TestAKnownWordThatIsNotFound(t *testing.T) {
+	d := marking(person("Rosa", given("Rosa")))
+	v := holding(key("name", "rosa"), key("name", "mario"))
+	got, vs, _ := call(t, d, ruled(t, named), v, "Rosa vede Mario", "niente")
+	asked(t, d, "- address,person: Rosa vede Mario | niente", "- : Rosa vede Mario [Mario]")
+	expect(t, "found and known", vs[0], got[0], name("Rosa"), name("Mario"))
 }
 
 // With no recognizer every known word is replaced and nothing is asked; a recognizer that is there and does not
