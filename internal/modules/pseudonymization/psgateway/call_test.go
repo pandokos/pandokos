@@ -282,9 +282,9 @@ func TestIdentifiers(t *testing.T) {
 	named := func(p *policy.Policy) { p.Kinds = []canon.Kind{canon.Email, "person"} }
 	w := recognizing(t, nil)
 	g := over(t, vault(named), func(o *psgateway.Options) { o.Recognizer = w.client(t) })
-	// Identifiers are not sent: what only a recognizer would find in one passes.
+	// The name of a participant is asked about: a name nobody found passes, an address that was verified refuses.
 	for value, refused := range map[string]bool{
-		"mario_rossi": false, "Mario": false, "a@example.com": false, "Zanzibar": true,
+		"mario_rossi": false, "Mario": false, "a@example.com": true, "Zanzibar": true,
 		"support-agent": false, "weather_bot": false, "session-42": false,
 	} {
 		c := call("s", "hello")
@@ -294,9 +294,6 @@ func TestIdentifiers(t *testing.T) {
 		if got := errors.As(err, &r); got != refused || got && (r.Member != "messages[].name" || strings.Contains(err.Error(), value)) {
 			t.Errorf("%q: %v", value, err)
 		}
-	}
-	if w.times("mario") != 0 {
-		t.Error("an identifier reached the recognizer")
 	}
 	// A value this call adds is known to what is searched.
 	c := call("", "write to a@example.com")

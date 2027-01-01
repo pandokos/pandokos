@@ -226,3 +226,21 @@ func TestJoinPersons(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+// What overlaps a finding that a rule verified, at a cut, keeps the mark that it was verified when the canonical form
+// does not cover the whole: where a text is never changed, it still refuses.
+func TestJoinKeepsWhatWasVerified(t *testing.T) {
+	const text = "aaaa bbbb cccc"
+	verified := recognizer.Finding{Start: 2, End: 9, Kind: "phone", Canonical: "x"}
+	longer := recognizer.Finding{Start: 3, End: 12, Kind: "phone"} // of the second part, which starts at 2
+	for name, results := range map[string][]recognizer.Result{
+		"the verified one first": {{Findings: []recognizer.Finding{verified}}, {Findings: []recognizer.Finding{longer}}},
+		"the verified one second": {{Findings: []recognizer.Finding{{Start: 2, End: 9, Kind: "phone"}}},
+			{Findings: []recognizer.Finding{{Start: 3, End: 12, Kind: "phone", Canonical: "x"}}}},
+	} {
+		got := join(text, []textPart{{0, 9}, {2, 14}}, nil, results).Findings
+		if len(got) != 1 || got[0].Canonical != "" || !got[0].Verified {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}

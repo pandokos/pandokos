@@ -213,6 +213,19 @@ func TestSpans(t *testing.T) {
 	got, _, _ = p.Find(vs[1:], spans.Part(1, 3), scan(t, p, vs[1:], r), scope.Known{}, near)
 	expect(t, "the second view", vs[1], got[0], email("a@b.it"))
 	(detect.Spans{}).Certain()
+
+	// A kind that is named counts also when no rule verified it, and a finding that lost its canonical form to a cut
+	// stays certain.
+	d = marking(person("Olaf"), of("phone", "333"))
+	p = &detect.Pipeline{Recognizer: d}
+	vs = views(t, "Olaf 333")
+	r = ruled(t, []canon.Kind{"person", canon.Phone})
+	spans, err = p.Recognize(context.Background(), "all", vs, detect.Request{Kinds: r.Kinds})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _, _ = p.Find(vs, spans.Certain("person"), scan(t, p, vs, r), scope.Known{}, near)
+	expect(t, "persons count", vs[0], got[0], name("Olaf"))
 }
 
 // A view that is only searched has no candidate, and the words of the names found in it are asked nowhere.
