@@ -303,7 +303,7 @@ recognizer-texts: ## Make the texts of the recognizer's measures into RECOGNIZER
 	cd $(RECOGNIZER_TEXTS) && sha256sum -c $(CURDIR)/test/recognizer/texts.lock
 
 test-recognizer: ## Tests against the built recognizer image, the Compose tests included: make image, make recognizer-image and recognizer-texts first
-	PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) PANDOKOS_TEST_TEXTS=$(RECOGNIZER_TEXTS) go test -tags recognizer -count=1 -timeout 120m ./test/recognizer/...
+	PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) PANDOKOS_TEST_TEXTS=$(RECOGNIZER_TEXTS) go test -tags recognizer -count=1 -timeout 120m ./test/recognizer/...
 	PANDOKOS_TEST_IMAGE=$(IMAGE) PANDOKOS_TEST_RECOGNIZER_IMAGE=$(RECOGNIZER_IMAGE) go test -tags compose -count=1 -timeout 15m -run '^TestRecognizer' ./test/compose/
 
 recognizer-measure: ## Quality of the built recognizer on the texts and the Italian sets, reported in local/recognizer
