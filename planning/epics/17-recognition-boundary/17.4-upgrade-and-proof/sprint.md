@@ -161,12 +161,18 @@ ALTER TABLE pandokos.pseudonymization_entry
   | A policy, whatever it lists, also `kinds: []` | It may name `name` or `iban`, it was written with `ordinary_words` and `labels`, and its sealed content may hold a label that is now reserved. None is told apart: any policy stops |
   | A stored value | Its sealed bytes and its index are in the forms of 0.x, which 1.0 cannot open after part R of 17.3: every call on its scope would fail |
   | A binding | With no policy left, only an exemption can be left (`0042…:56-58`, the foreign key has no action). It means what it meant |
-  | Settings, a scope without values, a counter, a person without values, an exempt day, the export of an organization | Plain columns with the same meaning in 1.0; a counter is a number by a name that 1.0 never asks for (`scope/draft.go:25-36`). A scope that was erased keeps its row for good (`queries/sql/scope.sql:87-91`), so "no scope" could never be reached |
+  | A counter | It passes, but not as it is: see the numbers, below |
+  | Settings, a scope without values, a person without values, an exempt day, the export of an organization | Plain columns with the same meaning in 1.0. A scope that was erased keeps its row for good (`queries/sql/scope.sql:87-91`), so "no scope" could never be reached |
 
   A simpler rule with the same safety was looked for. "Any row in any table of the module" cannot be satisfied
   (erased scopes stay). "A policy that lists `name` or `iban`" is smaller and is **not** as safe: it lets through
   `ordinary_words: always`, old labels and old values. The rule above is the smallest that lets nothing of 0.x
   through.
+- **No number of 0.x is issued again** (added after the review, U-1). An emptied scope keeps its counters, by series,
+  and some labels changed series: a tenant's own `DATE` was `other:DATE` and is that of the kind `date`; `IBAN` was
+  `iban` and is free. A series that starts at 1 would write a token that 0.x gave to another value, and a text kept
+  from 0.x would restore to the new one. So 0057 moves every series of a scope that issued a number on to the highest
+  number the scope ever issued. One statement and no table of labels. The numbers of such scopes jump; nothing else.
 - **A tenant that is being deleted counts too.** Its rows are gone when the worker of v0.7 finishes its deletion.
   No exception is written for it (§11, M-3).
 - **It never deletes.** Deleting a default policy would let the calls of that tenant leave in clear, in silence. The

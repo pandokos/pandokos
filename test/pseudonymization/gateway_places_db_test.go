@@ -138,8 +138,8 @@ func TestGatewayCanaryOfEveryKind(t *testing.T) {
 	marked := g.bound(t, obj{"kinds": kinds, "scope_required": false, "analyse": "marked"})
 
 	first, family := invented("Qa"), invented("Qb")
-	// A form that the recognizer gives to a part, which the fake of the directory does not write by itself.
-	partForm := invented("Qc")
+	// The forms that the recognizer gives to the parts, which the fake of the directory does not write by itself.
+	partForms := []string{strings.ToUpper(first), strings.ToUpper(family)}
 	g.ai.inner.ModifyResponse = func(res *http.Response) error {
 		raw, err := io.ReadAll(res.Body)
 		if err != nil {
@@ -158,7 +158,7 @@ func TestGatewayCanaryOfEveryKind(t *testing.T) {
 				parts, _ := finding["parts"].([]any)
 				for i, p := range parts {
 					part, _ := p.(map[string]any)
-					part["canonical"] = partForm + strconv.Itoa(i)
+					part["canonical"] = partForms[i]
 				}
 			}
 		}
@@ -168,7 +168,7 @@ func TestGatewayCanaryOfEveryKind(t *testing.T) {
 		return nil
 	}
 	g.ai.Person(first+" "+family, personal.Part{Text: first, Role: "given"}, personal.Part{Text: family, Role: "family"})
-	canaries := []string{first, family, partForm}
+	canaries := append([]string{first, family}, partForms...)
 	texts := []string{first + " " + family}
 	var verified string
 	for _, kind := range kinds {

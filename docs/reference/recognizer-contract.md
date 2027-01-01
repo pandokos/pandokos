@@ -153,6 +153,7 @@ name), `family` (a surname), `name` (which of the two is not known) or `title`.
   every role is `name`, and without a `language` no title is known.
 - A part may have `canonical`: the word with its usual capitals, when the text differs. A word all in capitals gets
   them; a word all in lower case only when no word of the name has them; a word in mixed case is never changed.
+  Pandokos refuses the answer when it is anything but the same word in other capitals, since a token restores to it.
 
 What the lists and the titles are:
 

@@ -720,7 +720,8 @@ A **policy** says what is personal data for your tenant: the kinds to look for, 
 values never to replace, and settings. It applies to calls of `protect` and to calls to models.
 
 The policy of a call is, in this order: the policy the calling service account is **bound** to; none, if the account is
-**exempt**; the tenant's **default** policy; none. A user with a session has no binding. Nothing in a request chooses a
+**exempt**; the tenant's **default** policy; none. A change holds for the next call where the gateway gets the notifications
+of the database, and within `cache.principal_ttl` (30 s, at most 60) where it does not. A user with a session has no binding. Nothing in a request chooses a
 policy. Without a policy the direct API replaces only what the scope knows, and a model call is not protected. A value
 that a scope already knows is replaced whatever the policy lists. The answer of `protect` names the policy applied in
 `policy` and counts in `allowed` the values the allow list left.
@@ -846,6 +847,9 @@ the text wins.
 
 A marked part with its own values is read with them. The labels follow the language of the call (tenant, then header or
 member), never that of a marker: one call writes one vocabulary. `register`, `restore` and `check` take neither.
+
+**The caller chooses, and the choice counts.** A national kind is looked for only as it is in the country of the call: a
+program that names another country than the one of its texts gets the codes of that one, and those of yours can leave in clear.
 
 ### Your own expressions
 

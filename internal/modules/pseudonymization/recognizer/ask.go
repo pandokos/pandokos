@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 )
@@ -308,6 +309,10 @@ func partsOf(wire []wirePart, p *places, start, end int) ([]Part, bool) {
 			return nil, false
 		}
 		if part.End, ok = p.of(*w.End); !ok {
+			return nil, false
+		}
+		// The form of a name word is what its token restores to: the word in other capitals, and no other text.
+		if part.Canonical != "" && !strings.EqualFold(part.Canonical, p.text[part.Start:part.End]) {
 			return nil, false
 		}
 		previous = *w.End
