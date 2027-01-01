@@ -199,8 +199,12 @@ func TestUpgradeOfAVault(t *testing.T) {
 		head, _ := call(proc)
 		return head.Get("X-Pandokos-Protection") == "protected"
 	})
+	// The token of the previous release is not issued again. The scope was erased and its numbers go on, each series from
+	// the highest the scope issued: 3, of the name words of the declared person, so the address is the fourth.
 	if _, body := call(proc); strings.Contains(body, mail) || strings.Contains(body, "Aurora") {
 		t.Error("a call under the policy of this release sends a value to the provider")
+	} else if said := unescaped(t, body); !strings.Contains(said, "<EMAIL_4>") || strings.Contains(said, "<EMAIL_1>") {
+		t.Errorf("the address is not sent as <EMAIL_4>:\n%s", said)
 	}
 	if code := proc.Stop(t); code != 0 {
 		t.Errorf("the server exited %d", code)
@@ -215,4 +219,17 @@ func quoted(t *testing.T, s string) string {
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+// unescaped is a JSON document written again with no character of its strings as an escape.
+func unescaped(t *testing.T, document string) string {
+	t.Helper()
+	var v any
+	var out strings.Builder
+	e := json.NewEncoder(&out)
+	e.SetEscapeHTML(false)
+	if err := json.Unmarshal([]byte(document), &v); err != nil || e.Encode(v) != nil {
+		t.Fatalf("not a JSON document: %v", err)
+	}
+	return out.String()
 }

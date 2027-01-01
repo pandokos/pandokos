@@ -3,6 +3,7 @@ package migrations_test
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -353,26 +354,62 @@ func TestUpgrade0057(t *testing.T) {
 		t.Parallel()
 		a := newAt56(t)
 		tid := a.tenant("up57-numbers")
-		used := a.scope(tid)
-		// The label DATE was free in 0.x and is that of a kind in 1.0; IBAN was that of a kind and is free.
-		a.must(`INSERT INTO pandokos.pseudonymization_counter (tenant_id, scope_id, series, last)
-			SELECT $1::uuid, $2::uuid, series, last FROM (VALUES ('name', 2), ('iban', 3), ('other:DATE', 5), ('other:BADGE', 1)) v (series, last)`,
-			tid.String(), used)
-		a.must(`INSERT INTO pandokos.pseudonymization_scope (tenant_id, name, restore) VALUES ($1::uuid, 'never-used', 'normalized')`, tid.String())
+		// A scope is kept by its row, also when it was erased or retired into another.
+		var old string
+		scope := func(columns, values string, args ...any) (id string) {
+			t.Helper()
+			if err := a.d.Super(t).QueryRow(a.ctx, `INSERT INTO pandokos.pseudonymization_scope (tenant_id, restore, `+columns+`)
+				VALUES ($1::uuid, 'normalized', `+values+`) RETURNING id::text`, append([]any{tid.String()}, args...)...).Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			return id
+		}
+		old = scope("name", "'old'")
+		// The label DATE was free in 0.x and is that of a kind in 1.0; IBAN was that of a kind and is free. Only a scope
+		// that used one of them can meet a token of 0.x again.
+		counters := map[string]map[string]int{
+			old:                      {"name": 2, "iban": 3, "other:DATE": 5, "other:BADGE": 1},
+			scope("name", "'dates'"): {"email": 2, "other:DATE": 4},
+			scope("name", "'banks'"): {"email": 1, "iban": 3},
+			scope("name", "'plain'"): {"name": 2, "email": 4},
+			scope("name_lookup, erased_at", "decode(repeat('11', 16), 'hex'), now()"): {"email": 2, "iban": 7},
+			scope("name, retired_into", "'retired', $2::uuid", old):                   {"name": 1, "other:DATE": 6},
+		}
+		scope("name", "'never-used'")
+		var want []string
+		for id, series := range counters {
+			var highest int
+			moved := false
+			for s, last := range series {
+				a.must(`INSERT INTO pandokos.pseudonymization_counter (tenant_id, scope_id, series, last) VALUES ($1::uuid, $2::uuid, $3, $4)`,
+					tid.String(), id, s, last)
+				highest = max(highest, last)
+				moved = moved || s == "iban" || strings.HasPrefix(s, "other:")
+			}
+			after := maps.Clone(series)
+			if moved {
+				after["other:IBAN"] = highest
+				for _, k := range entryKinds {
+					if k != "other" {
+						after[k] = highest
+					}
+				}
+				for s := range series {
+					after[s] = highest
+				}
+			}
+			for s, last := range after {
+				want = append(want, fmt.Sprintf("%s %s %d", id, s, last))
+			}
+		}
 		if err := a.apply(); err != nil {
 			t.Fatal(err)
 		}
-		want := []string{"iban 5", "other:BADGE 5", "other:DATE 5", "other:IBAN 5"}
-		for _, k := range entryKinds {
-			if k != "other" {
-				want = append(want, k+" 5")
-			}
-		}
 		slices.Sort(want)
-		got := a.lines(`SELECT series || ' ' || last FROM pandokos.pseudonymization_counter`)
+		got := a.lines(`SELECT scope_id::text || ' ' || series || ' ' || last FROM pandokos.pseudonymization_counter`)
 		slices.Sort(got)
 		if !slices.Equal(got, want) {
-			t.Errorf("the last numbers are %v, want %v", got, want)
+			t.Errorf("the last numbers are\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 		}
 	})
 
