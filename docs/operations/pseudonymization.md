@@ -37,7 +37,13 @@ It does **not**:
   caller with `pseudonymization:protect` that sends guesses under no policy learns which of them the scope already
   holds, and that call writes no audit row;
 - **keep a text safe on its way.** Requests and answers hold the texts in clear: use TLS;
-- **recognise a value inside an identifier**, such as a name in a file name ("rossi_mario.pdf").
+- **recognise a value inside an identifier**, such as a name in a file name ("rossi_mario.pdf");
+- **find a word of a name that you declared as one text.** "Paolo De Luca" given as `text` is found whole: without a
+  recognizer "Paolo" alone stays in clear. Declare `given` and `family` ([declared people](#6-declared-people));
+- **find every writing of a value that version 0.7 stored.** An address stored as "Via Roma, 12" is not found as
+  "Via Roma 12" ([comparison](#what-is-found-without-the-recognizer));
+- **find a misspelled name without a recognizer** and a language with lists of names ([similar words](#7-similar-words));
+- **check the form of what you declare.** A note declared as a phone is looked for with the note.
 
 ## 2. Scopes
 
@@ -74,6 +80,45 @@ an empty one: every token is unknown. `describe`, `remove`, `erase` and `retire`
 - **After an upgrade** from an earlier release every operation answers `409 upgrade_pending` until you run
   `pandokos upgrade complete` ([upgrade guide](upgrade.md)).
 - **A suspended tenant** is refused with `403 tenant_suspended`, as everywhere.
+
+### What is found without the recognizer
+
+What a scope already knows is looked for by Pandokos itself, with one comparison for every kind of value:
+
+- Capitals and accents do not count, and a run of white space counts as one space. The typographic apostrophe is the
+  plain one: "D’Amico" and "D'Amico" are the same.
+- A value is found as whole words and numbers: "Rosa" is not found in "Rosario", nor `3420001234` in `13420001234`.
+- A value **without** a digit keeps its spaces and signs: a declared "per la" is not "Perla", and "P. IVA" is not
+  "Piva".
+- In a value **with** a digit that was given, spaces and punctuation do not count: a phone declared as
+  `+39 342 000 1234` is found as `+39.342.000.1234`, `+39 (342) 000-1234` and `+393420001234`, and a handle
+  `sofi_85` as `sofi 85` and `SOFI-85`. Between two groups of the value there can be at most three such characters,
+  and no line break.
+- Nothing is known about prefixes. A phone declared as `342 000 1234` is found in `+39 342 000 1234`, which then
+  reads `+39 <PHONE_1>`, but not in `+393420001234`, written as one group. A phone declared as `+39 342 000 1234` is not
+  found as `342 000 1234`. With a recognizer and the country of the text, a number it finds is put in one form, with
+  its prefix, and so takes the token of the declared phone that has it.
+
+**Given values and values as written.** A value is *given* when the application declared it (in any member but
+`emails`), when it is a term of a policy, or when the recognizer found it and gave one written form with no sign
+between its letters and digits. Every other value is kept **as written**: an address in `emails`, a match of an
+expression, and what the recognizer found with no such form, such as a date, a network address, a web address or an
+organization. A value as written is found with every sign it has, capitals, accents and white space apart:
+`j.doe1@example.com` and `jdoe1@example.com` are two addresses, and `1.12.2026` and `11.2.2026` two dates.
+
+**When two writings are one value.** "Nicolò" and "Nicolo" are two values with two tokens, though either finds the
+other. A place found by the comparison is always replaced: with the token of the known value when it is the same
+value, and with a new one when it is not. A policy's term keeps its own rule: every occurrence is the term as the
+policy writes it.
+
+**Two declared values can be one.** A value that was given and holds a digit loses its signs, so two declared values
+of one kind whose letters and numbers are equal are one: the dates `1.12.1980` and `11.2.1980` declared under `others`,
+or "Via Roma 1, 12" and "Via Roma 11, 2" declared as addresses. One of the two is then restored as the other. Write
+dates with their zeros, or use a scope with `restore: exact`, which compares every character as written.
+
+**Values stored by version 0.7** are compared with this rule without being rewritten. Phones, tax codes, IBANs, cards,
+VAT numbers and names are given values; e-mail addresses, addresses and values of `others` are as written. So **an
+address stored by 0.7 is found only with the signs it was stored with**: "Via Roma, 12" is not found as "Via Roma 12".
 
 ### What a long call costs the recognizer
 
@@ -177,7 +222,7 @@ name the `language` and the `country` of its texts, which win over those of the 
 
 ```json
 {"scope": "contact-2041",
- "texts": [{"text": "Sono Mario Rossi, richiamatemi al 395 123 4567. Con me c'è Anna."}]}
+ "texts": [{"text": "Sono Mario Rossi, richiamatemi al +39 395.123.4567. Con me c'è Anna."}]}
 ```
 
 ```json
@@ -195,6 +240,7 @@ name the `language` and the `country` of its texts, which win over those of the 
 The answer has the same number of texts in the same order. `Anna` was found by the recognizer and got a new token.
 The language of the call chooses the words of the labels (`<NOME_4>` in Italian); here the tenant has none, so they are
 English. `ordinary_left` counts the known name words that were left because the recognizer judged them not to be names.
+`similar_words` lists the words taken for a known one ([similar words](#7-similar-words)).
 `allowed` counts what the allow list of the policy left in clear. Without a policy only what the scope knows is
 replaced, and `Anna` would stay in clear.
 
@@ -219,9 +265,7 @@ replaced, and `Anna` would stay in clear.
  "unknown": [], "incomplete": [], "near": [], "nested": []}
 ```
 
-The phone comes back in the form first stored, not as the message wrote it. In a [protected call](protected-calls.md) a phone
-that was stored with other words comes back without them; here, where the permission to restore is needed, it comes back as it
-was stored. What is not restored stays as it was and is
+The phone comes back in the form first stored, not as the message wrote it. What is not restored stays as it was and is
 listed: `unknown` (not a token of this scope), `incomplete` (`<PERSON_1>` without words), `near` (a token that was
 altered) and `nested` (inside documents deeper than four levels). A list holds each token once, at most 200. With
 `"strict": true`, anything not restored refuses the call with `409 tokens_not_restored` and nothing is restored.
@@ -355,14 +399,15 @@ The scope's `restore` says what comes back.
 | | `normalized` (default) | `exact` |
 |---|---|---|
 | Two forms of one value ("ROSSI", "Rossi") | one token | two tokens |
-| Name | with capitals: "De Luca", "D'Angelo" ("McDonald" comes back "Mcdonald") | the characters as first written |
-| Other values | the form first stored | the characters as first written |
-| Found again when written differently | yes: a phone with dots, a bank account in groups, an address with other punctuation | no: the same characters only |
+| What comes back, names included | the writing first stored, each run of white space as one space; a part of a name that the recognizer found has the capitals it gave | the characters as first written |
+| Found again when written differently | yes, as [the comparison](#what-is-found-without-the-recognizer) says: a declared phone with dots, a bank account in groups | no: the same characters only |
 
-Accents count: "Nicolò" and "Nicolo" are two values.
+A declared name comes back as it was declared: no capitals are added. Accents count: "Nicolò" and "Nicolo" are two
+values.
 
 When the recognizer gives a value one written form (a phone number with its country prefix, an IBAN without spaces),
-the value is known by that form, so two writings have one token.
+the value is known by that form too, so two writings have one token. A form with a sign between its letters and digits,
+such as an e-mail address, is compared with that sign.
 
 A model call with no scope has no setting of its own to read: it restores as `normalized`, with similar words off.
 
@@ -373,23 +418,28 @@ A caller with records can declare the people of a scope (`register`). A declared
 
 - A person has an `id` of your system, never personal data and never reused for another person. Its `names` are
   `{"text": "…"}` or `{"given": "…", "family": "…"}`, and it can have `phones`, `emails`, `addresses`, `tax_codes`,
-  `ibans` and `others` (each `{"label": "PLATE", "value": "AB123CD"}`). A label is 2 to 16 capital letters that are not
+  `ibans` and `others` (each `{"label": "PLATE", "value": "AB123CD"}`). `others` is for the words that are not a person's
+  name, such as a pet, a project or a ward: they are never judged. A label is 2 to 16 capital letters that are not
   a reserved one (`NAME`, `PHONE`, `TEXT` and every other label of [the kinds](#the-kinds), in every language).
 - A member that is not part of the body refuses the call. The error gives the place (`people[0]`), never the member's
   name, because a member name can itself be a person's name.
 - `register` works person by person: it replaces those in the call and leaves the others.
-- A declared name is written as a person when its words are one space apart, in any order for two words, as declared
-  for three or more. One word alone is the person only if you declared it alone ("Betta").
+- A declared name is written as a person when its words are one space apart, in either order for the two words of
+  `given` and `family`. One of them alone is the person only if you declared it alone.
 - Two people with the same full name are never told apart.
-- A declared phone needs at least 6 digits, and holds only digits, spaces and the signs `. - / ( ) +`. Anything else, such
-  as `int. 4` or a note, refuses the call with `400 invalid_request` and the place (`people[0].phones[0]`): a phone is known
-  by its digits. Put such words in `others`.
+- **No declared value is refused for its form**, only when it is empty or too long. A phone declared as
+  "Casa 342 000 1234" is looked for with its word: declare the value alone. A declared value of three digits is replaced
+  wherever those digits stand alone.
+- A value of `ibans` is a bank account, `<BANKACCOUNT_n>`; one the scope already holds as an IBAN of version 0.7 keeps
+  that entry, `<IBAN_n>`.
 
-**You say which word is the surname.** `given` and `family` are each one word, whole: "De Luca" as `family` is one
-word. A name given as `text` is divided at white space, and a part that ends with an apostrophe goes with the next;
-each word is `NAME`. So "Paolo De Luca" as one text makes "De" a known word: with a recognizer it is judged at each
-occurrence, and without one every "De" of a text is replaced. Use `given` and `family` where you can. The number of a
-token is what counts: a label never changes what is restored.
+**You say which words are looked for.** `given` and `family` are each one word, whole: "De Luca" as `family` is one
+word, `SURNAME`. Each is found alone, and the two together in either order. A name given as `text` is **one** word,
+`NAME`, whole: "Paolo De Luca", "Mamma di Leo", "Betta", "sofi_85" are each found as a whole, with any white space
+between their words, and **nothing inside them is found alone**. Without a recognizer "Paolo" alone then stays in
+clear; with one it is found as a person and gets a token of its own, not tied to the declared person. Use `given` and
+`family` where you can, and `text` for a nickname or a handle. The number of a token is what counts: a label never
+changes what is restored. Names stored by version 0.7 keep their words; declared again, a person takes this form.
 
 Names the recognizer finds are made of the parts it gives: `family` is written `SURNAME`, `given` and an unknown role
 `NAME`. A title stays in clear. A word keeps the role of the first time.
@@ -399,14 +449,40 @@ stays in clear is listed [under what the provider sees](#16-what-the-provider-se
 
 ### Names the scope already knows
 
-A name word that the scope knows can also be an ordinary word ("Rosa", "Mark"). With a recognizer configured, Pandokos
-asks it about each place where such a word stands, and **obeys the answer**: a name is replaced, what is not a name is
-left. Without a recognizer every occurrence is replaced.
+**A whole declared name is always replaced.** Every word given for it, standing together, is never judged: also a name
+that is an ordinary word, declared alone ("Rosa").
+
+A name word found alone, one of `given` and `family` or a word learnt from a text, can also be an ordinary word
+("Rosa", "Mark"). With a recognizer configured, Pandokos asks it about each place where such a word stands, and **obeys
+the answer**: a name is replaced, what is not a name is left, and counted in `ordinary_left`. Without a recognizer every
+occurrence is replaced.
+
+The verdicts are counted by the metric `pandokos.pseudonymization.verdicts`, by the mark of the question (`known`,
+`similar`) and the verdict (`name`, `misspelled`, `not_a_name`), with no tenant and no value.
 
 ## 7. Similar words
 
-The setting `similar_words` is accepted and **no new word is taken for a known one in this release**: a new word gets
-its own token. Links made earlier go on restoring. `similar_words` in the answer of `protect` is empty.
+With the setting `similar_words` on, a word that is one slip from a name word of the scope (a letter changed, added or
+missing, or two neighbours exchanged) is put to the recognizer. The setting needs `restore: normalized`, and it acts
+only when **a recognizer is configured and it has lists of names for the language of the text**
+(`similar_languages` in [what the installation finds](#what-the-installation-finds)). Otherwise it is accepted and does
+nothing, and says nothing.
+
+A word is asked about when it is 5 to 39 letters, is not a known value nor inside one or inside what a term or an
+expression found, and is one slip from exactly one stored name word. The recognizer is told the place of the word,
+never the known word.
+
+| Verdict | What happens |
+|---|---|
+| `misspelled` | the word is written with the **token of the known word** and stored as a link to it; the answer of `protect` lists it in `similar_words` and the audit log records it with the two tokens |
+| `name` | it is another person's name: a new token |
+| `not_a_name` | nothing; what the recognizer found there holds |
+
+A link is a known word from then on: found again it is judged like one, and `name` writes the token of the word it is
+taken for. Without a recognizer it is replaced with that token every time. Declaring the word ends the link.
+
+Some ordinary words one slip from a name, written with a capital, can be judged `name` and get a token they did not
+need; it restores to what was written.
 
 ## 8. Retired scopes
 
@@ -711,13 +787,15 @@ recognizer finds, and for each kind whether a policy of this tenant can list it 
 
 ```json
 {"recognizer": "available", "digest": "sha256:<64 hex>",
- "languages": ["de", "en", "es", "fr", "it"], "countries": ["DE", "ES", "FR", "GB", "IT", "US"],
+ "languages": ["de", "en", "es", "fr", "it"], "similar_languages": ["en", "it"],
+ "countries": ["DE", "ES", "FR", "GB", "IT", "US"],
  "kinds": [{"kind": "person", "level": "measured", "measured": ["it-IT", "en-GB"], "listable": true},
            {"kind": "vat", "level": "measured", "countries": ["DE", "ES", "FR", "GB", "IT"], "listable": false}]}
 ```
 
 `recognizer` is `not_configured`, `unavailable` (configured, and nothing was read from it yet) or `available`. `vat` is
-not listable here because the tenant has no country.
+not listable here because the tenant has no country. `similar_languages` are the languages in which the setting
+[`similar_words`](#7-similar-words) acts.
 
 ### Language and country
 
@@ -748,6 +826,8 @@ asks for before a value must be in the same value: in `{"birth_date": "1980-04-0
 the plain line `birth_date: 1980-04-03` it is. The kind `date` finds dates without announcing words, but it is a
 declared kind and it finds every date.
 
+What an expression matches is kept as written: two matches that differ by a sign are two values.
+
 A practice code:
 
 ```yaml
@@ -774,14 +854,17 @@ that receives the token **can no longer compute an age**. If a model needs the a
 
 ### Terms and the allow list
 
-A **term list** is a label and values of 2 to 128 bytes that hold a letter or a digit. A value is found whatever the
-capitals and the spacing, on word boundaries; accents count. It is stored as the policy writes it. A policy has at
+A **term list** is a label and values of 2 to 128 bytes that hold a letter or a digit. A term is found as a declared
+value is ([comparison](#what-is-found-without-the-recognizer)): capitals and accents do not count, on word boundaries,
+and a term with a digit also with other spaces and punctuation ("ORD 2024" as "ORD-2024"). A term without a digit
+keeps its signs: "C++" is not "c". It is stored as the policy writes it. A policy has at
 most 20 lists and 2000 term values.
 
 The **allow list** (at most 200 allow values of 2 to 256 bytes) is applied last. A value that lies wholly inside an
 occurrence of an allow value is left in clear: with "Studio Legale Rossi" allowed, "Rossi" in that phrase stays; with
 "Rossi" allowed, "Mario Rossi" is still replaced, since an allow value never uncovers a part of a value. An allow value
-is compared as written, for every kind: a phone written with other signs is another value. **An allow value that is a
+is compared as written, for every kind, capitals and white space apart: accents count, and a phone written with other
+signs is another value. **An allow value that is a
 person's name leaves that person in clear in every text.**
 
 ### The settings and the exemptions

@@ -22,6 +22,39 @@ it**: no name, phone or e-mail address. It is kept in clear. The same holds for 
 Declare the people you know with [`register`](pseudonymization.md#6-declared-people): a declared value is found without
 the recognizer.
 
+### How to declare a person
+
+A name is declared **in pieces** or **whole**:
+
+```json
+{"scope": "contact-2041",
+ "people": [
+   {"id": "42", "names": [{"given": "Paolo", "family": "De Luca"}], "phones": ["+39 395 123 4567"]},
+   {"id": "43", "names": [{"text": "Mamma di Leo"}]},
+   {"id": "44", "names": [{"text": "Betta"}, {"text": "sofi_85"}]}
+ ]}
+```
+
+- **In pieces**, `given` and `family`: "Paolo" and "De Luca" are each found alone, and together in either order. Use it
+  whenever your records keep the two apart.
+- **Whole**, `text`: for nicknames and handles such as the three above. Each is found as one thing: "Mamma di Leo",
+  "Betta", "sofi_85" (also written `sofi 85` or `SOFI-85`, since it holds a digit). A whole name is always replaced,
+  also when it is an ordinary word.
+
+**Without a recognizer, a single word of a name declared as one text stays in clear.** "Paolo De Luca" given as `text`
+does not protect "Paolo" alone.
+
+The other values are looked for whole, capitals and accents apart; in a value with a digit, spaces and punctuation
+do not count:
+
+- declare the value alone, not "Casa 395 123 4567": the word becomes part of what is looked for;
+- an e-mail address is compared with every sign of it;
+- a phone is found without its prefix only as far as its digits go: `395 123 4567` is not found as the declared
+  `+39 395 123 4567` unless the recognizer and the country of the text give it its prefix;
+- **where a sign tells two values apart** and they hold a digit (an address, a date under `others`), use a scope with
+  `restore: exact`, or write dates with their zeros: `1.12.1980` and `11.2.1980` are otherwise one value
+  ([the comparison](pseudonymization.md#what-is-found-without-the-recognizer)).
+
 Say the language and the country of your texts, unless the tenant's settings already do, with
 `X-Pandokos-Language: it` and `X-Pandokos-Country: IT`. They choose how the recognizer reads the text and which words
 the tokens use ([language and country](pseudonymization.md#language-and-country)).
