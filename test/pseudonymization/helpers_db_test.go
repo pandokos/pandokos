@@ -257,6 +257,10 @@ func newServer(t testing.TB, d *dbtest.Database, rec *fakeRecognizer, mutate ...
 	var catalogues psadmin.Catalogues
 	if rec != nil {
 		client = rec.client(t)
+		// As the binary does at start: a client that has read no catalogue sends no similar word.
+		if _, err := client.Info(t.Context()); err != nil {
+			t.Fatalf("the catalogue of the recognizer: %v", err)
+		}
 		if rec.catalogue != nil {
 			catalogues = rec.catalogue
 		}
