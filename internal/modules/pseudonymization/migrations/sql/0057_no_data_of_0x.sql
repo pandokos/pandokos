@@ -1,7 +1,7 @@
 -- pandokos:compatible-from 57
 -- Release 1.0 reads no pseudonymization data of release 0.x. While the database holds a policy or a stored value,
--- this file stops and changes nothing: it neither converts nor deletes. With none, it takes out of the schema what
--- only 0.x used, so that no such row can be written again.
+-- this file stops and changes nothing: it neither converts nor deletes. With none, it keeps the numbers of 0.x from
+-- being issued again, and takes out of the schema what only 0.x used.
 
 -- Forced row-level security hides the rows of every tenant from the owner too (ADR 0026): it is lifted on the two
 -- tables for the count and put back. A stop rolls back the lifting too.
@@ -38,6 +38,27 @@ BEGIN
     END IF;
 END
 $$;
+
+-- A scope emptied before the upgrade keeps the numbers it issued, by series. Some labels changed series: DATE, free in
+-- 0.x, is that of a kind now, and IBAN is free. A new series would start again at 1 and a token of 0.x, kept in some
+-- text, would restore to a new value. So every series of such a scope goes on from the highest number it ever issued.
+ALTER TABLE pandokos.pseudonymization_counter NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE pandokos.pseudonymization_counter DISABLE TRIGGER USER;  -- it asks for the tenant of the transaction
+INSERT INTO pandokos.pseudonymization_counter (tenant_id, scope_id, series, last)
+SELECT c.tenant_id, c.scope_id, s.series, c.last
+  FROM (SELECT tenant_id, scope_id, pg_catalog.max(last) AS last
+          FROM pandokos.pseudonymization_counter GROUP BY tenant_id, scope_id) c
+ CROSS JOIN LATERAL (
+        SELECT pg_catalog.unnest(ARRAY[
+            'name', 'address', 'place', 'email', 'phone', 'card', 'bank_account', 'tax_code', 'vat',
+            'identity_document', 'id_code', 'date', 'organization', 'account', 'secret', 'network_address', 'url',
+            'coordinates', 'vehicle', 'text', 'other:IBAN']) AS series
+        UNION
+        SELECT o.series FROM pandokos.pseudonymization_counter o
+         WHERE o.tenant_id = c.tenant_id AND o.scope_id = c.scope_id) s
+    ON CONFLICT (tenant_id, scope_id, series) DO UPDATE SET last = EXCLUDED.last;
+ALTER TABLE pandokos.pseudonymization_counter ENABLE TRIGGER USER;
+ALTER TABLE pandokos.pseudonymization_counter FORCE ROW LEVEL SECURITY;
 
 ALTER TABLE pandokos.pseudonymization_entry  FORCE ROW LEVEL SECURITY;
 ALTER TABLE pandokos.pseudonymization_policy FORCE ROW LEVEL SECURITY;
