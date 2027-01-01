@@ -45,9 +45,12 @@ func EraseTenant(ctx context.Context, tx store.Tx, batch int) (int64, error) {
 // RetentionDays is after how many days without use the entries of a tenant are removed; 0 is never.
 func (s *Store) RetentionDays(ctx context.Context, t tenant.ID) (days int, err error) {
 	err = s.db.WithTenant(ctx, t, func(ctx context.Context, tx store.Tx) error {
-		row, err := settingsOf(ctx, queries.New(tx))
-		if row.UnusedRetentionDays != nil {
-			days = int(*row.UnusedRetentionDays)
+		n, err := queries.New(tx).GetRetention(ctx)
+		if errors.Is(err, store.ErrNoRows) {
+			return nil
+		}
+		if n != nil {
+			days = int(*n)
 		}
 		return err
 	})

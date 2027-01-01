@@ -24,6 +24,18 @@ func (q *Queries) CountScope(ctx context.Context, maximum int32) (int64, error) 
 	return result.RowsAffected(), nil
 }
 
+const getRetention = `-- name: GetRetention :one
+SELECT s.unused_retention_days FROM pandokos.pseudonymization_settings s
+`
+
+// What the worker reads: it has no right on the other columns.
+func (q *Queries) GetRetention(ctx context.Context) (*int32, error) {
+	row := q.db.QueryRow(ctx, getRetention)
+	var unused_retention_days *int32
+	err := row.Scan(&unused_retention_days)
+	return unused_retention_days, err
+}
+
 const getSettings = `-- name: GetSettings :one
 
 SELECT s.default_restore, s.default_similar_words, s.unused_retention_days, s.scopes, s.name_key_version,

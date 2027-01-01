@@ -6,6 +6,10 @@ SELECT s.default_restore, s.default_similar_words, s.unused_retention_days, s.sc
        s.language, s.country
   FROM pandokos.pseudonymization_settings s;
 
+-- name: GetRetention :one
+-- What the worker reads: it has no right on the other columns.
+SELECT s.unused_retention_days FROM pandokos.pseudonymization_settings s;
+
 -- name: LockSettings :one
 -- Creates the row when the tenant has none and locks it until the transaction ends.
 INSERT INTO pandokos.pseudonymization_settings AS s (tenant_id)
