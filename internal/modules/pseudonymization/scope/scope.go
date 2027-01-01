@@ -333,7 +333,7 @@ func (s *State) Known() Known {
 			k.Values = append(k.Values, KnownValue{Ref: ref, Key: cmp.Or(e.second, e.key), AsNumber: e.asNumber, AsWritten: e.asWritten})
 		}
 	}
-	slices.SortStableFunc(k.Values, func(a, b KnownValue) int { return compareRefs(a.Ref, b.Ref) })
+	slices.SortFunc(k.Values, func(a, b KnownValue) int { return compareRefs(a.Ref, b.Ref) })
 	slices.Sort(k.Names)
 	return k
 }

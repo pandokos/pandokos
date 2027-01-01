@@ -159,12 +159,15 @@ func (p *Pipeline) Recognize(ctx context.Context, mode Mode, views []jsontext.Vi
 			return Spans{}, err
 		}
 	}
-	words := r.Known
-	words.Names = slices.AppendSeq(slices.Clone(r.Known.Names), maps.Keys(a.learnt))
-	slices.Sort(words.Names)
-	wanted := newSearch(words)
 	// What the call learns is no known word yet: a finding may hold one that is a known word written wrong.
 	stored := newSearch(r.Known)
+	wanted := stored
+	if len(a.learnt) > 0 {
+		words := r.Known
+		words.Names = slices.AppendSeq(slices.Clone(r.Known.Names), maps.Keys(a.learnt))
+		slices.Sort(words.Names)
+		wanted = newSearch(words)
+	}
 	read, written = before(read, len(views)-r.Unjudged), before(written, len(views)-r.Unjudged)
 	for n := range read {
 		v := views[read[n].view]
