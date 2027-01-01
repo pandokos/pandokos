@@ -5,17 +5,14 @@ import (
 	"errors"
 	"slices"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/rules"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
@@ -53,6 +50,7 @@ type call struct {
 	// What is searched and never changed, and what Scan found in it.
 	searched        []jsontext.View
 	searchedScanned detect.Scanned
+	certain         detect.Spans // what a rule of the recognizer verified in it
 
 	// The identifiers, one view for each, and what Scan found in them.
 	named        []jsontext.View
@@ -96,9 +94,6 @@ func (g *Gateway) protect(ctx context.Context, c Call, k known) (*Session, error
 		return nil, err
 	}
 	if x.namedScanned, err = x.pipeline.ScanEach(ctx, x.named, k.rules); err != nil {
-		return nil, err
-	}
-	if err := x.identifiers(ctx); err != nil {
 		return nil, err
 	}
 	scopeID, err := x.apply(ctx)
@@ -206,19 +201,30 @@ func (x *call) usable() error {
 	return nil
 }
 
-// ask asks the recognizer what the texts hold of the kinds of the policy, and whether the name words that the
-// scope knows are names where they stand. It asks once for a call, with what the scope held when first read: a word
+// ask asks the recognizer what the texts and what is searched hold of the kinds of the policy, and whether the name
+// words that the scope knows are names where they stand in the texts. It asks once for a call, with what the scope held when first read: a word
 // that it holds only later has no verdict, and is replaced.
 func (x *call) ask(ctx context.Context, known scope.Known) error {
 	if x.asked {
 		return nil
 	}
-	spans, err := x.pipeline.Recognize(ctx, "all", x.views, detect.Request{Kinds: x.rules.Kinds, Of: x.pairs, Known: known},
-		recognizer.WithRequestID(x.c.RequestID))
+	// A call that an identifier refuses for what is already known sends nothing to the recognizer.
+	if err := x.identifiers(ctx, known); err != nil {
+		return err
+	}
+	views, of, searched := x.views, x.pairs, 0
+	// What is searched is asked about for what a rule verifies, which takes a kind: with none it is not sent.
+	if len(x.rules.Kinds) > 0 {
+		views, searched = slices.Concat(x.views, x.searched), len(x.searched)
+		of = append(slices.Clone(x.pairs), slices.Repeat([]detect.Pair{x.pair}, searched)...)
+	}
+	spans, err := x.pipeline.Recognize(ctx, "all", views,
+		detect.Request{Kinds: x.rules.Kinds, Of: of, Known: known, Searched: searched}, recognizer.WithRequestID(x.c.RequestID))
 	if err != nil {
 		return err
 	}
-	x.spans, x.asked = spans, true
+	x.spans, x.asked = spans.Part(0, len(x.views)), true
+	x.certain = spans.Part(len(x.views), len(views)).Certain()
 	return nil
 }
 
@@ -424,15 +430,11 @@ func (x *call) compute(ctx context.Context, state *scope.State) error {
 			}
 		}
 	}
-	if len(x.searched) > 0 && x.firstValue(x.searched, x.searchedScanned, known) >= 0 {
+	if len(x.searched) > 0 && x.firstValue(x.searched, x.certain, x.searchedScanned, known) >= 0 {
 		return refuse(codeNotProtectable, "searched")
 	}
-	i, err := x.holds(ctx, known)
-	if err != nil {
+	if err := x.identifiers(ctx, known); err != nil {
 		return err
-	}
-	if i >= 0 {
-		return &Refusal{Code: codeNotProtectable, Reason: "identifier", Member: x.c.Identifiers[i].Member}
 	}
 	x.out = out
 	return nil
@@ -451,6 +453,15 @@ func (x *call) find(state *scope.State, known scope.Known) (detect.Protected, er
 // end of the call is looked at before each.
 const eachSearch = 10_000
 
+// identifiers refuses the call when one of its identifiers holds a value, and names the member.
+func (x *call) identifiers(ctx context.Context, known scope.Known) error {
+	i, err := x.holds(ctx, known)
+	if err != nil || i < 0 {
+		return err
+	}
+	return &Refusal{Code: codeNotProtectable, Reason: "identifier", Member: x.c.Identifiers[i].Member}
+}
+
 // holds gives the first of the identifiers that holds a value, and -1 when none does.
 func (x *call) holds(ctx context.Context, known scope.Known) (int, error) {
 	for from := 0; from < len(x.named); from += eachSearch {
@@ -458,44 +469,18 @@ func (x *call) holds(ctx context.Context, known scope.Known) (int, error) {
 			return -1, err
 		}
 		to := min(from+eachSearch, len(x.named))
-		if i := x.firstValue(x.named[from:to], x.namedScanned.Part(from, to), known); i >= 0 {
+		if i := x.firstValue(x.named[from:to], detect.Spans{}, x.namedScanned.Part(from, to), known); i >= 0 {
 			return from + i, nil
 		}
 	}
 	return -1, nil
 }
 
-// firstValue gives the first of the views that holds a known value or what the rules find, without the recognizer, and
-// -1 when none does. A token is no value.
-func (x *call) firstValue(views []jsontext.View, scanned detect.Scanned, known scope.Known) int {
-	found, _, _ := x.pipeline.Find(views, detect.Spans{}, scanned, known, token.NearOf(known.Labels()))
+// firstValue gives the first of the views that holds a known value, what the expressions and terms of the policy
+// find, or what is certain of the recognizer's answers for them, and -1 when none does. A token is no value.
+func (x *call) firstValue(views []jsontext.View, certain detect.Spans, scanned detect.Scanned, known scope.Known) int {
+	found, _, _ := x.pipeline.Find(views, certain, scanned, known, token.NearOf(known.Labels()))
 	return slices.IndexFunc(found, func(list []scope.Found) bool {
 		return slices.ContainsFunc(list, func(f scope.Found) bool { return f.Kind != canon.Text })
 	})
-}
-
-// identifiers refuses a call where an identifier holds a name of the lists, or an address where the policy
-// protects those.
-func (x *call) identifiers(ctx context.Context) error {
-	if !x.rules.Names {
-		return nil
-	}
-	for _, id := range x.c.Identifiers {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		// An identifier joins words with signs: the lists read words.
-		words := strings.Map(func(r rune) rune {
-			if unicode.IsLetter(r) || unicode.Is(unicode.Mn, r) || r == '\'' {
-				return r
-			}
-			return ' '
-		}, id.Value)
-		for _, f := range rules.Find(words, nil, names.Load()) {
-			if f.Kind == rules.Name || x.rules.Address {
-				return &Refusal{Code: codeNotProtectable, Reason: "identifier", Member: id.Member}
-			}
-		}
-	}
-	return nil
 }
