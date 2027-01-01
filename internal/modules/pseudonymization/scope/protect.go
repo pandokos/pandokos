@@ -83,7 +83,7 @@ func (c *protecting) text(text Text, found []Found) (out []jsontext.Replacement,
 			if j < len(spots) {
 				next = spots[j].Start
 			}
-			out, err = c.value(f, view[past:f.Start], view[f.End:next], out)
+			out, err = c.value(f, view[past:next], past, out)
 		}
 		if err != nil {
 			return nil, err
@@ -243,9 +243,9 @@ func signature(words []Ref) string {
 	return string(b)
 }
 
-// value gives a value that is no name word its token. before and after are the text that stands free on the two
-// sides of its place.
-func (c *protecting) value(f Found, before, after string, out []jsontext.Replacement) ([]jsontext.Replacement, error) {
+// value gives a value that is no name word its token. free is the text from the byte at of the view that holds its
+// place and no other.
+func (c *protecting) value(f Found, free string, at int, out []jsontext.Replacement) ([]jsontext.Replacement, error) {
 	label := ""
 	if f.Kind == KindOther {
 		if label = f.Label; !validLabel(label) {
@@ -279,11 +279,11 @@ func (c *protecting) value(f Found, before, after string, out []jsontext.Replace
 		// The token restores as the stored writing: the signs that this has at its ends and that the text has just
 		// there, but not the place, are part of the place, so that none comes back twice.
 		head, tail := endSigns(c.shownOf(ref))
-		ownHead, ownTail := endSigns(f.Written)
-		if ownHead == "" && strings.HasSuffix(before, head) {
+		ownHead, ownTail := endSigns(free[f.Start-at : f.End-at])
+		if ownHead == "" && strings.HasSuffix(free[:f.Start-at], head) {
 			start -= len(head)
 		}
-		if ownTail == "" && strings.HasPrefix(after, tail) {
+		if ownTail == "" && strings.HasPrefix(free[f.End-at:], tail) {
 			end += len(tail)
 		}
 	}
