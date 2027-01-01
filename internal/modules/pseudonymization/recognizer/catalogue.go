@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	pathInfo2      = "/v2/info"
-	contractMajor2 = "2"
+	pathInfo      = "/v2/info"
+	contractMajor = "2"
 )
 
 // The names of a catalogue are those a question may carry, so only these shapes are accepted.
@@ -21,7 +21,7 @@ var (
 	rePair     = regexp.MustCompile(`^([a-z]{2,3})-([A-Z]{2})$`)
 )
 
-// Catalogue is what a recognizer of version 2 says of itself. Its maps and lists are shared: they are only read.
+// Catalogue is what a recognizer says of itself. Its maps and lists are shared: they are only read.
 type Catalogue struct {
 	Contract  string
 	Engine    Engine
@@ -81,9 +81,9 @@ type catalogueAnswer struct {
 func (c *Client) Info(ctx context.Context) (Catalogue, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.o.RequestTimeout)
 	defer cancel()
-	data, err := c.do(ctx, http.MethodGet, pathInfo2, nil, "")
+	data, err := c.do(ctx, http.MethodGet, pathInfo, nil, "")
 	if err != nil {
-		return Catalogue{}, ofVersion2(err)
+		return Catalogue{}, ofContract(err)
 	}
 	catalogue, err := decodeCatalogue(data)
 	if err != nil {
@@ -135,7 +135,7 @@ func decodeCatalogue(data []byte) (Catalogue, error) {
 	if document(data, &head) != nil {
 		return Catalogue{}, ErrInvalidResponse
 	}
-	if m := reContract.FindStringSubmatch(head.Contract); m == nil || strings.TrimLeft(m[1], "0") != contractMajor2 {
+	if m := reContract.FindStringSubmatch(head.Contract); m == nil || strings.TrimLeft(m[1], "0") != contractMajor {
 		return Catalogue{}, ErrContract
 	}
 	var a catalogueAnswer

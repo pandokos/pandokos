@@ -37,11 +37,11 @@ func sentMembers(t *testing.T, body []byte) (map[string]any, float64) {
 // TestAskRequest is T-2745: the body of a request member by member, the time left, the two paths.
 func TestAskRequest(t *testing.T) {
 	ctx := context.Background()
-	f := newRecognizer2(t)
+	f := newStub(t)
 	c, _, seen := client(t, f.URL)
 
 	t.Run("every member", func(t *testing.T) {
-		f.set(func(r *recognizer2) {
+		f.set(func(r *stub) {
 			r.answer = replyOf(digestA, `{"findings":[],"verdicts":["name","not_a_name"]}`, `{"findings":[],"verdicts":[]}`)
 		})
 		id := requestid.New()
@@ -54,7 +54,7 @@ func TestAskRequest(t *testing.T) {
 			t.Fatalf("Ask: %v", err)
 		}
 		r := f.received()
-		if r.Method != http.MethodPost || r.Path != pathAnalyze2 || r.Header.Get("Content-Type") != "application/json" {
+		if r.Method != http.MethodPost || r.Path != pathAnalyze || r.Header.Get("Content-Type") != "application/json" {
 			t.Errorf("%s %s with %q", r.Method, r.Path, r.Header.Get("Content-Type"))
 		}
 		if got := r.Header.Get(requestid.Header); got != id {
@@ -74,7 +74,7 @@ func TestAskRequest(t *testing.T) {
 			"nil":                    {},
 			"empty candidate arrays": {Candidates: [][]recognizer.Candidate{}},
 		} {
-			f.set(func(r *recognizer2) { r.answer = replyOf(digestA) })
+			f.set(func(r *stub) { r.answer = replyOf(digestA) })
 			if _, err := c.Ask(ctx, q); err != nil {
 				t.Fatalf("%s: %v", name, err)
 			}
@@ -83,7 +83,7 @@ func TestAskRequest(t *testing.T) {
 				t.Errorf("%s: sent %v", name, got)
 			}
 		}
-		f.set(func(r *recognizer2) { r.answer = replyOf(digestA, found()) })
+		f.set(func(r *stub) { r.answer = replyOf(digestA, found()) })
 		q := question([]string{"person"}, "ok")
 		q.Candidates = [][]recognizer.Candidate{nil}
 		if _, err := c.Ask(ctx, q); err != nil {
@@ -101,7 +101,7 @@ func TestAskRequest(t *testing.T) {
 		if _, err := c.Info(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if r := f.received(); r.Method != http.MethodGet || r.Path != pathInfo2 || len(r.Body) != 0 {
+		if r := f.received(); r.Method != http.MethodGet || r.Path != pathInfo || len(r.Body) != 0 {
 			t.Errorf("%s %s", r.Method, r.Path)
 		}
 	})
@@ -122,7 +122,7 @@ func TestAskRequest(t *testing.T) {
 				ctx, cancel = context.WithTimeout(ctx, limit.deadline)
 				defer cancel()
 			}
-			f := newRecognizer2(t)
+			f := newStub(t)
 			c, _, _ := client(t, f.URL, func(o *recognizer.Options) { o.RequestTimeout = limit.request })
 			if _, err := c.Ask(ctx, question(nil, "ok")); err != nil {
 				t.Fatalf("Ask: %v", err)
@@ -137,7 +137,7 @@ func TestAskRequest(t *testing.T) {
 // TestAskNotSent: a question that cannot be written in the contract, or that is over the limit of a body, sends
 // nothing.
 func TestAskNotSent(t *testing.T) {
-	f := newRecognizer2(t)
+	f := newStub(t)
 	c, _, _ := client(t, f.URL, func(o *recognizer.Options) { o.MaxRequestBytes = 1024 })
 	one := func(c ...recognizer.Candidate) [][]recognizer.Candidate { return [][]recognizer.Candidate{c} }
 	for name, candidates := range map[string][][]recognizer.Candidate{
@@ -181,8 +181,8 @@ func TestAskAnswer(t *testing.T) {
 	part := func(start, end [2]int, more string) string {
 		return strings.Replace(finding(start[1], end[1], "x", more), `,"kind":"x"`, "", 1)
 	}
-	f := newRecognizer2(t)
-	f.set(func(r *recognizer2) {
+	f := newStub(t)
+	f.set(func(r *stub) {
 		r.answer = replyOf(digestA,
 			`{"findings":[`+
 				finding(nameStart[1], nameEnd[1], "person", `,"parts":[`+part(givenStart, givenEnd, `,"role":"given","canonical":"José","later":1`)+
@@ -216,7 +216,7 @@ func TestAskAnswer(t *testing.T) {
 	}
 
 	t.Run("verdicts and a title", func(t *testing.T) {
-		f.set(func(r *recognizer2) {
+		f.set(func(r *stub) {
 			r.answer = replyOf(digestA, `{"findings":[`+finding(0, 8, "person",
 				`,"parts":[{"start":0,"end":3,"role":"title"},{"start":4,"end":8,"role":"name"}]`)+
 				`],"verdicts":["name","misspelled","not_a_name"]}`)
@@ -250,11 +250,11 @@ func TestAskInvalid(t *testing.T) {
 	asked := []string{"person", "address"}
 	candidates := [][]recognizer.Candidate{{{Start: 0, End: 4}}}
 	withVerdicts := func(v string) string { return `{"findings":[],"verdicts":` + v + `}` }
-	f := newRecognizer2(t)
+	f := newStub(t)
 	c, _, _ := client(t, f.URL)
 	ask := func(t *testing.T, body string, candidates [][]recognizer.Candidate) (recognizer.Answer, error) {
 		t.Helper()
-		f.set(func(r *recognizer2) { r.answer = body })
+		f.set(func(r *stub) { r.answer = body })
 		q := question(asked, text)
 		q.Candidates = candidates
 		return c.Ask(context.Background(), q)
@@ -316,6 +316,21 @@ func TestAskInvalid(t *testing.T) {
 			got, err := ask(t, replyOf(digestA, result), candidates)
 			if !errors.Is(err, recognizer.ErrInvalidResponse) || got.Results != nil {
 				t.Errorf("%v with %+v", err, got.Results)
+			}
+		})
+	}
+	for name, contentType := range map[string]string{"another content type": "text/plain", "no content type": ""} {
+		t.Run(name, func(t *testing.T) {
+			other := newFake(t, func(w http.ResponseWriter, _ *http.Request, _ []byte) {
+				w.Header()["Content-Type"] = nil
+				if contentType != "" {
+					w.Header().Set("Content-Type", contentType)
+				}
+				_, _ = io.WriteString(w, replyOf(digestA, good))
+			})
+			c, _, _ := client(t, other.URL)
+			if _, err := c.Ask(context.Background(), question(asked, text)); !errors.Is(err, recognizer.ErrInvalidResponse) {
+				t.Errorf("%v, want ErrInvalidResponse", err)
 			}
 		})
 	}

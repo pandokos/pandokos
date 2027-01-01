@@ -18,7 +18,6 @@ type Compiled struct {
 	Instructions   int    // of all the expressions together: at most 400
 	Terms          []Term // as the policy writes them
 	Allow          []string
-	OrdinaryAlways bool
 	Labels         token.Language
 }
 

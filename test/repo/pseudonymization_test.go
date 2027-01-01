@@ -1,13 +1,9 @@
 package repo
 
 import (
-	"compress/gzip"
-	"crypto/sha256"
-	"encoding/hex"
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -344,19 +340,19 @@ func TestPseudonymizationRulesHaveNoSwitch(t *testing.T) {
 	}
 }
 
-// TestPseudonymizationPolicyRulesArePure is T-R187: the patterns and the policy are pure packages for the linter, and
+// TestPseudonymizationPolicyRulesArePure is T-R187: the labels and the policy are pure packages for the linter, and
 // no file of them or of the declarative member names a label of the design.
 func TestPseudonymizationPolicyRulesArePure(t *testing.T) {
 	lint := read(t, ".golangci.yml")
 	_, rule, found := strings.Cut(lint, "pseudonymization-pure-packages:")
 	rule, _, _ = strings.Cut(rule, "deny:")
-	for _, p := range []string{"pattern", "policy"} {
+	for _, p := range []string{"token", "policy"} {
 		if !found || !strings.Contains(rule, "**/internal/modules/pseudonymization/"+p+"/**") {
 			t.Errorf("%s is not among the pure packages", p)
 		}
 	}
 	label := regexp.MustCompile(`§|\bsprint\b|\b[DSOBIR]-[0-9]+\b|\bT-R?[0-9]+\b|\bPSN-[0-9]+\b`)
-	for _, p := range []string{"pattern", "policy", "psdeclare"} {
+	for _, p := range []string{"policy", "psdeclare"} {
 		files, err := filepath.Glob(filepath.Join(root(t), "internal", "modules", "pseudonymization", p, "*.go"))
 		if err != nil || len(files) == 0 {
 			t.Errorf("%s has no file: %v", p, err)
@@ -448,34 +444,6 @@ func TestPseudonymizationPolicyDocumentsAreWritten(t *testing.T) {
 		"kind_unknown", "country_required", "label_reserved", "recognizer_unavailable", "recognizer_not_configured",
 		// What the reader is left to decide.
 		"keys of", "birth")
-}
-
-// TestPseudonymizationCorpusOfTheTests is T-R186: the parts of the corpus that the tests measure against are in the
-// product's test data, and their content is what this digest states.
-func TestPseudonymizationCorpusOfTheTests(t *testing.T) {
-	for name, want := range map[string]string{
-		"structured-measure":  "33afbaa909517facc58f7d20b1f5b1af0e44a6997b642095e39f82cf0b41e46d",
-		"structured-negative": "7f05b393639e88b78974046b6506cd51489cdcf4668655567666131c2f11a47d",
-		"structured-mistyped": "f54c6cad7592b038a94156870a83d1f9dcc34ebf8782c038cbf110b2cc786e6b",
-	} {
-		f, err := os.Open(filepath.Join(root(t), "internal", "modules", "pseudonymization", "detect", "testdata", name+".jsonl.gz"))
-		if err != nil {
-			t.Error(err)
-			continue
-		}
-		z, err := gzip.NewReader(f)
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		h := sha256.New()
-		if _, err := io.Copy(h, z); err != nil { //nolint:gosec // a file of the repository
-			t.Fatalf("%s: %v", name, err)
-		}
-		_ = f.Close()
-		if got := hex.EncodeToString(h.Sum(nil)); got != want {
-			t.Errorf("%s: SHA-256 %s", name, got)
-		}
-	}
 }
 
 // TestVaultExportIsInTheReferences is T-R192: the operation, the permission, the audit action, the files and the

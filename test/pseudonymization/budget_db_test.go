@@ -184,6 +184,7 @@ func TestFindingsAreCounted(t *testing.T) {
 	w := newWorld(t)
 	w.putPolicy(t, "standard", obj{"default": true, "kinds": []string{"email"}, "terms": terms("PROJECT", "Aurora"),
 		"patterns": []obj{{"label": "PRACTICE", "expression": "PR-[0-9]{6}"}}, "allow": []string{"info@example.test"}})
+	w.rec.mark("email", []string{"anna@example.test"})
 	w.must(t, "/protect", obj{"scope": "counted", "texts": []obj{{"text": "Aurora, PR-123456, anna@example.test, info@example.test"}}}, nil)
 	scrape := httptest.NewRecorder()
 	w.metrics.Handler().ServeHTTP(scrape, httptest.NewRequest(http.MethodGet, "/metrics", nil))
@@ -198,7 +199,7 @@ func TestFindingsAreCounted(t *testing.T) {
 			got[stage] = line[strings.LastIndex(line, " ")+1:]
 		}
 	}
-	want := map[string]string{"pattern": "1", "custom": "1", "term": "1", "allowed": "1"}
+	want := map[string]string{"recognizer": "1", "custom": "1", "term": "1", "allowed": "1"}
 	if !maps.Equal(got, want) {
 		t.Errorf("the findings by stage are %v, want %v", got, want)
 	}

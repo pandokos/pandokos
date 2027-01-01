@@ -3,7 +3,6 @@ package repo
 import (
 	"go/ast"
 	"go/parser"
-	"go/printer"
 	"go/token"
 	"io/fs"
 	"os"
@@ -80,7 +79,11 @@ func TestNothingFindsDataInTheBinary(t *testing.T) {
 		}
 		rel = filepath.ToSlash(rel)
 		fset := token.NewFileSet()
-		parsed, err := parser.ParseFile(fset, file, nil, parser.ParseComments)
+		source, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+		parsed, err := parser.ParseFile(fset, file, source, parser.ParseComments)
 		if err != nil {
 			return err
 		}
@@ -103,11 +106,8 @@ func TestNothingFindsDataInTheBinary(t *testing.T) {
 			if pkg, ok := fn.X.(*ast.Ident); !ok || pkg.Name != "regexp" || fn.Sel.Name == "QuoteMeta" {
 				return true
 			}
-			var argument strings.Builder
-			if err := printer.Fprint(&argument, fset, call.Args[0]); err != nil {
-				t.Fatal(err)
-			}
-			compiled = append(compiled, strings.TrimPrefix(rel, pseudonymizationDir+"/")+" "+argument.String())
+			argument := source[fset.Position(call.Args[0].Pos()).Offset:fset.Position(call.Args[0].End()).Offset]
+			compiled = append(compiled, strings.TrimPrefix(rel, pseudonymizationDir+"/")+" "+string(argument))
 			return true
 		})
 		return nil
@@ -138,8 +138,9 @@ func TestNothingFindsDataInTheBinary(t *testing.T) {
 	t.Run("no product file names the first contract", func(t *testing.T) {
 		old := "/v1/" + "analyze"
 		for _, f := range tracked(t) {
-			if strings.HasSuffix(f, "_test.go") || slices.ContainsFunc([]string{"docs/", "planning/", "experiments/", "test/"},
-				func(dir string) bool { return strings.HasPrefix(f, dir) }) {
+			top, _, _ := strings.Cut(f, "/")
+			product := []string{"cmd", "internal", "api", "deploy", "recognizer", "examples", ".github", "Makefile", "Dockerfile"}
+			if strings.HasSuffix(f, "_test.go") || !slices.Contains(product, top) {
 				continue
 			}
 			b, err := os.ReadFile(filepath.Join(root(t), f))

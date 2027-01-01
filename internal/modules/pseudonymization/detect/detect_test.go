@@ -216,7 +216,7 @@ func TestRefusals(t *testing.T) {
 		{"an invalid answer", client(t, status(200, `{"digest":`).URL, nil), "recognizer_unavailable"},
 		{"nobody listens", client(t, gone.URL, nil), "recognizer_unavailable"},
 		{"a refused address", client(t, good.URL, func(o *recognizer.Options) { o.Transport = refusing{} }), "recognizer_unavailable"},
-		{"another digest", client(t, good.URL, func(o *recognizer.Options) { o.ModelDigest = "sha256:" + strings.Repeat("b", 64) }), "recognizer_unavailable"},
+		{"another digest", client(t, good.URL, func(o *recognizer.Options) { o.Digest = "sha256:" + strings.Repeat("b", 64) }), "recognizer_unavailable"},
 	} {
 		p := &detect.Pipeline{Recognizer: c.recognizer}
 		const text = "sono Mario Zzyzxq"

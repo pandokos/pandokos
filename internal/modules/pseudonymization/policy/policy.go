@@ -135,9 +135,6 @@ func joined(lists []Terms) []Terms {
 	return out
 }
 
-// NeedsRecognizer reports whether the policy lists people.
-func (p *Policy) NeedsRecognizer() bool { return slices.Contains(p.Kinds, "person") }
-
 // Exempts reports whether calls to the model of that provider are not protected. Both are those to which a call
 // was resolved, never the words of a caller.
 func (p *Policy) Exempts(provider, model string) bool {

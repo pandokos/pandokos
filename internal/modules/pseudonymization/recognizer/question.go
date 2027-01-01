@@ -1,6 +1,6 @@
 package recognizer
 
-// The types of a question and of its answer in version 2 of the contract. Positions are byte offsets in the text,
+// The types of a question and of its answer. Positions are byte offsets in the text,
 // on rune boundaries: the code points of the contract do not leave the client.
 
 // Question is what one request asks about its texts.

@@ -64,8 +64,8 @@ func TestAskStatuses(t *testing.T) {
 		{502, "", recognizer.ErrUnavailable, "unavailable"},
 	} {
 		t.Run(http.StatusText(c.status)+" "+c.code, func(t *testing.T) {
-			f := newRecognizer2(t)
-			f.set(func(r *recognizer2) {
+			f := newStub(t)
+			f.set(func(r *stub) {
 				r.status, r.answer = c.status, errorBody(c.code)
 				if c.code == "" {
 					r.answer = "<html>no JSON here</html>"
@@ -90,6 +90,22 @@ func TestAskStatuses(t *testing.T) {
 		address := "http://" + l.Addr().String()
 		_ = l.Close()
 		c, _, seen := client(t, address)
+		checkRefusal(t, c, seen, recognizer.ErrUnavailable, "unavailable", 0)
+	})
+	t.Run("connection reset", func(t *testing.T) {
+		f := newFake(t, func(w http.ResponseWriter, _ *http.Request, _ []byte) {
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err == nil {
+				_ = conn.(*net.TCPConn).SetLinger(0)
+				_ = conn.Close()
+			}
+		})
+		c, _, seen := client(t, f.URL)
+		checkRefusal(t, c, seen, recognizer.ErrUnavailable, "unavailable", 0)
+	})
+	t.Run("TLS failure", func(t *testing.T) {
+		f := answering(t, 200, replyOf(digestA, found())) // speaks plain HTTP
+		c, _, seen := client(t, "https://"+f.Listener.Addr().String())
 		checkRefusal(t, c, seen, recognizer.ErrUnavailable, "unavailable", 0)
 	})
 	t.Run("the egress guard refuses", func(t *testing.T) {
@@ -117,12 +133,12 @@ func TestAskStatuses(t *testing.T) {
 // TestRefusedDropsCatalogue is T-2747: a refusal drops the catalogue held and reads it again.
 func TestRefusedDropsCatalogue(t *testing.T) {
 	ctx := context.Background()
-	f := newRecognizer2(t)
+	f := newStub(t)
 	c, _, _ := client(t, f.URL)
 	if _, err := c.Info(ctx); err != nil {
 		t.Fatal(err)
 	}
-	f.set(func(r *recognizer2) {
+	f.set(func(r *stub) {
 		r.status, r.answer, r.info = 400, errorBody("unknown_kind"), catalogueOf("2.0", digestB)
 	})
 	if _, err := c.Ask(ctx, question([]string{"person"}, "ok")); !errors.Is(err, recognizer.ErrRefused) {
@@ -131,7 +147,7 @@ func TestRefusedDropsCatalogue(t *testing.T) {
 	if got, ok := c.Catalogue(); !ok || got.Digest != digestB {
 		t.Errorf("the catalogue after a refusal: %v %+v", ok, got.Digest)
 	}
-	f.set(func(r *recognizer2) { r.infoStatus, r.info = 503, errorBody("not_ready") })
+	f.set(func(r *stub) { r.infoStatus, r.info = 503, errorBody("not_ready") })
 	if _, err := c.Ask(ctx, question([]string{"person"}, "ok")); !errors.Is(err, recognizer.ErrRefused) {
 		t.Fatalf("%v: the error of the question, not that of the catalogue", err)
 	}
@@ -163,8 +179,8 @@ func TestAskCanary(t *testing.T) {
 		"a wrong type":           {200, `{"results":` + quoted + `}`, recognizer.ErrInvalidResponse},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := newRecognizer2(t)
-			f.set(func(r *recognizer2) {
+			f := newStub(t)
+			f.set(func(r *stub) {
 				r.status, r.answer, r.info = c.status, c.body, strings.Replace(r.info, `"2.0"`, quoted, 1)
 			})
 			client, logs, _ := client(t, f.URL)

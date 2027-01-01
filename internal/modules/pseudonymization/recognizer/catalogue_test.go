@@ -15,8 +15,8 @@ import (
 func TestPinnedDigest(t *testing.T) {
 	ctx := context.Background()
 	pin := func(o *recognizer.Options) { o.Digest = digestA }
-	f := newRecognizer2(t)
-	f.set(func(r *recognizer2) { r.info, r.answer = catalogueOf("2.0", digestB), replyOf(digestB, found()) })
+	f := newStub(t)
+	f.set(func(r *stub) { r.info, r.answer = catalogueOf("2.0", digestB), replyOf(digestB, found()) })
 	c, _, seen := client(t, f.URL, pin)
 	got, err := c.Ask(ctx, question(nil, "ok"))
 	if !errors.Is(err, recognizer.ErrDigest) || recognizer.Outcome(err) != "digest_mismatch" || got.Results != nil {
@@ -31,7 +31,7 @@ func TestPinnedDigest(t *testing.T) {
 	if _, ok := c.Catalogue(); ok || c.Digest() != "" {
 		t.Error("something of a recognizer that is not the pinned one is held")
 	}
-	f.set(func(r *recognizer2) { r.info, r.answer = catalogueOf("2.0", digestA), replyOf(digestA, found()) })
+	f.set(func(r *stub) { r.info, r.answer = catalogueOf("2.0", digestA), replyOf(digestA, found()) })
 	if _, err := c.Info(ctx); err != nil {
 		t.Errorf("the pinned one: %v", err)
 	}
@@ -43,7 +43,7 @@ func TestPinnedDigest(t *testing.T) {
 // TestChangedDigest is T-2748: without a pin a new digest is kept and the catalogue is read again.
 func TestChangedDigest(t *testing.T) {
 	ctx := context.Background()
-	f := newRecognizer2(t)
+	f := newStub(t)
 	c, _, _ := client(t, f.URL)
 	ask := func() {
 		t.Helper()
@@ -65,14 +65,14 @@ func TestChangedDigest(t *testing.T) {
 	}
 
 	// The catalogue cannot be read: the last one stays, and the next question tries again.
-	f.set(func(r *recognizer2) {
+	f.set(func(r *stub) {
 		r.answer, r.infoStatus, r.info = replyOf(digestB, found()), 503, errorBody("not_ready")
 	})
 	ask()
 	if got, ok := c.Catalogue(); !ok || got.Digest != digestA || c.Digest() != digestB {
 		t.Errorf("held %v %s, digest %s", ok, got.Digest, c.Digest())
 	}
-	f.set(func(r *recognizer2) { r.infoStatus, r.info = 200, catalogueOf("2.0", digestB) })
+	f.set(func(r *stub) { r.infoStatus, r.info = 200, catalogueOf("2.0", digestB) })
 	ask()
 	ask()
 	ask()
@@ -88,8 +88,8 @@ func TestChangedDigest(t *testing.T) {
 // none before the first.
 func TestCatalogue(t *testing.T) {
 	ctx := context.Background()
-	f := newRecognizer2(t)
-	f.set(func(r *recognizer2) { r.info = catalogueOf("2.7", digestA) })
+	f := newStub(t)
+	f.set(func(r *stub) { r.info = catalogueOf("2.7", digestA) })
 	c, _, _ := client(t, f.URL)
 	if _, ok := c.Catalogue(); ok {
 		t.Fatal("a catalogue before the first was read")
@@ -155,7 +155,7 @@ func TestCatalogue(t *testing.T) {
 		"a limit":                   {200, with(`"max_texts":256`, `"max_texts":0`), "invalid_response"},
 		"no limit of candidates":    {200, with(`"max_candidates"`, `"other"`), "invalid_response"},
 	} {
-		f.set(func(r *recognizer2) { r.infoStatus, r.info = c2.status, c2.body })
+		f.set(func(r *stub) { r.infoStatus, r.info = c2.status, c2.body })
 		_, err := c.Info(ctx)
 		if recognizer.Outcome(err) != c2.outcome {
 			t.Errorf("%s: %v, want %s", name, err, c2.outcome)

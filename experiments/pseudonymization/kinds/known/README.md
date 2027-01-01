@@ -204,8 +204,9 @@ Rare and invented names are kept 100%.
 
 ## Trial 5: similar words without the lists
 
-`taken` in `similar.py` is `scope.similarTo` written again in Python. `equal.go` asks the product the same 4,000 questions, half with
-its lists and half without: 1,221 taken, no difference. Names are given without accents, as decided for the new comparison;
+`taken` in `similar.py` is `scope.similarTo` written again in Python. `equal.go` asked the product the same 4,000 questions, half with
+its lists and half without: 1,221 taken, no difference. The program went with the lists of the product, so this comparison
+cannot be run again. Names are given without accents, as decided for the new comparison;
 v0.7 keeps them. Names as Faker draws them, reading at 0.8:
 
 | | People | it | en | fr | de | es | it, lists of v0.7 | residents, no lists | residents, lists |

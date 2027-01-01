@@ -32,7 +32,7 @@ var (
 	PseudonymizationKinds      = []string{"name", "address", "email", "phone", "tax_code", "iban", "card", "vat", "text", "other"}
 	PseudonymizationValueKinds = []string{"known", "new"}
 	PseudonymizationTokenKinds = []string{"restored", "unknown", "incomplete", "near", "nested"}
-	PseudonymizationStages     = []string{"known", "pattern", "custom", "term", "recognizer", "allowed"}
+	PseudonymizationStages     = []string{"known", "custom", "term", "recognizer", "allowed"}
 
 	// Of the calls of the gateway. The reasons are those of a refusal of the module, and "port" for one that gave
 	// none.

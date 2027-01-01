@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 )
 
-const pathAnalyze2 = "/v2/analyze"
+const pathAnalyze = "/v2/analyze"
 
 // markKnown is the mark of a candidate that is a word the caller knows.
 const markKnown = "known"
@@ -117,9 +117,9 @@ func (c *Client) ask(ctx context.Context, q Question, call askCall) (Answer, err
 	if len(encoded) > c.o.MaxRequestBytes {
 		return Answer{}, &Error{Err: ErrTooLarge}
 	}
-	data, err := c.do(ctx, http.MethodPost, pathAnalyze2, encoded, call.requestID)
+	data, err := c.do(ctx, http.MethodPost, pathAnalyze, encoded, call.requestID)
 	if err != nil {
-		return Answer{}, ofVersion2(err)
+		return Answer{}, ofContract(err)
 	}
 	reply, err := decodeAsked(data, q, request.Candidates != nil)
 	if err != nil {
@@ -162,9 +162,9 @@ func wireCandidates(q Question) ([][]wireCandidate, bool) {
 	return out, true
 }
 
-// ofVersion2 reads a failed status as version 2 means it: a request that was refused, and a path that is not there
+// ofContract reads a failed status as this contract means it: a request that was refused, and a path that is not there
 // because the recognizer speaks another version.
-func ofVersion2(err error) error {
+func ofContract(err error) error {
 	var e *Error
 	if errors.As(err, &e) {
 		switch {

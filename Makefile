@@ -235,7 +235,6 @@ fuzz: ## Run each fuzz target for FUZZTIME
 	go test ./internal/modules/pseudonymization/psgateway/ -run '^$$' -fuzz '^FuzzCutAndJoin$$' -fuzztime $(FUZZTIME)
 	go test ./internal/modules/pseudonymization/token/ -run '^$$' -fuzz '^FuzzScan$$' -fuzztime $(FUZZTIME)
 	go test ./internal/modules/pseudonymization/jsontext/ -run '^$$' -fuzz '^FuzzDocument$$' -fuzztime $(FUZZTIME)
-	go test ./internal/modules/pseudonymization/pattern/ -run '^$$' -fuzz '^FuzzFind$$' -fuzztime $(FUZZTIME)
 	go test ./internal/kernel/outbox/ -run '^$$' -fuzz '^FuzzValidateURL$$' -fuzztime $(FUZZTIME)
 	go test ./internal/kernel/egress/ -run '^$$' -fuzz '^FuzzClassify$$' -fuzztime $(FUZZTIME)
 	go test ./internal/kernel/auditchain/ -run '^$$' -fuzz '^FuzzCanonical$$' -fuzztime $(FUZZTIME)

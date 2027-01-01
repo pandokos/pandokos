@@ -1,4 +1,4 @@
-// The fake recognizer is held to the page of the contract, docs/reference/recognizer-contract-v2.md: what it accepts,
+// The fake recognizer is held to the page of the contract, docs/reference/recognizer-contract.md: what it accepts,
 // what it refuses and how it writes what it was told to find.
 package personal_test
 

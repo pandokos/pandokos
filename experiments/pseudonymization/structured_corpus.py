@@ -1,10 +1,9 @@
 """Builds the corpus of the structured kinds (e-mail, phone, tax code, IBAN, card, VAT number): the README,
 "Structured kinds". Standard library only, fixed seeds.
 
-    python3 structured_corpus.py            writes the five files of corpus/ and the three copies of the product
+    python3 structured_corpus.py            writes the five files of corpus/
     python3 structured_corpus.py --check    writes nothing: fails unless those files hold exactly these bytes
 """
-import gzip
 import hashlib
 import json
 import random
@@ -19,7 +18,6 @@ import structured_holdout as h
 import words as w
 
 HERE = Path(__file__).resolve().parent
-TESTDATA = HERE.parents[1] / "internal/modules/pseudonymization/detect/testdata"
 KINDS = ["email", "phone", "tax_code", "iban", "card", "vat"]
 CHECKED = ["tax_code", "iban", "card", "vat"]
 PROTECTED = ["tax_code", "iban"]  # with one character wrong they are values still
@@ -562,8 +560,6 @@ def files(parts):
     for name, rows in parts.items():
         data = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows).encode()
         out[HERE / "corpus" / f"{name}.jsonl"] = data
-        if not name.endswith("tuning"):
-            out[TESTDATA / f"{name}.jsonl.gz"] = gzip.compress(data, 9, mtime=0)
     return out
 
 

@@ -3,8 +3,6 @@ package recognizer
 import (
 	"bytes"
 	"context"
-	"encoding/json"
-	"errors"
 	"io"
 	"log/slog"
 	"mime"
@@ -16,58 +14,11 @@ import (
 	"github.com/pandokos/pandokos/internal/requestid"
 )
 
-// Kind is the kind of a span.
-type Kind string
-
-// The kinds of the contract.
-const (
-	Person  Kind = "person"
-	Address Kind = "address"
-	Other   Kind = "other"
-)
-
-// Span is a part of a text, as byte offsets, with its kind and score.
-type Span struct {
-	Start, End int
-	Kind       Kind
-	Score      float64
-}
-
-// SpanResult holds the spans of one text.
-type SpanResult struct{ Spans []Span }
-
 // Model names the model that gave an answer.
 type Model struct{ Name, Digest string }
 
-// SpanAnswer is what Analyze returns.
-type SpanAnswer struct {
-	Model   Model
-	Results []SpanResult
-}
-
 // Engine names the program that answers.
 type Engine struct{ Name, Version string }
-
-// Parameters are those the recognizer works with.
-type Parameters struct {
-	PartChars, PartOverlap int
-	PartTokens             int // the most tokens of one run of the model
-	Floor                  float64
-}
-
-// SpanLimits are those the recognizer announces.
-type SpanLimits struct{ MaxBodyBytes, MaxTexts, MaxTextChars, MaxTotalChars int }
-
-// SpanInfo is the description a recognizer gives of itself.
-type SpanInfo struct {
-	Contract   string
-	Engine     Engine
-	Model      Model
-	Languages  []string
-	Kinds      []Kind
-	Parameters Parameters
-	Limits     SpanLimits
-}
 
 // Options configure a Client.
 type Options struct {
@@ -76,9 +27,8 @@ type Options struct {
 	RequestTimeout  time.Duration // one request, connection included
 	MaxRequestBytes int           // the JSON body; larger is refused before anything is sent
 	Digest          string        // optional pin: "sha256:<64 hex>"
-	ModelDigest     string        // the former name of Digest, read when Digest is empty
 	Logger          *slog.Logger  // for "recognizer request failed"; nil: no line
-	// Observe, when not nil, is told how each call of Analyze ended and how long it took.
+	// Observe, when not nil, is told how each call of Ask ended and how long it took.
 	Observe func(outcome string, d time.Duration)
 }
 
@@ -87,26 +37,23 @@ type Client struct {
 	o Options
 
 	mu     sync.Mutex
-	digest string // of the model, or of the recognizer in version 2, of the last answer that was accepted
+	digest string // of the last answer that was accepted
 	held   *Catalogue
 }
 
 // New returns a Client.
 func New(o Options) *Client {
-	if o.Digest == "" {
-		o.Digest = o.ModelDigest
-	}
 	return &Client{o: o}
 }
 
-// Digest is that of the model of the last answer that was accepted, of Info or of Analyze; empty before one.
+// Digest is that of the last answer that was accepted, of Info or of Ask; empty before one.
 func (c *Client) Digest() string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.digest
 }
 
-// AskOption changes one call of Ask or of Analyze.
+// AskOption changes one call of Ask.
 type AskOption func(*askCall)
 
 type askCall struct{ requestID string }
@@ -114,88 +61,11 @@ type askCall struct{ requestID string }
 // WithRequestID sends id as the request ID of the call.
 func WithRequestID(id string) AskOption { return func(c *askCall) { c.requestID = id } }
 
-// SpanInfo asks GET /v1/info and checks the contract and, if pinned, the model.
-func (c *Client) SpanInfo(ctx context.Context) (SpanInfo, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.o.RequestTimeout)
-	defer cancel()
-	data, err := c.do(ctx, http.MethodGet, pathInfo, nil, "")
-	if err != nil {
-		return SpanInfo{}, err
-	}
-	info, err := decodeInfo(data)
-	if err != nil {
-		return SpanInfo{}, &Error{Err: err, Status: http.StatusOK}
-	}
-	if err := c.acceptDigest(info.Model.Digest); err != nil {
-		return SpanInfo{}, err
-	}
-	return info, nil
-}
-
-// Analyze returns one Result for each text, in order. Positions are byte offsets in the text, on rune boundaries.
-// It sends one request at most: nothing is retried or split.
-func (c *Client) Analyze(ctx context.Context, texts []string, options ...AskOption) (SpanAnswer, error) {
-	var call askCall
-	for _, o := range options {
-		o(&call)
-	}
-	start := time.Now()
-	answer, err := c.analyze(ctx, texts, call)
-	outcome := Outcome(err)
-	if c.o.Observe != nil {
-		c.o.Observe(outcome, time.Since(start))
-	}
-	if err != nil {
-		if c.o.Logger != nil {
-			var status int
-			var e *Error
-			if errors.As(err, &e) {
-				status = e.Status
-			}
-			c.o.Logger.WarnContext(ctx, "recognizer request failed", "request_id", call.requestID, "outcome", outcome, "status", status)
-		}
-		return SpanAnswer{}, err
-	}
-	return answer, nil
-}
-
 // timeMargin is what the recognizer is told to use less than what is left, so that its answer arrives in time.
 const timeMargin = 200 * time.Millisecond
 
 // maxTimeoutMS is the largest timeout_ms of the contract.
 const maxTimeoutMS = 120000
-
-func (c *Client) analyze(ctx context.Context, texts []string, call askCall) (SpanAnswer, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.o.RequestTimeout)
-	defer cancel()
-	deadline, _ := ctx.Deadline()
-	if texts == nil {
-		texts = []string{}
-	}
-	left := min(max((time.Until(deadline)-timeMargin).Milliseconds(), 1), maxTimeoutMS)
-	var buf bytes.Buffer
-	encoder := json.NewEncoder(&buf)
-	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(analyzeRequest{Texts: texts, TimeoutMS: left}); err != nil {
-		return SpanAnswer{}, &Error{Err: ErrInvalidResponse, Class: "request"} // strings and a number: it cannot happen
-	}
-	encoded := bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
-	if len(encoded) > c.o.MaxRequestBytes {
-		return SpanAnswer{}, &Error{Err: ErrTooLarge}
-	}
-	data, err := c.do(ctx, http.MethodPost, pathAnalyze, encoded, call.requestID)
-	if err != nil {
-		return SpanAnswer{}, err
-	}
-	answer, err := decodeAnswer(data, texts)
-	if err != nil {
-		return SpanAnswer{}, &Error{Err: err, Status: http.StatusOK}
-	}
-	if err := c.acceptDigest(answer.Model.Digest); err != nil {
-		return SpanAnswer{}, err
-	}
-	return answer, nil
-}
 
 // do sends one request and returns the body of a 200 answer of type JSON, within its size. It calls the
 // transport itself, so no redirect is followed.

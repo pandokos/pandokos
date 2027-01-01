@@ -154,16 +154,9 @@ func TestNormalize(t *testing.T) {
 	}
 }
 
-// T-1980: names need the recognizer; an exemption is the provider and the model of the call.
+// T-1980: an exemption is the provider and the model of the call.
 func TestWhatAPolicyAsks(t *testing.T) {
 	p := valid()
-	if !p.NeedsRecognizer() {
-		t.Error("a policy with names needs no recognizer")
-	}
-	p.Kinds = []canon.Kind{canon.Email, canon.Phone}
-	if p.NeedsRecognizer() {
-		t.Error("a policy without names needs the recognizer")
-	}
 	p.ExemptModels = []string{"local/org/model"}
 	for _, c := range []struct {
 		provider, model string
@@ -384,8 +377,8 @@ func TestCompile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(c.Kinds, []canon.Kind{canon.Email, "person", canon.VAT}) || !c.Names || c.Address || c.OrdinaryAlways || c.Labels != token.English {
-		t.Errorf("kinds %v, names %v, address %v, always %v, labels %q", c.Kinds, c.Names, c.Address, c.OrdinaryAlways, c.Labels)
+	if !slices.Equal(c.Kinds, []canon.Kind{canon.Email, "person", canon.VAT}) || !c.Names || c.Address || c.Labels != token.English {
+		t.Errorf("kinds %v, names %v, address %v, labels %q", c.Kinds, c.Names, c.Address, c.Labels)
 	}
 	if len(c.Patterns) != 2 || c.Patterns[0].Label != "CASE" || c.Patterns[0].Value != 2 || c.Patterns[1].Value != 0 ||
 		c.Patterns[0].Re.String() != p.Content.Patterns[0].Expression {
@@ -400,7 +393,7 @@ func TestCompile(t *testing.T) {
 	}
 
 	b := policy.Baseline()
-	if len(b.Kinds) != 0 || !b.Names || !b.Address || b.OrdinaryAlways || b.Labels != token.English ||
+	if len(b.Kinds) != 0 || !b.Names || !b.Address || b.Labels != token.English ||
 		len(b.Patterns) != 0 || len(b.Terms) != 0 || len(b.Allow) != 0 || b.Instructions != 0 {
 		t.Errorf("the baseline is %+v", b)
 	}
