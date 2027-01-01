@@ -88,7 +88,8 @@ become tokens before the call, and values again in the answer.
 
 It is not magic, and we say where it stops: detection is not perfect; finding personal data, in five languages and six
 countries, needs an optional second container, and without it only known values and the tenant's own rules are replaced;
-and some parts of a request leave in clear by design.
+some kinds are measured for each language and country, the others only declared, with nothing promised; and some parts of
+a request leave in clear by design.
 [What the provider sees](docs/operations/pseudonymization.md#16-what-the-provider-sees) lists them.
 
 [Pseudonymization](docs/operations/pseudonymization.md) · [Protected calls](docs/operations/protected-calls.md) ·
