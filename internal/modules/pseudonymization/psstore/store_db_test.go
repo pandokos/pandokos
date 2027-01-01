@@ -1008,6 +1008,30 @@ func TestCheckOfAMove(t *testing.T) {
 	if n, err := check(); err != nil || n != 3 {
 		t.Errorf("%d entries opened: %v", n, err)
 	}
+
+	// A row whose sealed value is in the first form of 0.7 is not read.
+	var id string
+	var kind string
+	var number int32
+	var sealed []byte
+	if err := super.QueryRow(b.ctx, `SELECT id::text, kind, number, sealed FROM pandokos.pseudonymization_entry
+		WHERE label = '' AND NOT as_number AND NOT part LIMIT 1`).Scan(&id, &kind, &number, &sealed); err != nil {
+		t.Fatal(err)
+	}
+	first := "\x01" + kind + "\x00\x00" + strconv.Itoa(int(number)) + "\x00--\x00x"
+	var batch vault.Batch
+	if err := s.db.WithTenant(b.ctx, tid, func(ctx context.Context, tx store.Tx) (err error) {
+		batch, err = s.seal(ctx, tx, tid, []vault.Value{{RecordID: id, Plaintext: []byte(first), Index: []byte("any")}})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	b.exec(`UPDATE pandokos.pseudonymization_entry SET sealed = $2 WHERE id = $1`, id, batch.Values[0].Sealed)
+	if _, err := check(); err == nil {
+		t.Error("an entry in a form of 0.7 passes")
+	}
+	b.exec(`UPDATE pandokos.pseudonymization_entry SET sealed = $2 WHERE id = $1`, id, sealed)
+
 	b.exec(`UPDATE pandokos.pseudonymization_entry SET number = number + 10`)
 	if _, err := check(); err == nil {
 		t.Error("an entry that is not of its row passes")

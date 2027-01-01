@@ -109,6 +109,9 @@ func TestUnreadableForms(t *testing.T) {
 		"no flags":  tok.head(0x03),
 		"cut key":   append(tok.head(0x03), 0x02, 0x09, 'x'),
 		"other row": plaintext(rowToken{kind: "phone", number: 2}, canon.Normalized, false, "12", "1 2"),
+		// The two forms of 0.7: the text alone, and a key before the text.
+		"first form":  append(tok.head(0x01), "x"...),
+		"second form": append(tok.head(0x02), 0x01, '1', 'x'),
 	} {
 		if _, _, _, ok := bound(tok, canon.Normalized, plain); ok {
 			t.Errorf("%s: read", what)
