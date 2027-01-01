@@ -24,6 +24,9 @@ type Request struct {
 	Kinds []canon.Kind // those of the policy; with none only verdicts are asked
 	Of    []Pair       // the language and the country of each view; nil says none
 	Known scope.Known  // what the scope holds: where its name words stand, a verdict is asked
+	// Searched is how many of the last views are only searched, being never rewritten: they have no candidate, and no
+	// word is learnt from them.
+	Searched int
 }
 
 // Pair is the language and the country of a text, each "" for none.
@@ -50,16 +53,18 @@ func (s Spans) Part(from, to int) Spans {
 	return s
 }
 
-// Verified reports whether a rule of the recognizer verified a finding of the view i, in any of its readings: such
-// a finding has a canonical form.
-func (s Spans) Verified(i int) bool {
-	if i >= len(s.of) {
-		return false
+// Certain is what is certain of the answers: in each reading the findings that a rule of the recognizer verified,
+// which have a canonical form, and no verdict. Find with it gives what of them the allow list does not leave.
+func (s Spans) Certain() Spans {
+	verified := func(r reply) reply {
+		return reply{findings: slices.DeleteFunc(slices.Clone(r.findings),
+			func(f recognizer.Finding) bool { return f.Canonical == "" })}
 	}
-	verified := func(f recognizer.Finding) bool { return f.Canonical != "" }
-	v := s.of[i]
-	return slices.ContainsFunc(v.read.findings, verified) || slices.ContainsFunc(v.written.findings, verified) ||
-		slices.ContainsFunc(v.again.findings, verified)
+	out := Spans{of: make([]viewSpans, len(s.of))}
+	for i, v := range s.of {
+		out.of[i] = viewSpans{read: verified(v.read), written: verified(v.written), again: verified(v.again)}
+	}
+	return out
 }
 
 // reading is one text to ask about, and where its answer goes.
@@ -68,6 +73,7 @@ type reading struct {
 	text       string
 	candidates []recognizer.Candidate
 	into       *reply
+	searched   bool // of a view that is only searched
 }
 
 // asking is the questions of one call.
@@ -111,14 +117,21 @@ func (p *Pipeline) Recognize(ctx context.Context, mode Mode, views []jsontext.Vi
 	var read, written, again []reading
 	wanted := newSearch(r.Known)
 	for i, v := range views {
-		read = append(read, reading{view: i, text: v.Text(), candidates: candidates(wanted.in(newFinding(v))),
-			into: &out.of[i].read})
+		searched := i >= len(views)-r.Searched
+		read = append(read, reading{view: i, text: v.Text(), into: &out.of[i].read, searched: searched})
+		if !searched {
+			read[i].candidates = candidates(wanted.in(newFinding(v)))
+		}
 		if v.Plain() && len(jsontext.LetterEscapes(v.Source())) > 0 {
-			written = append(written, reading{view: i, text: v.Source(), candidates: candidates(wanted.matches(v.Source())),
-				into: &out.of[i].written})
+			w := reading{view: i, text: v.Source(), into: &out.of[i].written, searched: searched}
+			if !searched {
+				w.candidates = candidates(wanted.matches(v.Source()))
+			}
+			written = append(written, w)
 		}
 		if len(jsontext.LetterEscapes(v.Text())) > 0 {
-			again = append(again, reading{view: i, text: jsontext.Reading(v.Text()).Text(), into: &out.of[i].again})
+			again = append(again, reading{view: i, text: jsontext.Reading(v.Text()).Text(), into: &out.of[i].again,
+				searched: searched})
 		}
 	}
 	kinds := make([]string, len(r.Kinds))
@@ -139,6 +152,9 @@ func (p *Pipeline) Recognize(ctx context.Context, mode Mode, views []jsontext.Vi
 	}
 	slices.Sort(known.Names)
 	learnt := newSearch(known)
+	// A view that is searched is not asked again.
+	read = slices.DeleteFunc(read, func(x reading) bool { return x.searched })
+	written = slices.DeleteFunc(written, func(x reading) bool { return x.searched })
 	for n := range read {
 		read[n].candidates = outside(candidates(learnt.in(newFinding(views[read[n].view]))), read[n])
 	}
@@ -229,6 +245,9 @@ func (a *asking) take(r reading, result recognizer.Result) {
 		} else {
 			r.into.names = append(r.into.names, p)
 		}
+	}
+	if r.searched {
+		return
 	}
 	for _, f := range result.Findings {
 		for _, part := range f.Parts {
