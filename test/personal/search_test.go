@@ -275,8 +275,8 @@ func TestKeysOfTheProduct(t *testing.T) {
 	t.Parallel()
 	set := personal.For("t", "keys")
 	phone, address := set.Value(personal.Phone), set.Value(personal.Address)
-	for _, value := range []personal.Value{phone, address} {
-		key := canon.Form(value.Text)
+	// A telephone number is compared by its letters and digits, an address as written.
+	for key, value := range map[string]personal.Value{canon.Form(phone.Text): phone, canon.Written(address.Text): address} {
 		if len(personal.Search([]byte("key="+key), []personal.Value{value})) == 0 {
 			t.Errorf("the key of the %s is not found", value.Kind)
 		}

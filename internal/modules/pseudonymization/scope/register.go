@@ -136,8 +136,8 @@ func (d *draft) declarations(p Person, old map[slot]Ref) (map[slot]Ref, error) {
 			}
 		}
 	}
-	// Each member says what its values are: an address of electronic mail, and a value of others, of which nothing is
-	// known, are compared with every sign.
+	// Each member says what its values are: an address, also of electronic mail, and a value of others, of which nothing
+	// is known, are compared with every sign.
 	for _, v := range []struct {
 		kind      Kind
 		member    string
@@ -145,7 +145,7 @@ func (d *draft) declarations(p Person, old map[slot]Ref) (map[slot]Ref, error) {
 		written   []string
 	}{
 		{KindPhone, ".phones", false, p.Phones}, {KindEmail, ".emails", true, p.Emails},
-		{KindAddress, ".addresses", false, p.Addresses}, {KindTaxCode, ".tax_codes", false, p.TaxCodes},
+		{KindAddress, ".addresses", true, p.Addresses}, {KindTaxCode, ".tax_codes", false, p.TaxCodes},
 		{KindBankAccount, ".ibans", false, p.IBAN},
 	} {
 		for i, w := range v.written {

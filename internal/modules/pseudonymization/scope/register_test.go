@@ -142,28 +142,35 @@ func TestDeclaredAccountOfV07(t *testing.T) {
 	}
 }
 
-// TestDeclaredOverAValueAsWritten: a value held as written and now declared, as a row of v0.7 of an address is, is
-// the person's; the declaration makes the given value beside it when the two are not compared alike.
+// TestDeclaredOverAValueAsWritten: a value held as written and now declared is the person's; the declaration makes
+// the given value beside it when the two are not compared alike. An address is declared as written: no second entry.
 func TestDeclaredOverAValueAsWritten(t *testing.T) {
-	const address = "Via Zeta 1, 12"
-	old := scope.NewEntry{Kind: scope.KindAddress, Number: 1, Key: "via zeta 1, 12", Shown: address, AsWritten: true}
+	const code = "ZX 1, 12"
+	old := scope.NewEntry{Kind: scope.KindTaxCode, Number: 1, Key: "zx 1, 12", Shown: code, AsWritten: true}
 	b := newBox(t, scope.Options{})
 	b.apply(scope.Plan{Entries: []scope.NewEntry{old}})
-	if got := b.entries(scope.Person{ID: "a", Addresses: []string{address}}); len(got) != 1 {
+	if got := b.entries(scope.Person{ID: "a", TaxCodes: []string{code}}); len(got) != 1 {
 		t.Errorf("entries %q, want the given value", got)
 	}
-	expect(t, "the writing keeps its token", b.one(address, place(scope.KindAddress, "", false)), "<ADDRESS_1>")
+	expect(t, "the writing keeps its token", b.one(code, place(scope.KindTaxCode, "", false)), "<TAXCODE_1>")
 	if rep := b.erase(scope.Selector{People: []string{"a"}}); rep.Entries != 2 {
 		t.Errorf("%d entries erased with the person, want 2", rep.Entries)
 	}
 	// With no digit the two are compared alike: one entry.
 	b = newBox(t, scope.Options{})
-	old.Key, old.Shown = "via zeta", "Via Zeta"
+	old.Key, old.Shown = "zx", "ZX"
 	b.apply(scope.Plan{Entries: []scope.NewEntry{old}})
-	if got := b.entries(scope.Person{ID: "a", Addresses: []string{"via zeta"}}); len(got) != 0 {
+	if got := b.entries(scope.Person{ID: "a", TaxCodes: []string{"zx"}}); len(got) != 0 {
 		t.Errorf("entries %q beside the stored one", got)
 	}
 	if rep := b.erase(scope.Selector{People: []string{"a"}}); rep.Entries != 1 {
 		t.Errorf("%d entries erased with the person, want 1", rep.Entries)
+	}
+	const address = "Via Zeta 1, 12"
+	b = newBox(t, scope.Options{})
+	b.apply(scope.Plan{Entries: []scope.NewEntry{{Kind: scope.KindAddress, Number: 1, Key: "via zeta 1, 12", Shown: address,
+		AsWritten: true}}})
+	if got := b.entries(scope.Person{ID: "a", Addresses: []string{address}}); len(got) != 0 {
+		t.Errorf("entries %q beside the stored address", got)
 	}
 }

@@ -312,7 +312,7 @@ const shortestWord = 7
 
 // Needles are what is searched for the value: its canonical form, which comes first; for a name, each of its words;
 // for a telephone number with the prefix of its country, the number without it; for an address, the form without its
-// punctuation and the form of its letters and digits alone, by which the product compares it.
+// punctuation.
 func Needles(v Value) []string {
 	out := []string{Canonical(v.Kind, v.Text)}
 	switch v.Kind {
@@ -329,7 +329,6 @@ func Needles(v Value) []string {
 		if key != out[0] {
 			out = append(out, key)
 		}
-		out = append(out, string(lettersAndDigits([]byte(out[0]))))
 	}
 	if v.Kind == Name || v.Kind == Unknown {
 		for _, w := range strings.Fields(v.Text) {

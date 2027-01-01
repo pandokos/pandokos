@@ -263,9 +263,14 @@ func (c *protecting) value(view string, from, to int, f Found, out []jsontext.Re
 	if mode == canon.Exact || len(canonical) > maxValue || f.AsNumber {
 		canonical = ""
 	}
+	// An address is as written, found or declared: a canonical form could make one of two that differ by a sign.
+	given := f.Given
+	if f.Kind == KindAddress {
+		canonical, given = "", false
+	}
 	signed := f.AsNumber && SignedNumber(written)
 	// A new value is kept under its canonical form, when there is one.
-	key, given := keyOf(mode, f.Given && !signed, canonical, written)
+	key, given := keyOf(mode, given && !signed, canonical, written)
 	id := identity{kind: f.Kind, label: label, asNumber: f.AsNumber, part: f.Part, asWritten: !given, key: key}
 	// A value known as written keeps its entry: the writing is looked for first.
 	ref, ok := c.stands(id, signed || canonical != "" && !given, written, canonical)
