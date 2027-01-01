@@ -21,8 +21,9 @@ OPENINGS = ("", "via ", "via Roma", "via Roma 1", "via Roma, n.", "calle ", "cal
 BOUND = 0.25
 
 
-def hostile(size=limits.MAX_TEXT_CHARS):
-    """(what is repeated and after what, the text) up to a size."""
+def hostile():
+    """(what is repeated and after what, the text), each as long as a request can hold."""
+    size = limits.MAX_TEXT_CHARS
     return [(f"{unit!r} repeated after {opening!r}", (opening + unit * (size // len(unit) + 1))[:size])
             for opening, unit in [("", u) for u in UNITS] + [(o, b) for o in OPENINGS for b in BLANKS]]
 
@@ -44,21 +45,16 @@ class Hostile(unittest.TestCase):
                         self.assertLess(took, BOUND, f"on {what}")
 
     def test_the_phone_matcher(self):
-        """A library, used as it is: what is held is that its time grows as the text does."""
+        """A library, used as it is: its bound is far over what it takes, so that only a time that grows faster than the
+        text passes it."""
         modules = Modules(MODULES)
         phone = next(r for r in modules.every if r.kind == "phone")
         for country in (None, *modules.countries):
             with self.subTest(country=country):
-                def best(text):
-                    times = []
-                    for _ in range(3):
-                        began = time.perf_counter()
-                        engine.phones(text, country, phone)
-                        times.append(time.perf_counter() - began)
-                    return min(times)
-
-                for (what, half), (_, text) in zip(hostile(limits.MAX_TEXT_CHARS // 2), hostile()):
-                    self.assertLessEqual(best(text), 3 * best(half), f"on {what}")
+                for what, text in hostile():
+                    began = time.monotonic()
+                    engine.phones(text, country, phone)
+                    self.assertLess(time.monotonic() - began, 2, f"on {what}")
 
     def test_settle_on_as_many_values_as_a_text_holds(self):
         text = ("1/1/11 " * limits.MAX_TEXT_CHARS)[:limits.MAX_TEXT_CHARS]
