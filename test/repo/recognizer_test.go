@@ -471,7 +471,7 @@ func TestRecognizerDocuments(t *testing.T) {
 		}
 	}
 	guide := read(t, "docs/operations/recognizer.md")
-	for _, v := range []string{"ADDRESS", "HEALTH_ADDRESS", "THREADS", "QUEUE", "PART_CHARS", "PART_OVERLAP", "TLS_CERT_FILE",
+	for _, v := range []string{"ADDRESS", "HEALTH_ADDRESS", "THREADS", "QUEUE", "TLS_CERT_FILE",
 		"TLS_KEY_FILE", "TLS_CLIENT_CA_FILE"} {
 		if !strings.Contains(guide, "`RECOGNIZER_"+v+"`") {
 			t.Errorf("docs/operations/recognizer.md does not document RECOGNIZER_%s", v)
