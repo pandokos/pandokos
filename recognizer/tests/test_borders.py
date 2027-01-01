@@ -27,6 +27,10 @@ class Borders(unittest.TestCase):
                     after = after if after == ")" or "/" not in url[8:] else " "
                     self.assertEqual(self.one(before + url + after, "url"), [url])
 
+    def test_a_long_address_of_mail_is_found_whole(self):
+        for address in ("a" * 80 + "@example.com", "reply-" + "0a1b" * 20 + "-giulia.romano+example.it@example.com"):
+            self.assertEqual(self.one(f"Da {address}, ieri", "email"), [address])
+
     def test_a_writing_with_no_spaces_goes_up_to_a_value(self):
         self.assertEqual(self.one("请看example.com谢谢", "url"), ["请看example.com"])
         self.assertEqual(self.one("我的电话+39 342 000 1234谢谢", "phone"), ["+39 342 000 1234"])
