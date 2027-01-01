@@ -143,6 +143,10 @@ var reviewedCommits = map[string]string{
 	"threat-model-review-2027-01.md":  "084458d9e97b21432ec8b6650203c2c5fd2598ee", // the review of sprint 17.4, its first pass
 }
 
+// addedBy names the record with which an identifier entered the model, for those newer than the assessment: no older
+// record can have a row for it.
+var addedBy = map[string]string{"TM-159": "threat-model-review-2027-01.md"}
+
 // newestReview returns the path of the newest review record (the lexically greatest file name of
 // docs/architecture/threat-model-review-*.md), relative to the root.
 func newestReview(t *testing.T) string {
@@ -470,7 +474,8 @@ func TestThreatModelReview(t *testing.T) {
 	names := []string{filepath.Base(assessmentRecord(t)), filepath.Base(newestReview(t))}
 	for _, name := range slices.Compact(names) {
 		t.Run(name, func(t *testing.T) {
-			for _, p := range reviewProblems(name, records, identifiers, tests) {
+			known := slices.DeleteFunc(slices.Clone(identifiers), func(id string) bool { return addedBy[id] > name })
+			for _, p := range reviewProblems(name, records, known, tests) {
 				t.Error(p)
 			}
 			if want := reviewedCommits[name]; !hex40.MatchString(want) {
