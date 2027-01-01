@@ -130,8 +130,8 @@ func TestT2774Deployment(t *testing.T) {
 		}
 	}
 
-	// The memory of answers, which is the gateway's. The words the first call makes known are asked about as such from
-	// the second on, so the third is the first that asks nothing.
+	// The memory of answers, which is the gateway's. The first call asks about the words it makes known as it will be
+	// asked once they are, so the second asks nothing.
 	first := messages()[0]
 	// sentFor makes the call in the scope "memory" and returns the message that the provider received.
 	sentFor := func() string {
@@ -143,7 +143,6 @@ func TestT2774Deployment(t *testing.T) {
 		}
 		return string(d.provider.Requests()[before].Body)
 	}
-	sentFor()
 	held := sentFor()
 	before := d.asked()
 	if sentFor() != held {

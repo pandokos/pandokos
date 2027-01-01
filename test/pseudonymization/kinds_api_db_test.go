@@ -139,6 +139,13 @@ func TestPolicyKindsAgainstTheRecognizer(t *testing.T) {
 		t.Error("the list does not say why")
 	}
 
+	// Down after its catalogue was read: a policy is written and used as when it is up.
+	stopped := kindsWorld(t, false, nil)
+	stopped.rec.srv.Close()
+	if got = stopped.putPolicy(t, "main", obj{"kinds": []string{"email"}}); !got.Usable || got.UnusableReason != "" {
+		t.Errorf("down after a catalogue: usable %v %q", got.Usable, got.UnusableReason)
+	}
+
 	down := kindsWorld(t, false, neverRead)
 	refused(t, "never read", put(down, "main", "email"), 503, "recognizer_unavailable")
 	if got = down.putPolicy(t, "known", obj{"kinds": []string{}}); !got.Usable {
