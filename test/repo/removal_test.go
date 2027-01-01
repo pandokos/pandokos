@@ -5,6 +5,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -22,6 +23,15 @@ var keptRefusals = map[string][]string{
 	"deploy/helm/pandokos/templates/_config.tpl": {"pinned_tenant"},
 	"internal/kernel/declare/declare.go":         {"tenant_claim"},
 	"internal/kernel/declare/kernel_sections.go": {"tenant_claim"},
+}
+
+// keptColumns are the places that name a column which is no longer a member of a policy and stays in the schema,
+// with its rows, until a migration drops it: the move of an organization copies it, and the rights on it are listed.
+var keptColumns = map[string][]string{
+	"internal/modules/pseudonymization/lifecycle.go":          {"ordinary_words"},
+	"internal/modules/pseudonymization/psstore/movecheck.go":  {"ordinary_words"},
+	"internal/modules/pseudonymization/queries/policy.sql.go": {"ordinary_words"},
+	"test/isolation/spec.go":                                  {"ordinary_words"},
 }
 
 // readsAsProduct tells whether a tracked file describes or is the product as it is: Go code that is not a test,
@@ -84,7 +94,7 @@ func TestNothingNamesWhatWasRemoved(t *testing.T) {
 		if f == "docs/operations/upgrade.md" {
 			text, _ = withoutSection(text, "Removed in v1.0.0")
 		}
-		for _, name := range keptRefusals[f] {
+		for _, name := range slices.Concat(keptRefusals[f], keptColumns[f]) {
 			text = strings.ReplaceAll(text, name, "")
 		}
 		var names []string
