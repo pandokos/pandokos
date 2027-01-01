@@ -117,17 +117,15 @@ func days(n *int) any {
 }
 
 // place puts the language and the country of a change in c. A value, not a clearing, must be one that the catalogue
-// held lists; with no recognizer configured its form, checked with the request, is all there is to check.
+// held lists.
 func (s *Server) place(body *adminapi.PseudonymizationSettingsUpdate, c *psstore.SettingsChange) error {
-	inst, catalogue := s.installation()
 	for _, m := range []struct {
-		name   string
-		given  adminapi.Nullable[string]
-		listed []string
-		to     **string
+		name  string
+		given adminapi.Nullable[string]
+		to    **string
 	}{
-		{"language", body.Language, catalogue.Languages, &c.Language},
-		{"country", body.Country, catalogue.Countries, &c.Country},
+		{"language", body.Language, &c.Language},
+		{"country", body.Country, &c.Country},
 	} {
 		if !m.given.Set {
 			continue
@@ -135,14 +133,32 @@ func (s *Server) place(body *adminapi.PseudonymizationSettingsUpdate, c *psstore
 		value := ""
 		if !m.given.Null {
 			value = m.given.Value
-			if inst.Configured && !inst.Held {
-				return refusal(http.StatusServiceUnavailable, adminapi.ProblemCodeRecognizerUnavailable)
-			}
-			if inst.Held && !slices.Contains(m.listed, value) {
-				return invalid(m.name, "is not one the recognizer of this installation lists")
+			if err := s.listed(m.name, value); err != nil {
+				return err
 			}
 		}
 		*m.to = &value
+	}
+	return nil
+}
+
+// listed refuses a language or a country, the member of that name, that the catalogue held does not list, and one
+// that cannot be checked because a recognizer is configured and no catalogue is held. With no recognizer configured
+// its form, checked with the request, is all there is to check.
+func (s *Server) listed(member, value string) error {
+	inst, catalogue := s.installation()
+	if !inst.Configured {
+		return nil
+	}
+	if !inst.Held {
+		return refusal(http.StatusServiceUnavailable, adminapi.ProblemCodeRecognizerUnavailable)
+	}
+	ok := slices.Contains(catalogue.Countries, value)
+	if member == "language" {
+		_, ok = catalogue.Languages[value]
+	}
+	if !ok {
+		return invalid(member, "is not one the recognizer of this installation lists")
 	}
 	return nil
 }

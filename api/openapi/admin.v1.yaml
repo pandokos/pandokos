@@ -11138,7 +11138,6 @@ components:
       properties:
         replayed: {type: integer, format: int64}
     PseudonymizationName: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$', description: 'Name of a scope or identifier of a person. It must hold no personal data.'}
-    PseudonymizationDetect: {type: string, enum: [all, known]}
     PseudonymizationRestoreMode: {type: string, enum: [normalized, exact]}
     PseudonymizationKind: {type: string, enum: [name, address, place, email, phone, card, bank_account, tax_code, vat, identity_document, id_code, date, organization, account, secret, network_address, url, coordinates, vehicle, iban, text, other]}
     PseudonymizationPolicyKind: {type: string, enum: [person, address, place, email, phone, card, bank_account, tax_code, vat, identity_document, id_code, date, organization, account, secret, network_address, url, coordinates, vehicle]}
@@ -11296,7 +11295,6 @@ components:
       properties:
         scope: {$ref: '#/components/schemas/PseudonymizationName'}
         texts: {type: array, maxItems: 256, items: {$ref: '#/components/schemas/ProtectText'}}
-        detect: {$ref: '#/components/schemas/PseudonymizationDetect'}
         language: {type: string, pattern: '^[a-z]{2}$', description: 'The language of the texts; left out, that of the tenant.'}
         country: {type: string, pattern: '^[A-Z]{2}$', description: 'The country of the texts; left out, that of the tenant.'}
     ProtectedText:

@@ -16,7 +16,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
@@ -44,7 +43,6 @@ type Options struct {
 	Store      Store
 	Recognizer *recognizer.Client // nil: none is configured
 	Catalogues Catalogues         // what the recognizer in use finds; nil: none is configured
-	Lists      *names.Lists       // nil: the built-in ones, loaded by the first call that needs them
 	// Upgraded reports whether the upgrade to a schema was declared complete (store.DB.UpgradeCompleted).
 	Upgraded func(ctx context.Context, schema int) (bool, error)
 	// Record writes a row of the tenant's audit log; nil is audit.RecordTenant.

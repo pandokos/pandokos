@@ -27,7 +27,7 @@ const Name = "pseudonymization"
 type Options struct {
 	// Recognizer is the client of the installation's recognizer; nil when there is none.
 	Recognizer *recognizer.Client
-	// Catalogues gives what the recognizer in use finds; nil when there is none.
+	// Catalogues gives what the recognizer in use finds; nil: that of Recognizer.
 	Catalogues psadmin.Catalogues
 	// DataKeyTTL is how long an opened data key of the vault is kept in memory; 5 minutes when zero.
 	DataKeyTTL time.Duration
@@ -73,7 +73,12 @@ func (m *pseudonymization) Register(k module.Kernel, r module.Registrar) error {
 	db, metrics := k.DB[module.RoleAdmin], metricsOf(k)
 	m.vault = psstore.New(psstore.Options{DB: db, Keys: k.Keys, Logger: k.Logger, DataKeyTTL: m.o.DataKeyTTL,
 		LockWait: func(_ context.Context, d time.Duration) { metrics().PseudonymizationLockWait(d) }})
-	r.Admin(psadmin.New(psadmin.Options{Logger: k.Logger, Store: m.vault, Recognizer: m.o.Recognizer, Catalogues: m.o.Catalogues,
+	// A nil client in the interface would say that a recognizer is configured.
+	catalogues := m.o.Catalogues
+	if catalogues == nil && m.o.Recognizer != nil {
+		catalogues = m.o.Recognizer
+	}
+	r.Admin(psadmin.New(psadmin.Options{Logger: k.Logger, Store: m.vault, Recognizer: m.o.Recognizer, Catalogues: catalogues,
 		Upgraded: db.UpgradeCompleted, Metrics: metrics,
 		PrivateHosts: m.o.ExportPrivateHosts}).Part())
 	return nil
