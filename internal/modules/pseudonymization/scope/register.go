@@ -136,7 +136,8 @@ func (d *draft) declarations(p Person, old map[slot]Ref) (map[slot]Ref, error) {
 			}
 		}
 	}
-	// Each member says what its values are: an address of electronic mail is compared with every sign.
+	// Each member says what its values are: an address of electronic mail, and a value of others, of which nothing is
+	// known, are compared with every sign.
 	for _, v := range []struct {
 		kind      Kind
 		member    string
@@ -161,7 +162,7 @@ func (d *draft) declarations(p Person, old map[slot]Ref) (map[slot]Ref, error) {
 		if !validLabel(v.Label) {
 			return nil, at(&Error{Code: codeInvalid}, ".others", i)
 		}
-		refs, err := d.declaredValue(KindOther, v.Label, v.Text, false, maxOtherValue)
+		refs, err := d.declaredValue(KindOther, v.Label, v.Text, true, maxOtherValue)
 		if err != nil {
 			return nil, at(err, ".others", i)
 		}

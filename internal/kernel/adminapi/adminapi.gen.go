@@ -1549,7 +1549,7 @@ func (v *DeclaredName) Validate() []FieldError {
 	return errs
 }
 
-// DeclaredPerson: A person. Every value is looked for whole, whatever the capitals. In one that holds a digit, spaces and punctuation do not count, except in an e-mail address and in a value that holds a percent escape, which are looked for with every sign. No value is checked for its form.
+// DeclaredPerson: A person. Every value is looked for whole, whatever the capitals. In one that holds a digit, spaces and punctuation do not count, except in an e-mail address, in a value of others and in a value that holds a percent escape, which are looked for with every sign: a value of others declared as AB-123 is not found in "AB 123", and is declared in both writings. No value is checked for its form.
 type DeclaredPerson struct {
 	ID        string          `json:"id"`
 	Names     []DeclaredName  `json:"names,omitempty"`
