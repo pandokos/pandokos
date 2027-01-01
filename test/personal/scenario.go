@@ -187,17 +187,21 @@ func (s *scenario) tenant(t Tenant) {
 	}
 	s.scopes(names...)
 
+	// The national kinds need a country.
+	s.ok(t, http.MethodPatch, "/settings", object{"country": "IT"}, nil, nil)
 	var terms, patterns, allow []any
 	var policyOwn []Value
 	for i, set := range sets {
 		s.in.Recognizer.Person(set.Value(Unknown).Text)
 		s.in.Recognizer.Address(set.Value(Address).Text)
+		s.verified(set)
 		terms = append(terms, object{"label": "PROJECT", "values": []string{set.Value(Term).Text}})
 		patterns = append(patterns, object{"label": []string{"PRACTICE", "CASEFILE"}[i], "expression": set.Literal + "-[0-9]{6}"})
 		allow = append(allow, set.Value(Allowed).Text)
 		policyOwn = append(policyOwn, set.Value(Term), set.Value(Allowed), set.Value(Match))
 	}
-	policy := object{"default": true, "terms": terms, "patterns": patterns, "allow": allow}
+	policy := object{"default": true, "kinds": []string{"person", "address", "email", "phone", "tax_code", "bank_account", "card", "vat"},
+		"terms": terms, "patterns": patterns, "allow": allow}
 	s.ok(t, http.MethodPut, "/policies/canary", policy, nil, nil)
 	s.ok(t, http.MethodGet, "/policies/canary/content", nil, policyOwn, nil)
 	for _, sub := range []string{"/policies", "/policies/canary", "/bindings", "/settings"} {
@@ -263,6 +267,15 @@ func (s *scenario) tenant(t Tenant) {
 	}
 	// Every scope of the tenant: what is left of its values, and no value of another tenant.
 	s.ok(t, http.MethodPost, "/values/export", object{}, both, nil)
+}
+
+// verified tells the recognizer the values of a set that a rule verifies, each with its canonical form.
+func (s *scenario) verified(set Set) {
+	for kind, k := range map[string]Kind{"email": Email, "phone": Phone, "tax_code": TaxCode, "bank_account": IBAN,
+		"card": Card, "vat": VAT} {
+		text := set.Value(k).Text
+		s.in.Recognizer.Canonical(kind, text, strings.ReplaceAll(text, " ", ""))
+	}
 }
 
 func (s *scenario) scopes(names ...string) {

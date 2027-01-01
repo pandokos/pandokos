@@ -93,6 +93,10 @@ func For(tenant, scope string) Set {
 		}
 		return string(b)
 	}
+	// A tax code that the recognizer takes for one: a day that a month has and the code of a town, A to M.
+	taxCode := func() string {
+		return upper(6) + digits(2) + "A" + fmt.Sprintf("%02d", 1+r.IntN(28)) + string(rune('A'+r.IntN(13))) + digits(3)
+	}
 	// Parts with an accent, and the apostrophe, joined at run time.
 	title := func(s string) string { return strings.ToUpper(s[:1]) + s[1:] }
 	// Each word is searched alone, and one run makes hundreds of names: a word that two of them share would make one
@@ -107,7 +111,7 @@ func For(tenant, scope string) Set {
 	add(Address, "via dell'"+"Èlm"+letters(6)+" "+digits(3)+", "+title(letters(8)))
 	add(Email, "nome"+"+"+"qz"+letters(7)+"@"+letters(8)+".example")
 	add(Phone, "+39 3"+digits(2)+" "+digits(3)+" "+digits(4))
-	add(TaxCode, checked(upper(6)+digits(2)+"A"+digits(2)+upper(1)+digits(3), "ABCDEFGHIJKLMNOPQRSTUVWXYZ", TaxCodeChecked))
+	add(TaxCode, checked(taxCode(), "ABCDEFGHIJKLMNOPQRSTUVWXYZ", TaxCodeChecked))
 	add(IBAN, spaced(iban(upper(1)+digits(10)+digits(12))))
 	add(Card, spaced(checked("4"+digits(14), "0123456789", LuhnChecked)))
 	add(VAT, checked(digits(10), "0123456789", LuhnChecked))

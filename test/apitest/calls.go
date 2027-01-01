@@ -339,7 +339,7 @@ func CallFor(tb testing.TB, op adminapi.Operation, p Params) Call {
 	// The operations of pseudonymization: the scope is a member of the body.
 	case "listScopes", "getPseudonymizationSettings", "getPseudonymizationKinds":
 	case "protectTexts":
-		body = map[string]any{"scope": "a-scope", "texts": []any{map[string]any{"text": "a text"}}, "detect": "known"}
+		body = map[string]any{"scope": "a-scope", "texts": []any{map[string]any{"text": "a text"}}}
 	case "restoreTexts", "checkTexts":
 		body = map[string]any{"scope": "a-scope", "texts": []any{"a text"}}
 	case "registerPeople":

@@ -114,11 +114,13 @@ func newWorld(tb testing.TB, extra ...string) *world {
 	return w
 }
 
-// withPolicy adds an account of the first tenant to which a policy applies.
+// withPolicy adds an account of the first tenant to which a policy applies. The policy finds mail addresses by an
+// expression of its own, so that it needs no recognizer.
 func (w *world) withPolicy() {
 	tb := w.tb
 	tb.Helper()
-	policy := testutil.WriteSecret(tb, "policy", `{"name":"mail","kinds":["email"],"scope_required":false}`)
+	policy := testutil.WriteSecret(tb, "policy", `{"name":"mail","kinds":[],"scope_required":false,`+
+		`"patterns":[{"label":"MAILBOX","expression":"[a-z0-9]{1,32}@esempio\\.test"}]}`)
 	w.cli(w.first.Admin, "pseudonymization", "policy", "apply", "--tenant", w.first.ID, "--file", policy)
 	out := w.cli(w.first.Admin, "service-account", "create", "--tenant", w.first.ID, "--role", "inference", "protected")
 	account := fixture.IDOf(tb, out)

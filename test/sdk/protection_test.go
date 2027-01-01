@@ -6,17 +6,14 @@ package sdk
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"github.com/pandokos/pandokos/internal/composition/protection"
 	"github.com/pandokos/pandokos/internal/kernel/authn"
@@ -29,6 +26,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
+	"github.com/pandokos/pandokos/test/personal"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
@@ -73,7 +71,7 @@ func (m *memStore) AppliedPolicy(_ context.Context, _ tenant.ID, account string)
 		return psstore.Applied{Source: psstore.SourceNone}, nil
 	}
 	return psstore.Applied{Source: "binding", ID: "sdk", Version: 1, Policy: &policy.Policy{Name: "sdk",
-		Kinds: []canon.Kind{canon.Email, canon.Name}, OrdinaryWords: "second_sign", Unreadable: "refuse", Analyse: "all",
+		Kinds: []canon.Kind{canon.Email, "person"}, Unreadable: "refuse", Analyse: "all",
 		ScopeRequired: true}}, nil
 }
 
@@ -123,38 +121,42 @@ func (m *memStore) RecordExemptTraffic(context.Context, tenant.ID, string, strin
 	return nil
 }
 
-// fakeRecognizer finds the protected name, as a person.
+// transportFunc is a transport made of a function.
+type transportFunc func(*http.Request) (*http.Response, error)
+
+func (f transportFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// fakeRecognizer finds the protected name, as a person, and the protected address; it fails on a question that
+// holds recognizerDown.
 func fakeRecognizer(t *testing.T) *recognizer.Client {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var in struct{ Texts []string }
-		body, _ := io.ReadAll(r.Body)
-		if err := json.Unmarshal(body, &in); err != nil {
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		results := []any{}
-		for _, text := range in.Texts {
-			if strings.Contains(text, recognizerDown) {
-				w.WriteHeader(http.StatusInternalServerError)
-				return
-			}
-			spans := []any{}
-			if i := strings.Index(text, protectedName+"."); i >= 0 {
-				start := utf8.RuneCountInString(text[:i])
-				spans = append(spans, map[string]any{"start": start, "end": start + utf8.RuneCountInString(protectedName), "kind": "person", "score": 0.99})
-			}
-			results = append(results, map[string]any{"spans": spans})
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"model": map[string]string{"name": "test-model", "digest": "sha256:" + strings.Repeat("a", 64)}, "results": results})
-	}))
-	t.Cleanup(srv.Close)
-	u, err := url.Parse(srv.URL)
+	fake := personal.NewRecognizer(t)
+	fake.Person(protectedName)
+	fake.Canonical("email", protectedEmail, protectedEmail)
+	_, address, _ := strings.Cut(fake.Env()[0], "=")
+	u, err := url.Parse(address)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return recognizer.New(recognizer.Options{Transport: srv.Client().Transport, Address: u, RequestTimeout: 5 * time.Second, MaxRequestBytes: 1 << 20})
+	transport := transportFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Body != nil {
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				return nil, err
+			}
+			if strings.Contains(string(body), recognizerDown) {
+				return &http.Response{StatusCode: http.StatusInternalServerError, Header: http.Header{}, Body: http.NoBody}, nil
+			}
+			r = r.Clone(r.Context())
+			r.Body = io.NopCloser(strings.NewReader(string(body)))
+		}
+		return http.DefaultTransport.RoundTrip(r)
+	})
+	client := recognizer.New(recognizer.Options{Transport: transport, Address: u, RequestTimeout: 5 * time.Second, MaxRequestBytes: 1 << 20})
+	if _, err := client.Info(ctx10(t)); err != nil {
+		t.Fatal(err)
+	}
+	return client
 }
 
 // newProtection is the port a gateway of these suites is given.
