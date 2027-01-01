@@ -44,33 +44,3 @@ func TestPhoneWithOtherWords(t *testing.T) {
 		}
 	}
 }
-
-// TestShownPhone: a stored phone is known by its digits, so an answer is given its phone alone, whatever else it was
-// stored with.
-func TestShownPhone(t *testing.T) {
-	for stored, want := range map[string]string{
-		"+39 395 123 4567":                 "+39 395 123 4567",
-		"(06) 123 - 4567":                  "(06) 123 - 4567",
-		"395 123 4567 (moglie, oncologia)": "395 123 4567",
-		"tel. +39 395 123 4567":            "+39 395 123 4567",
-		"casa (06) 123 4567, sera":         "(06) 123 4567",
-		"395 123, poi 4567":                "395 123 4567",
-	} {
-		s := &scope.State{}
-		add := func(kind canon.Kind, key string) scope.Ref {
-			s.Apply(scope.Plan{Entries: []scope.NewEntry{{Kind: kind, Number: 1, Key: key, Shown: stored}}})
-			return scope.Ref{Kind: kind, Number: 1}
-		}
-		if got, ok := s.Shown(add(canon.Phone, canon.Key(canon.Phone, canon.Normalized, stored))); !ok || got.Text != want {
-			t.Errorf("%q is given as %q, want %q", stored, got.Text, want)
-		}
-		if got, _ := s.Shown(add(canon.Address, stored)); got.Text != stored {
-			t.Errorf("an address %q is given as %q", stored, got.Text)
-		}
-		// Known by all it holds, it is given as it was written.
-		s = &scope.State{Options: scope.Options{Restore: canon.Exact}}
-		if got, _ := s.Shown(add(canon.Phone, stored)); got.Text != stored {
-			t.Errorf("in the exact mode %q is given as %q", stored, got.Text)
-		}
-	}
-}

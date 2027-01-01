@@ -63,7 +63,8 @@ func (d *draft) add(id identity, e NewEntry) (Ref, error) {
 		return Ref{}, err
 	}
 	ref := Ref{Kind: id.kind, Label: id.label, Number: n}
-	e.Kind, e.Label, e.Number, e.AsNumber, e.Part, e.Key = id.kind, id.label, n, id.asNumber, id.part, id.key
+	e.Kind, e.Label, e.Number, e.AsNumber, e.Part = id.kind, id.label, n, id.asNumber, id.part
+	e.Key, e.AsWritten = id.key, id.asWritten
 	d.made[id], d.added[ref] = ref, len(d.plan.Entries)
 	d.plan.Entries = append(d.plan.Entries, e)
 	return ref, nil

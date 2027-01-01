@@ -141,7 +141,7 @@ func (d *draft) declarations(p Person) (map[slot]Ref, error) {
 			// A phone of too few digits would never be found in a text. One is known by its digits, so other words in it
 			// would come back to whoever writes the digits alone.
 			if v.kind == canon.Phone && (!canon.WrittenAsPhone(w) ||
-				digits(keyOf(canon.Phone, canon.Normalized, w)) < canon.MinPhoneDigits) {
+				digits(canon.Key(canon.Phone, canon.Normalized, w)) < canon.MinPhoneDigits) {
 				return nil, at(&Error{Code: codeInvalid}, v.member, i)
 			}
 			ref, err := d.declaredValue(v.kind, "", w, maxValue)
@@ -226,7 +226,7 @@ func (d *draft) declaredName(n Name) ([]Ref, error) {
 // the role the caller says.
 func (d *draft) declaredWord(written string, declared *Role) (Ref, error) {
 	mode := d.s.Options.Restore
-	id := identity{kind: canon.Name, key: keyOf(canon.Name, mode, written)}
+	id := identity{kind: canon.Name, asWritten: mode == canon.Exact, key: canon.Key(canon.Name, mode, written)}
 	ref, ok := d.find(id)
 	if !ok {
 		r := Given
@@ -262,7 +262,9 @@ func (d *draft) declaredValue(kind canon.Kind, label, written string, most int) 
 		return Ref{}, &Error{Code: codeInvalid}
 	}
 	mode := d.s.Options.Restore
-	id := identity{kind: kind, label: label, key: keyOf(kind, mode, written)}
+	// The member says what the value is: an address of electronic mail is compared with every sign.
+	key, given := keyOf(mode, kind != canon.Email, "", written)
+	id := identity{kind: kind, label: label, asWritten: !given, key: key}
 	if ref, ok := d.find(id); ok {
 		d.use(ref)
 		return ref, nil

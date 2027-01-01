@@ -150,14 +150,17 @@ func (c *protecting) name(f Found) ([]Ref, error) {
 	if mode == canon.Normalized && f.Canonical != "" && len(f.Canonical) <= maxValue {
 		said = f.Canonical
 	}
-	id := identity{kind: canon.Name, key: keyOf(canon.Name, mode, said)}
+	word := func(w string) identity {
+		return identity{kind: canon.Name, asWritten: mode == canon.Exact, key: canon.Key(canon.Name, mode, w)}
+	}
+	id := word(said)
 	if ref, ok := c.find(id); ok {
 		return []Ref{ref}, nil
 	}
 	if words := canon.Words(said); len(words) > 1 {
 		var refs []Ref
 		for _, w := range words {
-			if ref, ok := c.find(identity{kind: canon.Name, key: keyOf(canon.Name, mode, w)}); ok {
+			if ref, ok := c.find(word(w)); ok {
 				refs = append(refs, ref)
 			}
 		}
@@ -226,13 +229,15 @@ func (c *protecting) value(f Found, out []jsontext.Replacement) ([]jsontext.Repl
 	}
 	written := f.Written
 	mode := c.s.Options.Restore
-	id := identity{kind: f.Kind, label: label, asNumber: f.AsNumber, part: f.Part, key: keyOf(f.Kind, mode, written)}
-	// A value known as written keeps its entry; one that is not is looked for, and made, under its canonical form.
-	ref, ok := c.find(id)
-	if !ok && mode == canon.Normalized && f.Canonical != "" && len(f.Canonical) <= maxValue {
-		id.key = keyOf(f.Kind, mode, f.Canonical)
-		ref, ok = c.find(id)
+	canonical := f.Canonical
+	if mode == canon.Exact || len(canonical) > maxValue {
+		canonical = ""
 	}
+	// A new value is kept under its canonical form, when there is one.
+	key, given := keyOf(mode, f.Given, canonical, written)
+	id := identity{kind: f.Kind, label: label, asNumber: f.AsNumber, part: f.Part, asWritten: !given, key: key}
+	// A value known as written keeps its entry: the writing is looked for first.
+	ref, ok := c.stands(id, canonical != "" && !given, written, canonical)
 	if !ok {
 		var err error
 		if ref, err = c.add(id, NewEntry{Shown: canon.Shown(f.Kind, mode, written)}); err != nil {
@@ -241,6 +246,29 @@ func (c *protecting) value(f Found, out []jsontext.Replacement) ([]jsontext.Repl
 	}
 	c.use(ref)
 	return append(out, jsontext.Replacement{Start: f.Start, End: f.End, With: c.token(ref)}), nil
+}
+
+// stands gives the entry for a place, by its writing and then by its canonical form. An entry is taken when the key
+// made as its own was is its key: as the place says first, then the other way, except where the recognizer said that
+// signs matter, and in a scope that keeps the writing.
+func (c *protecting) stands(id identity, signs bool, written, canonical string) (Ref, bool) {
+	mode := c.s.Options.Restore
+	natures := []bool{id.asWritten}
+	if mode != canon.Exact && !signs {
+		natures = append(natures, !id.asWritten)
+	}
+	for _, value := range []string{written, canonical} {
+		if value == "" {
+			continue
+		}
+		for _, asWritten := range natures {
+			id.asWritten, id.key = asWritten, KeyAs(mode, asWritten, value)
+			if ref, ok := c.find(id); ok {
+				return ref, true
+			}
+		}
+	}
+	return Ref{}, false
 }
 
 // typed handles a token-shaped part of a text. In a text declared protected, a token of the scope stays; anything
@@ -260,7 +288,7 @@ func (c *protecting) typed(view string, f Found, protected bool, out []jsontext.
 	if c.literal[written] = true; len(c.literal) > maxTextParts {
 		return nil, &Error{Code: codeInvalid, Field: "texts"}
 	}
-	id := identity{kind: canon.Text, key: written}
+	id := identity{kind: canon.Text, asWritten: true, key: written}
 	ref, ok := c.find(id)
 	if !ok {
 		var err error

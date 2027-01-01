@@ -131,7 +131,7 @@ func (s *Store) openTokens(ctx context.Context, t tenant.ID, f found, used []sco
 			continue
 		}
 		// The mode changes a key, never the text to restore.
-		_, text, err := s.open(ctx, t, e.ID.String(), e.KeyVersion, e.Sealed, tokenOf(ref, e.AsNumber, e.Part), canon.Normalized)
+		_, text, _, err := s.open(ctx, t, e.ID.String(), e.KeyVersion, e.Sealed, tokenOf(ref, e.AsNumber, e.Part), canon.Normalized)
 		if err != nil {
 			return nil, err
 		}

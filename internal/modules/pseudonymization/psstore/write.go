@@ -451,11 +451,11 @@ func (s *Store) insertEntries(ctx context.Context, tx store.Tx, t tenant.ID, row
 	params := queries.InsertEntriesParams{TenantID: uuidOf(t.String()), ScopeID: row.ID, ID: ids}
 	for i, e := range entries {
 		tk := tokenOf(scope.Ref{Kind: e.Kind, Label: e.Label, Number: e.Number}, e.AsNumber, e.Part)
-		plain := plaintext(tk, mode, e.Key, e.Shown)
+		plain := plaintext(tk, mode, e.AsWritten, e.Key, e.Shown)
 		if len(plain) > maxPlaintext {
 			return &scope.Error{Code: "invalid_request", Field: "texts"}
 		}
-		values[i] = vault.Value{RecordID: ids[i].String(), Plaintext: plain, Index: lookupMessage(row.ID.Bytes, tk, e.Key)}
+		values[i] = vault.Value{RecordID: ids[i].String(), Plaintext: plain, Index: lookupMessage(row.ID.Bytes, tk, e.AsWritten, e.Key)}
 		role := ""
 		if e.Kind == canon.Name {
 			role = roleName(e.Role)
