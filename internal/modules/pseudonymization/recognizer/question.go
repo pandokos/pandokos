@@ -22,6 +22,9 @@ type Finding struct {
 	Kind       string
 	Canonical  string // "" when the recognizer gave none
 	Parts      []Part // of a person
+	// Verified is set where findings are joined, never by an answer: the finding holds what a rule verified, whose
+	// canonical form does not cover the whole.
+	Verified bool
 }
 
 // Part is a word of the name of a person.

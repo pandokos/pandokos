@@ -56,6 +56,13 @@ type call struct {
 	named        []jsontext.View
 	namedScanned detect.Scanned
 
+	// The names of participants among the identifiers, which are asked about: each name once, with the identifier
+	// that first holds it.
+	participants       []int
+	participantViews   []jsontext.View
+	participantScanned detect.Scanned
+	participantCertain detect.Spans // what refuses one of them
+
 	out computed
 }
 
@@ -94,6 +101,9 @@ func (g *Gateway) protect(ctx context.Context, c Call, k known) (*Session, error
 		return nil, err
 	}
 	if x.namedScanned, err = x.pipeline.ScanEach(ctx, x.named, k.rules); err != nil {
+		return nil, err
+	}
+	if x.participantScanned, err = x.pipeline.ScanEach(ctx, x.participantViews, k.rules); err != nil {
 		return nil, err
 	}
 	scopeID, err := x.apply(ctx)
@@ -188,7 +198,7 @@ func (x *call) usable() error {
 		countries = append(countries, p.Country)
 	}
 	// What is searched has the country of the call.
-	if len(x.searched) > 0 || len(countries) == 0 {
+	if len(x.searched) > 0 || len(x.participants) > 0 || len(countries) == 0 {
 		countries = append(countries, x.pair.Country)
 	}
 	in, _ := x.g.installation()
@@ -201,7 +211,7 @@ func (x *call) usable() error {
 	return nil
 }
 
-// ask asks the recognizer what the texts and what is searched hold of the kinds of the policy, and whether the name
+// ask asks the recognizer what the texts, what is searched and the names of participants hold of the kinds of the policy, and whether the name
 // words that the scope knows are names where they stand in the texts. It asks once for a call, with what the scope held when first read: a word
 // that it holds only later has no verdict, and is replaced.
 func (x *call) ask(ctx context.Context, known scope.Known) error {
@@ -213,9 +223,10 @@ func (x *call) ask(ctx context.Context, known scope.Known) error {
 		return err
 	}
 	views, of, searched := x.views, x.pairs, 0
-	// What is searched is asked about for what a rule verifies, which takes a kind: with none it is not sent.
+	// What is never changed is asked about for what can refuse it, which takes a kind: with none it is not sent.
 	if len(x.rules.Kinds) > 0 {
-		views, searched = slices.Concat(x.views, x.searched), len(x.searched)
+		views = slices.Concat(x.views, x.searched, x.participantViews)
+		searched = len(views) - len(x.views)
 		of = append(slices.Clone(x.pairs), slices.Repeat([]detect.Pair{x.pair}, searched)...)
 	}
 	spans, err := x.pipeline.Recognize(ctx, "all", views,
@@ -224,7 +235,12 @@ func (x *call) ask(ctx context.Context, known scope.Known) error {
 		return err
 	}
 	x.spans, x.asked = spans.Part(0, len(x.views)), true
-	x.certain = spans.Part(len(x.views), len(views)).Certain()
+	if searched > 0 {
+		end := len(x.views) + len(x.searched)
+		x.certain = spans.Part(len(x.views), end).Certain()
+		// A participant is usually a person, whom no rule verifies.
+		x.participantCertain = spans.Part(end, len(views)).Certain(string(recognizer.Person))
+	}
 	return nil
 }
 
@@ -253,12 +269,17 @@ func (x *call) decode() error {
 			return err
 		}
 	}
-	for _, id := range x.c.Identifiers {
+	asked := map[string]bool{}
+	for i, id := range x.c.Identifiers {
 		v, err := jsontext.Decode(id.Value, false)
 		if err != nil {
 			return refuse(codeNotProtectable, "document")
 		}
 		x.named = append(x.named, v)
+		if participant(id.Member) && !asked[id.Value] {
+			asked[id.Value] = true
+			x.participants, x.participantViews = append(x.participants, i), append(x.participantViews, v)
+		}
 	}
 	return nil
 }
@@ -436,6 +457,9 @@ func (x *call) compute(ctx context.Context, state *scope.State) error {
 	if err := x.identifiers(ctx, known); err != nil {
 		return err
 	}
+	if i := x.firstValue(x.participantViews, x.participantCertain, x.participantScanned, known); i >= 0 {
+		return x.identifier(x.participants[i])
+	}
 	x.out = out
 	return nil
 }
@@ -459,8 +483,17 @@ func (x *call) identifiers(ctx context.Context, known scope.Known) error {
 	if err != nil || i < 0 {
 		return err
 	}
+	return x.identifier(i)
+}
+
+// identifier is the refusal of a call for its identifier i.
+func (x *call) identifier(i int) error {
 	return &Refusal{Code: codeNotProtectable, Reason: "identifier", Member: x.c.Identifiers[i].Member}
 }
+
+// participant reports whether the member of an identifier is the name of a participant of a conversation, as the
+// tables of the families tell it.
+func participant(member string) bool { return member == "messages[].name" || member == "input[].name" }
 
 // holds gives the first of the identifiers that holds a value, and -1 when none does.
 func (x *call) holds(ctx context.Context, known scope.Known) (int, error) {

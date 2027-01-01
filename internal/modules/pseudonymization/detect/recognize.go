@@ -54,15 +54,16 @@ func (s Spans) Part(from, to int) Spans {
 }
 
 // Certain is what is certain of the answers: in each reading the findings that a rule of the recognizer verified,
-// which have a canonical form, and no verdict. Find with it gives what of them the allow list does not leave.
-func (s Spans) Certain() Spans {
-	verified := func(r reply) reply {
-		return reply{findings: slices.DeleteFunc(slices.Clone(r.findings),
-			func(f recognizer.Finding) bool { return f.Canonical == "" })}
+// and all those of the kinds given, with no verdict. Find with it gives what of them the allow list does not leave.
+func (s Spans) Certain(kinds ...string) Spans {
+	certain := func(r reply) reply {
+		return reply{findings: slices.DeleteFunc(slices.Clone(r.findings), func(f recognizer.Finding) bool {
+			return f.Canonical == "" && !f.Verified && !slices.Contains(kinds, f.Kind)
+		})}
 	}
 	out := Spans{of: make([]viewSpans, len(s.of))}
 	for i, v := range s.of {
-		out.of[i] = viewSpans{read: verified(v.read), written: verified(v.written), again: verified(v.again)}
+		out.of[i] = viewSpans{read: certain(v.read), written: certain(v.written), again: certain(v.again)}
 	}
 	return out
 }
