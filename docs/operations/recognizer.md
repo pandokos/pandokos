@@ -298,8 +298,8 @@ replaced by a token costs the model some meaning and is restored in the answer.
 | 20,000 characters of prose | 5.1 to 6.7 s |
 | Chat messages of 85 characters, at 1, 2 or 5 a second | 38 to 59 ms |
 
-**These times depend on the machine.** On the one of CI (AMD EPYC 7763, 2 CPUs for the recognizer), with the image that CI built, the same
-loads took 101 ms, 204 ms, 1.1 s, 4.9 s and 16.6 s, in the order of the table. Measure on yours: `make recognizer-budget`.
+**These times depend on the machine.** On the one of CI (AMD EPYC 7763, 2 CPUs for the recognizer), with the image that CI built, the
+first five loads took 101 ms, 204 ms, 1.1 s, 4.9 s and 16.6 s, in the order of the table. Measure on yours: `make recognizer-budget`.
 
 With every kind, 20,000 characters of prose took from 16 to 28.5 s, with an earlier build on an Intel Xeon at 2.60 GHz: send less text where the time matters.
 
