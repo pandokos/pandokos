@@ -229,10 +229,12 @@ func TestExportVaultValuesPermission(t *testing.T) {
 	}
 
 	// No value of another tenant, by name or in whole.
-	other := worldOn(t, w.d, w.server)
+	other := worldOn(t, w.d, w.server).detecting(t)
 	theirs := invented("Qv")
 	w.rec.people(theirs)
-	other.protect(t, "c", theirs)
+	if out := other.protected(t, "c", theirs); strings.Contains(out, theirs) {
+		t.Fatal("the value of the other tenant is not in its vault")
+	}
 	for _, l := range w.exportValues(t, obj{}) {
 		if l.Value == theirs {
 			t.Error("the export holds a value of another tenant")
