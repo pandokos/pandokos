@@ -176,8 +176,8 @@ So a value is one of two things, and what tells them apart is **who said what it
 
 | | Who | Key | Looked for |
 |---|---|---|---|
-| **Given** | The application declared it, in any member but `emails`; or the tenant wrote it as a term; or the recognizer found it and gave a canonical form **with no sign inside** | `Form` of the canonical form when there is one, else of the writing | in its view of §5.2 |
-| **As written** | The recognizer found it and gave no canonical form, or one **with a sign inside**; or the application declared it in `emails`; or an expression of the tenant matched it | `Written` of the canonical form when there is one, else of the writing | in the words view, every character of it |
+| **Given** | The application declared it, in any member but `emails` and `others`; or the tenant wrote it as a term; or the recognizer found it and gave a canonical form **with no sign inside** | `Form` of the canonical form when there is one, else of the writing | in its view of §5.2 |
+| **As written** | The recognizer found it and gave no canonical form, or one **with a sign inside**; or the application declared it in `emails` or `others`; or an expression of the tenant matched it | `Written` of the canonical form when there is one, else of the writing | in the words view, every character of it |
 
 - **A sign inside** is a character that is neither a letter nor a digit and stands between two that are. A
   canonical form is already the one way to write a value, so the recognizer has taken out of it every sign that
@@ -186,6 +186,9 @@ So a value is one of two things, and what tells them apart is **who said what it
   a card, a code) the form is given. No kind is named: the form itself says it. Read in the engine
   (`recognizer/app/modules.py:96-110`): an e-mail address is its lower case, signs kept; a phone is E.164, with
   its `+` in front; every other canonical form is letters and digits alone.
+- **A value declared in `others` is as written** (the maintainer, 2027-01-01: nothing says what it is, so no sign
+  of it can be dropped; `1-11` and `11-1`, `1.12.1980` and `11.2.1980` stay two values). Its cost: `AB-123`
+  declared is not found in `AB 123`, and the application declares both writings.
 - **An address declared in `emails` is as written.** The member says what the value is; the comparison does not
   ask. So a declared address and a found one are one value exactly when their lower case is the same.
 - A given value is what step 5 decided, unchanged: one comparison, the same for every kind; two writings of a
@@ -210,10 +213,10 @@ So a value is one of two things, and what tells them apart is **who said what it
 because the maintainer decided so (step 5, point 3) and a declared phone needs it. Two declared values of one
 kind and label whose letters and digits are equal are one value. Every way a value reaches `Form`, checked: a
 declared phone, tax code or bank account (wanted); a found value with a canonical form without a sign inside
-(the recognizer vouches); and four where a sign can matter: a declared **address** ("Via Roma 1, 12" and "Via
-Roma 11, 2"), a value of `others` (two dates of birth declared as `1.12.1980` and `11.2.1980`), a term of the
-tenant with a digit, and a name with a digit (`sofi_85` and `sofi.85`). E-mail addresses are not among them. An
-application that declares such values keeps its scope `exact`, or writes dates with their zeros.
+(the recognizer vouches); and three where a sign can matter: a declared **address** ("Via Roma 1, 12" and "Via
+Roma 11, 2"), a term of the tenant with a digit, and a name with a digit (`sofi_85` and `sofi.85`). E-mail addresses
+and values of `others` are not among them (M-1 changed on 2027-01-01 for `others`). An application that declares
+such values keeps its scope `exact`.
 
 **The nature of an entry is kept in its sealed value**, with no column: §5.4.
 
@@ -286,7 +289,7 @@ What the application declares is looked for whole, and the application decides t
 | A name as `given` and `family`: "Paolo", "De Luca" | one name word each, whole **[17.2 §5.6]**; together, in either order, a person | each alone, and together in either order (`scope/protect.go:179-203`) |
 | A phone, an address, a tax code, a bank account | a given value of its kind | §5.2 |
 | An e-mail address | a value as written (§5.3) | whole, capitals apart, every sign of it |
-| `others`: a label and a text: the words that are not a person's name (a pet, a project, a ward) | a given value under the tenant's label | §5.2; never judged |
+| `others`: a label and a text: the words that are not a person's name (a pet, a project, a ward) | a value as written (§5.3) under the tenant's label | whole, capitals apart, every sign of it; never judged |
 
 - **A name given as one text is not divided**, by white space or otherwise. This replaces the rule of 17.2 §5.6,
   and ends its weakness: "di" and "De" never enter the vault. The reason is measured (§11): asked about "di",
@@ -417,7 +420,7 @@ The character rule stays in Pandokos, the judgement is the recognizer's (step 5)
 | Configuration | None |
 | Problem codes and codes of a model call | None new. `register` no longer answers `422` for a phone "not written as one" |
 | `DeclaredName` (`api/openapi/admin.v1.yaml:11352-11358`) | the description says: `text` is one word, looked for whole; `given` and `family` are each looked for; every one is judged by the recognizer when there is one |
-| `DeclaredPerson` | the descriptions of `phones` and the others say: compared whole, capitals apart; with a digit, spaces and punctuation apart |
+| `DeclaredPerson` | the description says: compared whole, capitals apart; with a digit, spaces and punctuation apart, but for `emails` and `others` |
 | `PseudonymizationCatalogue` **[17.2 §5.10]** | `languages` stays a list of strings, as 17.2 shipped it; a member `similar_languages` is added |
 | `ProtectResponse.ordinary_left` | description: known name words the recognizer judged not to be a name |
 | Telemetry | `pandokos.pseudonymization.verdicts`, a counter with `mark` (`known`, `similar`) and `verdict` (`name`, `misspelled`, `not_a_name`): nine series at most, no tenant, no value. The stages stay those of 17.2 §5.10 |
@@ -615,7 +618,8 @@ These are measures of a design, on a few hundred sentences written for it. T-280
    it. It can come from §5.3 (a value taken for another) and §5.4 (two rows, one key). T-2780, T-2781, T-2783 and
    T-2794 are there for it, and the review of 17.4 starts from them.
 3. **A declared value with a digit that differs from another by its separators alone** is one value (M-1):
-   addresses, `others`, terms, names with a digit. Not e-mail addresses.
+   addresses, terms, names with a digit. Not e-mail addresses, nor values of `others`, which are found only with
+   their own signs (`AB-123` is not found in `AB 123`).
 3b. **The rule of the sign inside rests on what canonical forms look like today.** A recognizer that gave a
    phone as `+39 342 000 1234` would make it a value as written: two tokens for two writings, never a wrong one.
    The mistake goes to the safe side.
@@ -634,7 +638,7 @@ These are measures of a design, on a few hundred sentences written for it. T-280
 
 | | Point | Taken | Who |
 |---|---|---|---|
-| M-1 | A declared value with a digit loses its separators (step 5, point 3), so two declared values can be one: addresses, `others`, terms, names. An e-mail address does not: it is as written, declared or found | As the design says, but for e-mail addresses. The other way is to keep every declared value as written too, and then a declared phone in another writing is found under a second token, which erasing its person does not erase | maintainer |
+| M-1 | A declared value with a digit loses its separators (step 5, point 3), so two declared values can be one: addresses, terms, names. An e-mail address does not: it is as written, declared or found. Nor does a value of `others`, since the maintainer's decision of 2027-01-01: nothing says what it is, so its signs count, and `AB-123` is declared also as `AB 123` to be found there | As the design says, but for e-mail addresses and `others`. The other way is to keep every declared value as written too, and then a declared phone in another writing is found under a second token, which erasing its person does not erase | maintainer |
 | M-2 | A name given as one text is not found word by word | Whole only. The other ways: the particles in the binary (what the epic removes), or `register` asking the recognizer for the parts, which makes declaring depend on it | maintainer |
 | M-3 | Closed on 2027-01-01: a name given as one text is judged like any known word | The maintainer rejected "always replaced": it contradicts step 6, where the recognizer decides on a known word, without exceptions, which is what keeps a name that is also a common word from taking every such word of a text | maintainer |
 | M-3b | A setting to turn the verdict off for a scope | Closed on 2027-01-01: no setting. A term or `others` gives a value with no judgement | maintainer |
