@@ -119,7 +119,7 @@ func TestRefusedDropsCatalogue(t *testing.T) {
 	ctx := context.Background()
 	f := newRecognizer2(t)
 	c, _, _ := client(t, f.URL)
-	if _, err := c.ReadCatalogue(ctx); err != nil {
+	if _, err := c.Info(ctx); err != nil {
 		t.Fatal(err)
 	}
 	f.set(func(r *recognizer2) {
@@ -174,7 +174,7 @@ func TestAskCanary(t *testing.T) {
 			if !errors.Is(err, c.want) {
 				t.Fatalf("the error is not %v", c.want)
 			}
-			_, infoErr := client.ReadCatalogue(context.Background())
+			_, infoErr := client.Info(context.Background())
 			outputs := map[string]string{"the log": logs.String()}
 			for _, err := range []error{err, infoErr} {
 				for e := err; e != nil; e = errors.Unwrap(e) {

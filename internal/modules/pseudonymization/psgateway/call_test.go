@@ -162,8 +162,9 @@ func TestRecognizerFails(t *testing.T) {
 		t.Errorf("no recognizer: %q", code(t, err))
 	}
 	w := recognizing(t, nil)
+	client := w.client(t)
 	w.Close()
-	_, err = over(vault(named), func(o *psgateway.Options) { o.Recognizer = w.client(t) }).Begin(context.Background(), call("", "Zanzibar"))
+	_, err = over(vault(named), func(o *psgateway.Options) { o.Recognizer = client }).Begin(context.Background(), call("", "Zanzibar"))
 	if code(t, err) != "protection_unavailable" {
 		t.Errorf("a recognizer that is away: %q", code(t, err))
 	}

@@ -33,9 +33,9 @@ func TestAnalyze(t *testing.T) {
 		{{"Anna", recognizer.Person}, {"via Roma 5", recognizer.Address}},
 	}
 	var results []string
-	var want []recognizer.Result
+	var want []recognizer.SpanResult
 	for i, text := range texts {
-		spans, r := "", recognizer.Result{}
+		spans, r := "", recognizer.SpanResult{}
 		for j, w := range wanted[i] {
 			from, to, cpFrom, cpTo := byteSpan(t, text, w.sub)
 			if j > 0 {

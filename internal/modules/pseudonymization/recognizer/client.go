@@ -34,16 +34,16 @@ type Span struct {
 	Score      float64
 }
 
-// Result holds the spans of one text.
-type Result struct{ Spans []Span }
+// SpanResult holds the spans of one text.
+type SpanResult struct{ Spans []Span }
 
 // Model names the model that gave an answer.
 type Model struct{ Name, Digest string }
 
-// Answer is what Analyze returns.
-type Answer struct {
+// SpanAnswer is what Analyze returns.
+type SpanAnswer struct {
 	Model   Model
-	Results []Result
+	Results []SpanResult
 }
 
 // Engine names the program that answers.
@@ -56,18 +56,18 @@ type Parameters struct {
 	Floor                  float64
 }
 
-// Limits are those the recognizer announces.
-type Limits struct{ MaxBodyBytes, MaxTexts, MaxTextChars, MaxTotalChars int }
+// SpanLimits are those the recognizer announces.
+type SpanLimits struct{ MaxBodyBytes, MaxTexts, MaxTextChars, MaxTotalChars int }
 
-// Info is the description a recognizer gives of itself.
-type Info struct {
+// SpanInfo is the description a recognizer gives of itself.
+type SpanInfo struct {
 	Contract   string
 	Engine     Engine
 	Model      Model
 	Languages  []string
 	Kinds      []Kind
 	Parameters Parameters
-	Limits     Limits
+	Limits     SpanLimits
 }
 
 // Options configure a Client.
@@ -101,36 +101,36 @@ func (c *Client) Digest() string {
 	return c.digest
 }
 
-// AnalyzeOption changes one call of Analyze.
-type AnalyzeOption func(*analyzeCall)
+// AskOption changes one call of Ask or of Analyze.
+type AskOption func(*askCall)
 
-type analyzeCall struct{ requestID string }
+type askCall struct{ requestID string }
 
 // WithRequestID sends id as the request ID of the call.
-func WithRequestID(id string) AnalyzeOption { return func(c *analyzeCall) { c.requestID = id } }
+func WithRequestID(id string) AskOption { return func(c *askCall) { c.requestID = id } }
 
-// Info asks GET /v1/info and checks the contract and, if pinned, the model.
-func (c *Client) Info(ctx context.Context) (Info, error) {
+// SpanInfo asks GET /v1/info and checks the contract and, if pinned, the model.
+func (c *Client) SpanInfo(ctx context.Context) (SpanInfo, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.o.RequestTimeout)
 	defer cancel()
 	data, err := c.do(ctx, http.MethodGet, pathInfo, nil, "")
 	if err != nil {
-		return Info{}, err
+		return SpanInfo{}, err
 	}
 	info, err := decodeInfo(data)
 	if err != nil {
-		return Info{}, &Error{Err: err, Status: http.StatusOK}
+		return SpanInfo{}, &Error{Err: err, Status: http.StatusOK}
 	}
 	if err := c.accept(ctx, info.Model); err != nil {
-		return Info{}, err
+		return SpanInfo{}, err
 	}
 	return info, nil
 }
 
 // Analyze returns one Result for each text, in order. Positions are byte offsets in the text, on rune boundaries.
 // It sends one request at most: nothing is retried or split.
-func (c *Client) Analyze(ctx context.Context, texts []string, options ...AnalyzeOption) (Answer, error) {
-	var call analyzeCall
+func (c *Client) Analyze(ctx context.Context, texts []string, options ...AskOption) (SpanAnswer, error) {
+	var call askCall
 	for _, o := range options {
 		o(&call)
 	}
@@ -149,7 +149,7 @@ func (c *Client) Analyze(ctx context.Context, texts []string, options ...Analyze
 			}
 			c.o.Logger.WarnContext(ctx, "recognizer request failed", "request_id", call.requestID, "outcome", outcome, "status", status)
 		}
-		return Answer{}, err
+		return SpanAnswer{}, err
 	}
 	return answer, nil
 }
@@ -160,7 +160,7 @@ const timeMargin = 200 * time.Millisecond
 // maxTimeoutMS is the largest timeout_ms of the contract.
 const maxTimeoutMS = 120000
 
-func (c *Client) analyze(ctx context.Context, texts []string, call analyzeCall) (Answer, error) {
+func (c *Client) analyze(ctx context.Context, texts []string, call askCall) (SpanAnswer, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.o.RequestTimeout)
 	defer cancel()
 	deadline, _ := ctx.Deadline()
@@ -172,22 +172,22 @@ func (c *Client) analyze(ctx context.Context, texts []string, call analyzeCall) 
 	encoder := json.NewEncoder(&buf)
 	encoder.SetEscapeHTML(false)
 	if err := encoder.Encode(analyzeRequest{Texts: texts, TimeoutMS: left}); err != nil {
-		return Answer{}, &Error{Err: ErrInvalidResponse, Class: "request"} // strings and a number: it cannot happen
+		return SpanAnswer{}, &Error{Err: ErrInvalidResponse, Class: "request"} // strings and a number: it cannot happen
 	}
 	encoded := bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
 	if len(encoded) > c.o.MaxRequestBytes {
-		return Answer{}, &Error{Err: ErrTooLarge}
+		return SpanAnswer{}, &Error{Err: ErrTooLarge}
 	}
 	data, err := c.do(ctx, http.MethodPost, pathAnalyze, encoded, call.requestID)
 	if err != nil {
-		return Answer{}, err
+		return SpanAnswer{}, err
 	}
 	answer, err := decodeAnswer(data, texts)
 	if err != nil {
-		return Answer{}, &Error{Err: err, Status: http.StatusOK}
+		return SpanAnswer{}, &Error{Err: err, Status: http.StatusOK}
 	}
 	if err := c.accept(ctx, answer.Model); err != nil {
-		return Answer{}, err
+		return SpanAnswer{}, err
 	}
 	return answer, nil
 }

@@ -1,8 +1,6 @@
 package psgateway
 
 import (
-	"cmp"
-	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -90,40 +88,15 @@ func holds(text string, parts []textPart, i, from, to int) bool {
 		(i == len(parts)-1 || strings.TrimRightFunc(text[to:p.end], unicode.IsSpace) != "")
 }
 
-// join gives the spans of a text from those of its parts, in the order of the text and not overlapping. A span at a
-// cut is left out when the part beside it holds its place whole, and so has seen what is there. Spans of two parts
-// that overlap become one, so that nothing that either found is lost.
-func join(text string, parts []textPart, spans [][]recognizer.Span) []recognizer.Span {
-	if len(parts) == 1 {
-		return slices.Clone(spans[0])
-	}
-	var all []recognizer.Span
-	for i, p := range parts {
-		for _, s := range spans[i] {
-			s.Start, s.End = p.start+s.Start, p.start+s.End
-			if !holds(text, parts, i, s.Start, s.End) &&
-				(i > 0 && holds(text, parts, i-1, s.Start, s.End) ||
-					i < len(parts)-1 && holds(text, parts, i+1, s.Start, s.End)) {
-				continue
-			}
-			all = append(all, s)
-		}
-	}
-	slices.SortFunc(all, func(a, b recognizer.Span) int {
-		return cmp.Or(cmp.Compare(a.Start, b.Start), cmp.Compare(b.End, a.End))
-	})
-	out := all[:0]
-	for _, s := range all {
-		n := len(out)
-		if n == 0 || s.Start >= out[n-1].End {
-			out = append(out, s)
-			continue
-		}
-		last := &out[n-1]
-		if s.End-s.Start > last.End-last.Start {
-			last.Kind = s.Kind
-		}
-		last.End, last.Score = max(last.End, s.End), max(last.Score, s.Score)
-	}
-	return out
+// within are the candidates of a text that a part holds whole, as offsets of the part.
+func within(p textPart, candidates []recognizer.Candidate) []recognizer.Candidate {
+	return nil // to be written
+}
+
+// join gives the result of a text from those of its parts, whose verdicts are on the candidates that within gives
+// for each part. The findings are in the order of the text and do not overlap, and there is one verdict for each
+// candidate of the text.
+func join(text string, parts []textPart, candidates []recognizer.Candidate,
+	results []recognizer.Result) recognizer.Result {
+	return recognizer.Result{} // to be written
 }

@@ -1,9 +1,13 @@
 package psgateway
 
 import (
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 )
 
 // whole reports whether one part holds text[from:to] with something that is not a space before and after it,
@@ -98,5 +102,79 @@ func TestCutIsStable(t *testing.T) {
 func TestSizes(t *testing.T) {
 	if batchChars != 3_000 || cutOverlap != 200 {
 		t.Error(batchChars, cutOverlap)
+	}
+}
+
+// twoParts is a text cut in two that share its middle: "aaaa bbbb " and "bbbb cccc".
+const twoParts = "aaaa bbbb cccc"
+
+var theTwo = []textPart{{0, 10}, {5, 14}}
+
+// T-2751: a candidate goes to every part that holds it whole, as offsets of the part.
+func TestCandidatesAreCutWithTheirText(t *testing.T) {
+	candidates := []recognizer.Candidate{{Start: 0, End: 4}, {Start: 5, End: 9}, {Start: 8, End: 12}, {Start: 10, End: 14}}
+	for i, want := range [][]recognizer.Candidate{
+		{{Start: 0, End: 4}, {Start: 5, End: 9}},
+		{{Start: 0, End: 4}, {Start: 3, End: 7}, {Start: 5, End: 9}},
+	} {
+		if got := within(theTwo[i], candidates); !slices.Equal(got, want) {
+			t.Errorf("part %d: %v", i, got)
+		}
+	}
+	if got := within(textPart{0, 4}, candidates[1:]); len(got) != 0 {
+		t.Errorf("a part with none: %v", got)
+	}
+}
+
+// T-2751: a finding at a cut comes from the part that holds it whole; two that overlap become one, with the kind,
+// the canonical form and the parts of the longer.
+func TestJoinFindings(t *testing.T) {
+	// "bbbb" ends the first part: the second holds it with something around it, and its finding alone is kept.
+	got := join(twoParts, []textPart{{0, 9}, {2, 14}}, nil, []recognizer.Result{
+		{Findings: []recognizer.Finding{{Start: 5, End: 9, Kind: "place"}}},
+		{Findings: []recognizer.Finding{{Start: 3, End: 7, Kind: "address"}}},
+	})
+	if !reflect.DeepEqual(got, recognizer.Result{Findings: []recognizer.Finding{{Start: 5, End: 9, Kind: "address"}}}) {
+		t.Errorf("at a cut: %+v", got)
+	}
+	part := func(start, end int) recognizer.Part {
+		return recognizer.Part{Start: start, End: end, Role: recognizer.Family, Canonical: "B"}
+	}
+	got = join(twoParts, theTwo, nil, []recognizer.Result{
+		{Findings: []recognizer.Finding{{Start: 2, End: 8, Kind: "place", Canonical: "SHORT"}}},
+		{Findings: []recognizer.Finding{{Start: 1, End: 9, Kind: "person", Parts: []recognizer.Part{part(1, 4), part(5, 9)}}}},
+	})
+	want := recognizer.Result{Findings: []recognizer.Finding{{Start: 2, End: 14, Kind: "person",
+		Parts: []recognizer.Part{part(6, 9), part(10, 14)}}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("two that overlap: %+v", got)
+	}
+	// What one part alone gives is copied.
+	one := recognizer.Result{Findings: []recognizer.Finding{{Start: 0, End: 4, Kind: "person", Parts: []recognizer.Part{part(0, 4)}}},
+		Verdicts: []recognizer.Verdict{recognizer.VerdictNotAName}}
+	got = join("aaaa", []textPart{{0, 4}}, []recognizer.Candidate{{Start: 0, End: 4}}, []recognizer.Result{one})
+	if !reflect.DeepEqual(got, one) {
+		t.Errorf("one part: %+v", got)
+	}
+}
+
+// T-2751: of two verdicts on one word the one that protects wins, and a word that no part judged is a name.
+func TestJoinVerdicts(t *testing.T) {
+	const name, misspelled, not = recognizer.VerdictName, recognizer.VerdictMisspelled, recognizer.VerdictNotAName
+	candidates := []recognizer.Candidate{{Start: 0, End: 4}, {Start: 5, End: 9}, {Start: 3, End: 12}, {Start: 10, End: 14}}
+	// The first part holds the candidates 0 and 1, the second 1 and 3; the candidate 2 is whole in neither.
+	for _, x := range []struct {
+		first, second []recognizer.Verdict
+		shared        recognizer.Verdict
+	}{
+		{[]recognizer.Verdict{not, not}, []recognizer.Verdict{name, not}, name},
+		{[]recognizer.Verdict{not, name}, []recognizer.Verdict{not, not}, name},
+		{[]recognizer.Verdict{not, not}, []recognizer.Verdict{misspelled, not}, misspelled},
+		{[]recognizer.Verdict{not, not}, []recognizer.Verdict{not, not}, not},
+	} {
+		got := join(twoParts, theTwo, candidates, []recognizer.Result{{Verdicts: x.first}, {Verdicts: x.second}})
+		if want := []recognizer.Verdict{not, x.shared, name, not}; !slices.Equal(got.Verdicts, want) {
+			t.Errorf("%v and %v: %v", x.first, x.second, got.Verdicts)
+		}
 	}
 }

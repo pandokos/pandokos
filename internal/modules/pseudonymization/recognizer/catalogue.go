@@ -30,7 +30,7 @@ type Catalogue struct {
 	Languages map[string]Language
 	Countries []string
 	Kinds     map[string]KindInfo
-	Limits    CatalogueLimits
+	Limits    Limits
 }
 
 // Language says what a recognizer can do in a language.
@@ -49,8 +49,8 @@ type KindInfo struct {
 // Pair is a language in a country.
 type Pair struct{ Language, Country string }
 
-// CatalogueLimits are those of one request.
-type CatalogueLimits struct{ MaxBodyBytes, MaxTexts, MaxTextChars, MaxTotalChars, MaxCandidates int }
+// Limits are those of one request.
+type Limits struct{ MaxBodyBytes, MaxTexts, MaxTextChars, MaxTotalChars, MaxCandidates int }
 
 type catalogueAnswer struct {
 	Contract string `json:"contract"`
@@ -76,9 +76,9 @@ type catalogueAnswer struct {
 	} `json:"limits"`
 }
 
-// ReadCatalogue asks GET /v2/info, checks the contract and, if pinned, the digest, and holds the answer. A failed
+// Info asks GET /v2/info, checks the contract and, if pinned, the digest, and holds the answer. A failed
 // reading leaves what was held.
-func (c *Client) ReadCatalogue(ctx context.Context) (Catalogue, error) {
+func (c *Client) Info(ctx context.Context) (Catalogue, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.o.RequestTimeout)
 	defer cancel()
 	data, err := c.do(ctx, http.MethodGet, pathInfo2, nil, "")
@@ -169,7 +169,7 @@ func decodeCatalogue(data []byte) (Catalogue, error) {
 	}
 	return Catalogue{
 		Contract: a.Contract, Engine: Engine(a.Engine), Digest: a.Digest, Model: model,
-		Languages: a.Languages, Countries: a.Countries, Kinds: kinds, Limits: CatalogueLimits(a.Limits),
+		Languages: a.Languages, Countries: a.Countries, Kinds: kinds, Limits: Limits(a.Limits),
 	}, nil
 }
 

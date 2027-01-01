@@ -19,16 +19,16 @@ func TestContractAndModel(t *testing.T) {
 	t.Run("info", func(t *testing.T) {
 		f := answering(t, http.StatusOK, infoOf("1.7", digestA))
 		c, _, _ := client(t, f.URL, func(o *recognizer.Options) { o.ModelDigest = digestA })
-		got, err := c.Info(ctx)
+		got, err := c.SpanInfo(ctx)
 		if err != nil {
 			t.Fatalf("Info: %v", err)
 		}
-		want := recognizer.Info{
+		want := recognizer.SpanInfo{
 			Contract: "1.7", Engine: recognizer.Engine{Name: "pandokos-recognizer", Version: "0.7.0"},
 			Model: recognizer.Model{Name: modelName, Digest: digestA}, Languages: []string{"it"},
 			Kinds:      []recognizer.Kind{recognizer.Person, recognizer.Address, recognizer.Other},
 			Parameters: recognizer.Parameters{PartChars: 400, PartOverlap: 80, PartTokens: 512, Floor: 0.05},
-			Limits:     recognizer.Limits{MaxBodyBytes: 1048576, MaxTexts: 256, MaxTextChars: 20000, MaxTotalChars: 60000},
+			Limits:     recognizer.SpanLimits{MaxBodyBytes: 1048576, MaxTexts: 256, MaxTextChars: 20000, MaxTotalChars: 60000},
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%+v, want %+v", got, want)
@@ -41,7 +41,7 @@ func TestContractAndModel(t *testing.T) {
 	for _, version := range []string{"2.0", "0.9", "", "one"} {
 		t.Run("contract "+version, func(t *testing.T) {
 			c, _, _ := client(t, answering(t, http.StatusOK, infoOf(version, digestA)).URL)
-			_, err := c.Info(ctx)
+			_, err := c.SpanInfo(ctx)
 			if !errors.Is(err, recognizer.ErrContract) || recognizer.Outcome(err) != "contract_mismatch" {
 				t.Errorf("%v, outcome %q, want ErrContract", err, recognizer.Outcome(err))
 			}
@@ -51,7 +51,7 @@ func TestContractAndModel(t *testing.T) {
 	t.Run("the pinned digest, in Info and in Analyze", func(t *testing.T) {
 		pin := func(o *recognizer.Options) { o.ModelDigest = digestA }
 		c, _, _ := client(t, answering(t, http.StatusOK, infoOf("1.0", digestB)).URL, pin)
-		if _, err := c.Info(ctx); !errors.Is(err, recognizer.ErrModel) || recognizer.Outcome(err) != "model_mismatch" {
+		if _, err := c.SpanInfo(ctx); !errors.Is(err, recognizer.ErrModel) || recognizer.Outcome(err) != "model_mismatch" {
 			t.Errorf("Info: %v, want ErrModel", err)
 		}
 		c, _, seen := client(t, answering(t, http.StatusOK, answerOf(digestB, "")).URL, pin)

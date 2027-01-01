@@ -25,14 +25,14 @@ func TestPinnedDigest(t *testing.T) {
 	if o := seen.all(); len(o) != 1 || o[0] != "digest_mismatch" {
 		t.Errorf("observed %v", o)
 	}
-	if _, err := c.ReadCatalogue(ctx); !errors.Is(err, recognizer.ErrModel) || recognizer.Outcome(err) != "digest_mismatch" {
-		t.Errorf("ReadCatalogue: %v", err)
+	if _, err := c.Info(ctx); !errors.Is(err, recognizer.ErrModel) || recognizer.Outcome(err) != "digest_mismatch" {
+		t.Errorf("Info: %v", err)
 	}
 	if _, ok := c.Catalogue(); ok || c.Digest() != "" {
 		t.Error("something of a recognizer that is not the pinned one is held")
 	}
 	f.set(func(r *recognizer2) { r.info, r.answer = catalogueOf("2.0", digestA), replyOf(digestA, found()) })
-	if _, err := c.ReadCatalogue(ctx); err != nil {
+	if _, err := c.Info(ctx); err != nil {
 		t.Errorf("the pinned one: %v", err)
 	}
 	if _, err := c.Ask(ctx, question(nil, "ok")); err != nil {
@@ -56,7 +56,7 @@ func TestChangedDigest(t *testing.T) {
 	if info, _ := f.counts(); info != 0 {
 		t.Fatalf("%d catalogues read by a question before the first one was read", info)
 	}
-	if _, err := c.ReadCatalogue(ctx); err != nil {
+	if _, err := c.Info(ctx); err != nil {
 		t.Fatal(err)
 	}
 	ask()
@@ -94,9 +94,9 @@ func TestCatalogue(t *testing.T) {
 	if _, ok := c.Catalogue(); ok {
 		t.Fatal("a catalogue before the first was read")
 	}
-	got, err := c.ReadCatalogue(ctx)
+	got, err := c.Info(ctx)
 	if err != nil {
-		t.Fatalf("ReadCatalogue: %v", err)
+		t.Fatalf("Info: %v", err)
 	}
 	want := recognizer.Catalogue{
 		Contract: "2.7", Engine: recognizer.Engine{Name: "pandokos-recognizer", Version: "9.9.9"}, Digest: digestA,
@@ -108,7 +108,7 @@ func TestCatalogue(t *testing.T) {
 			"vat":          {Level: "measured", Measured: []recognizer.Pair{{Language: "it", Country: "IT"}}, Countries: []string{"DE", "IT"}},
 			"organization": {Level: "declared"},
 		},
-		Limits: recognizer.CatalogueLimits{MaxBodyBytes: 1048576, MaxTexts: 256, MaxTextChars: 20000,
+		Limits: recognizer.Limits{MaxBodyBytes: 1048576, MaxTexts: 256, MaxTextChars: 20000,
 			MaxTotalChars: 20000, MaxCandidates: 4096},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -156,7 +156,7 @@ func TestCatalogue(t *testing.T) {
 		"no limit of candidates":    {200, with(`"max_candidates"`, `"other"`), "invalid_response"},
 	} {
 		f.set(func(r *recognizer2) { r.infoStatus, r.info = c2.status, c2.body })
-		_, err := c.ReadCatalogue(ctx)
+		_, err := c.Info(ctx)
 		if recognizer.Outcome(err) != c2.outcome {
 			t.Errorf("%s: %v, want %s", name, err, c2.outcome)
 		}
@@ -164,7 +164,7 @@ func TestCatalogue(t *testing.T) {
 	}
 	t.Run("none after a probe that was the first and failed", func(t *testing.T) {
 		c, _, _ := client(t, answering(t, http.StatusNotFound, errorBody("not_found")).URL)
-		if _, err := c.ReadCatalogue(ctx); !errors.Is(err, recognizer.ErrContract) {
+		if _, err := c.Info(ctx); !errors.Is(err, recognizer.ErrContract) {
 			t.Errorf("%v, want ErrContract", err)
 		}
 		if _, ok := c.Catalogue(); ok {

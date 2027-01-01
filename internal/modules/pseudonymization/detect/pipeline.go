@@ -37,10 +37,10 @@ const maxValue, maxOtherValue = 512, 256
 // Spans are the answer of the recognizer for the texts of a call.
 type Spans struct {
 	asked   bool
-	results []recognizer.Result
+	results []recognizer.SpanResult
 	// written are the answers for the texts as they are written, and again those for the texts once more decoded;
 	// nil where a text was not asked for so.
-	written, again []*recognizer.Result
+	written, again []*recognizer.SpanResult
 }
 
 // Error is a refusal of a call: a code, never a text. Outcome is that of the call to the recognizer in the words of
@@ -57,10 +57,10 @@ type Report struct {
 	Stages map[string]int
 }
 
-// Analyzer asks for the spans of texts, as recognizer.Client does: one Result for each text, in order, with byte
-// offsets of the text.
+// Analyzer answers a question, as recognizer.Client does: one Result for each text, in order, with byte offsets of
+// the text, and one verdict for each candidate of that text.
 type Analyzer interface {
-	Analyze(ctx context.Context, texts []string, options ...recognizer.AnalyzeOption) (recognizer.Answer, error)
+	Ask(ctx context.Context, q recognizer.Question, options ...recognizer.AskOption) (recognizer.Answer, error)
 }
 
 // Pipeline finds the values of texts.
@@ -77,7 +77,7 @@ type Pipeline struct {
 // nothing may be protected without it. The options are those of the client's call, such as the identifier of the
 // request for its log line.
 func (p *Pipeline) Recognize(ctx context.Context, mode Mode, views []jsontext.View,
-	options ...recognizer.AnalyzeOption) (Spans, error) {
+	options ...recognizer.AskOption) (Spans, error) {
 	if mode == ModeKnown {
 		return Spans{}, nil
 	}
@@ -103,9 +103,9 @@ func (p *Pipeline) Recognize(ctx context.Context, mode Mode, views []jsontext.Vi
 	// Each of the two has its own request: together with the first they could pass what one request may hold.
 	for _, x := range []struct {
 		asked batch
-		into  *[]*recognizer.Result
+		into  *[]*recognizer.SpanResult
 	}{{written, &out.written}, {again, &out.again}} {
-		*x.into = make([]*recognizer.Result, len(views))
+		*x.into = make([]*recognizer.SpanResult, len(views))
 		if len(x.asked.texts) == 0 {
 			continue
 		}
@@ -130,9 +130,9 @@ func (b *batch) add(view int, text string) { b.texts, b.of = append(b.texts, tex
 
 // analyze sends one batch to the recognizer and gives one result for each text.
 func (p *Pipeline) analyze(ctx context.Context, texts []string,
-	options []recognizer.AnalyzeOption) ([]recognizer.Result, error) {
-	answer, err := p.Recognizer.Analyze(ctx, texts, options...)
-	refused := func(code string) ([]recognizer.Result, error) {
+	options []recognizer.AskOption) ([]recognizer.SpanResult, error) {
+	answer, err := p.Recognizer.Ask(ctx, recognizer.Question{Texts: texts, Kinds: []string{"address", "person"}}, options...)
+	refused := func(code string) ([]recognizer.SpanResult, error) {
 		return nil, &Error{Code: code, Outcome: recognizer.Outcome(err)}
 	}
 	switch {
@@ -143,7 +143,13 @@ func (p *Pipeline) analyze(ctx context.Context, texts []string,
 	case err != nil || len(answer.Results) != len(texts):
 		return refused("recognizer_unavailable")
 	}
-	return answer.Results, nil
+	out := make([]recognizer.SpanResult, len(texts))
+	for i, result := range answer.Results {
+		for _, f := range result.Findings {
+			out[i].Spans = append(out[i].Spans, recognizer.Span{Start: f.Start, End: f.End, Kind: recognizer.Kind(f.Kind), Score: 1})
+		}
+	}
+	return out, nil
 }
 
 // Find gives what is to be replaced in each view, sorted and not overlapping. spans are those Recognize gave for

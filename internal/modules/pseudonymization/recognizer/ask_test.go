@@ -98,7 +98,7 @@ func TestAskRequest(t *testing.T) {
 	})
 
 	t.Run("the info path", func(t *testing.T) {
-		if _, err := c.ReadCatalogue(ctx); err != nil {
+		if _, err := c.Info(ctx); err != nil {
 			t.Fatal(err)
 		}
 		if r := f.received(); r.Method != http.MethodGet || r.Path != pathInfo2 || len(r.Body) != 0 {
@@ -197,7 +197,7 @@ func TestAskAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Ask: %v", err)
 	}
-	want := recognizer.Reply{Digest: digestA, Results: []recognizer.TextResult{
+	want := recognizer.Answer{Digest: digestA, Results: []recognizer.Result{
 		{Findings: []recognizer.Finding{
 			{Start: nameStart[0], End: nameEnd[0], Kind: "person", Parts: []recognizer.Part{
 				{Start: givenStart[0], End: givenEnd[0], Role: recognizer.Given, Canonical: "José"},
@@ -252,7 +252,7 @@ func TestAskInvalid(t *testing.T) {
 	withVerdicts := func(v string) string { return `{"findings":[],"verdicts":` + v + `}` }
 	f := newRecognizer2(t)
 	c, _, _ := client(t, f.URL)
-	ask := func(t *testing.T, body string, candidates [][]recognizer.Candidate) (recognizer.Reply, error) {
+	ask := func(t *testing.T, body string, candidates [][]recognizer.Candidate) (recognizer.Answer, error) {
 		t.Helper()
 		f.set(func(r *recognizer2) { r.answer = body })
 		q := question(asked, text)

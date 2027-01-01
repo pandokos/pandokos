@@ -52,14 +52,14 @@ const (
 	VerdictNotAName
 )
 
-// TextResult is what was found in one text.
-type TextResult struct {
+// Result is what was found in one text.
+type Result struct {
 	Findings []Finding // sorted, not overlapping
 	Verdicts []Verdict // as many as the candidates of the text
 }
 
-// Reply is what Ask returns: one result for each text, in order, and the digest of the recognizer that answered.
-type Reply struct {
+// Answer is what Ask returns: one result for each text, in order, and the digest of the recognizer that answered.
+type Answer struct {
 	Digest  string
-	Results []TextResult
+	Results []Result
 }

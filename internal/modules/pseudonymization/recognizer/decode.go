@@ -28,25 +28,25 @@ func modelOf(m wireModel) (Model, bool) {
 
 // decodeInfo checks an answer of /v1/info. The contract is read first: another major version may have another
 // shape.
-func decodeInfo(data []byte) (Info, error) {
+func decodeInfo(data []byte) (SpanInfo, error) {
 	var head struct {
 		Contract string `json:"contract"`
 	}
 	if document(data, &head) != nil {
-		return Info{}, ErrInvalidResponse
+		return SpanInfo{}, ErrInvalidResponse
 	}
 	if !sameMajor(head.Contract) {
-		return Info{}, ErrContract
+		return SpanInfo{}, ErrContract
 	}
 	var a infoAnswer
 	if document(data, &a) != nil {
-		return Info{}, ErrInvalidResponse
+		return SpanInfo{}, ErrInvalidResponse
 	}
 	model, ok := modelOf(a.Model)
 	if !ok {
-		return Info{}, ErrInvalidResponse
+		return SpanInfo{}, ErrInvalidResponse
 	}
-	return Info{
+	return SpanInfo{
 		Contract:  a.Contract,
 		Engine:    Engine(a.Engine),
 		Model:     model,
@@ -54,28 +54,28 @@ func decodeInfo(data []byte) (Info, error) {
 		Kinds:     a.Kinds,
 		Parameters: Parameters{PartChars: a.Parameters.PartChars, PartOverlap: a.Parameters.PartOverlap,
 			PartTokens: a.Parameters.PartTokens, Floor: a.Parameters.Floor},
-		Limits: Limits(a.Limits),
+		Limits: SpanLimits(a.Limits),
 	}, nil
 }
 
 // decodeAnswer checks an answer of /v1/analyze against the texts that were sent and turns its positions, which
 // count code points, into byte offsets. One failed check refuses the whole answer.
-func decodeAnswer(data []byte, texts []string) (Answer, error) {
+func decodeAnswer(data []byte, texts []string) (SpanAnswer, error) {
 	var a analyzeAnswer
 	if document(data, &a) != nil || a.Results == nil || len(a.Results) != len(texts) {
-		return Answer{}, ErrInvalidResponse
+		return SpanAnswer{}, ErrInvalidResponse
 	}
 	model, ok := modelOf(a.Model)
 	if !ok {
-		return Answer{}, ErrInvalidResponse
+		return SpanAnswer{}, ErrInvalidResponse
 	}
-	out := Answer{Model: model, Results: make([]Result, len(texts))}
+	out := SpanAnswer{Model: model, Results: make([]SpanResult, len(texts))}
 	for i, r := range a.Results {
 		spans, ok := spansOf(r.Spans, texts[i])
 		if !ok {
-			return Answer{}, ErrInvalidResponse
+			return SpanAnswer{}, ErrInvalidResponse
 		}
-		out.Results[i] = Result{Spans: spans}
+		out.Results[i] = SpanResult{Spans: spans}
 	}
 	return out, nil
 }

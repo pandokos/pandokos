@@ -16,9 +16,6 @@ const pathAnalyze2 = "/v2/analyze"
 // markKnown is the mark of a candidate that is a word the caller knows.
 const markKnown = "known"
 
-// AskOption changes one call of Ask.
-type AskOption = AnalyzeOption
-
 type askRequest struct {
 	Texts      []string          `json:"texts"`
 	Kinds      []string          `json:"kinds"`
@@ -61,8 +58,8 @@ type wirePart struct {
 // Ask sends one question and returns its answer, checked whole: one failed check refuses all of it. It sends one
 // request about the texts at most: nothing is retried or divided. After a refusal, or an answer of a recognizer other
 // than the one of the catalogue held, the catalogue is read again before Ask returns.
-func (c *Client) Ask(ctx context.Context, q Question, options ...AskOption) (Reply, error) {
-	var call analyzeCall
+func (c *Client) Ask(ctx context.Context, q Question, options ...AskOption) (Answer, error) {
+	var call askCall
 	for _, o := range options {
 		o(&call)
 	}
@@ -84,17 +81,17 @@ func (c *Client) Ask(ctx context.Context, q Question, options ...AskOption) (Rep
 		// A refusal that was sent back: the recognizer is not the one the question was made for.
 		if errors.Is(err, ErrRefused) && status != 0 {
 			c.drop()
-			_, _ = c.ReadCatalogue(ctx) // the next probe reads it when this fails
+			_, _ = c.Info(ctx) // the next probe reads it when this fails
 		}
-		return Reply{}, err
+		return Answer{}, err
 	}
 	if held, ok := c.Catalogue(); ok && held.Digest != reply.Digest {
-		_, _ = c.ReadCatalogue(ctx)
+		_, _ = c.Info(ctx)
 	}
 	return reply, nil
 }
 
-func (c *Client) ask(ctx context.Context, q Question, call analyzeCall) (Reply, error) {
+func (c *Client) ask(ctx context.Context, q Question, call askCall) (Answer, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.o.RequestTimeout)
 	defer cancel()
 	request := askRequest{Texts: q.Texts, Kinds: q.Kinds, Language: q.Language, Country: q.Country}
@@ -106,7 +103,7 @@ func (c *Client) ask(ctx context.Context, q Question, call analyzeCall) (Reply, 
 	}
 	var ok bool
 	if request.Candidates, ok = wireCandidates(q); !ok {
-		return Reply{}, &Error{Err: ErrRefused, Class: "request"}
+		return Answer{}, &Error{Err: ErrRefused, Class: "request"}
 	}
 	deadline, _ := ctx.Deadline()
 	request.TimeoutMS = min(max((time.Until(deadline)-timeMargin).Milliseconds(), 1), maxTimeoutMS)
@@ -114,22 +111,22 @@ func (c *Client) ask(ctx context.Context, q Question, call analyzeCall) (Reply, 
 	encoder := json.NewEncoder(&buf)
 	encoder.SetEscapeHTML(false)
 	if err := encoder.Encode(request); err != nil {
-		return Reply{}, &Error{Err: ErrInvalidResponse, Class: "request"} // strings and numbers: it cannot happen
+		return Answer{}, &Error{Err: ErrInvalidResponse, Class: "request"} // strings and numbers: it cannot happen
 	}
 	encoded := bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
 	if len(encoded) > c.o.MaxRequestBytes {
-		return Reply{}, &Error{Err: ErrTooLarge}
+		return Answer{}, &Error{Err: ErrTooLarge}
 	}
 	data, err := c.do(ctx, http.MethodPost, pathAnalyze2, encoded, call.requestID)
 	if err != nil {
-		return Reply{}, ofVersion2(err)
+		return Answer{}, ofVersion2(err)
 	}
-	reply, err := decodeReply(data, q, request.Candidates != nil)
+	reply, err := decodeAsked(data, q, request.Candidates != nil)
 	if err != nil {
-		return Reply{}, &Error{Err: err, Status: http.StatusOK}
+		return Answer{}, &Error{Err: err, Status: http.StatusOK}
 	}
 	if err := c.acceptDigest(reply.Digest); err != nil {
-		return Reply{}, err
+		return Answer{}, err
 	}
 	return reply, nil
 }
@@ -180,17 +177,17 @@ func ofVersion2(err error) error {
 	return err
 }
 
-// decodeReply checks an answer of /v2/analyze against the question.
-func decodeReply(data []byte, q Question, judged bool) (Reply, error) {
+// decodeAsked checks an answer of /v2/analyze against the question.
+func decodeAsked(data []byte, q Question, judged bool) (Answer, error) {
 	var a askAnswer
 	if document(data, &a) != nil || a.Results == nil || len(a.Results) != len(q.Texts) || !reDigest.MatchString(a.Digest) {
-		return Reply{}, ErrInvalidResponse
+		return Answer{}, ErrInvalidResponse
 	}
-	out := Reply{Digest: a.Digest, Results: make([]TextResult, len(q.Texts))}
+	out := Answer{Digest: a.Digest, Results: make([]Result, len(q.Texts))}
 	for i, r := range a.Results {
 		findings, ok := findingsOf(r.Findings, q.Texts[i], q.Kinds)
 		if !ok {
-			return Reply{}, ErrInvalidResponse
+			return Answer{}, ErrInvalidResponse
 		}
 		var candidates int
 		if judged {
@@ -198,9 +195,9 @@ func decodeReply(data []byte, q Question, judged bool) (Reply, error) {
 		}
 		verdicts, ok := verdictsOf(r.Verdicts, judged, candidates)
 		if !ok {
-			return Reply{}, ErrInvalidResponse
+			return Answer{}, ErrInvalidResponse
 		}
-		out.Results[i] = TextResult{Findings: findings, Verdicts: verdicts}
+		out.Results[i] = Result{Findings: findings, Verdicts: verdicts}
 	}
 	return out, nil
 }

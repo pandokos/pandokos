@@ -105,15 +105,17 @@ type Call struct {
 	Provider, Model string // what the catalogue resolved, never what the caller wrote
 	Operation       string
 	Scope, Marker   string // the two headers, "" when absent
-	Texts           []Input
-	Unreadable      int
-	KeptAtProvider  bool
-	Reasoning       bool
-	Searched        []string // never changed, searched: readable reasoning, and numbers in members nobody knows
-	Metadata        []string // the values of the metadata headers, searched as Searched
-	Identifiers     []Identifier
-	Fallbacks       bool // other models than the one named may answer
-	Unprotectable   bool // the body could not be read for protection
+	// Language and Country are those of the two headers, as written; "" when absent.
+	Language, Country string
+	Texts             []Input
+	Unreadable        int
+	KeptAtProvider    bool
+	Reasoning         bool
+	Searched          []string // never changed, searched: readable reasoning, and numbers in members nobody knows
+	Metadata          []string // the values of the metadata headers, searched as Searched
+	Identifiers       []Identifier
+	Fallbacks         bool // other models than the one named may answer
+	Unprotectable     bool // the body could not be read for protection
 }
 
 // The operations whose texts are known.
