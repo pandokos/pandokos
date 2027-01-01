@@ -191,9 +191,11 @@ func TestHostileTexts(t *testing.T) {
 			}
 			return least
 		}
-		once, twice := took(60_000), took(120_000)
-		if once > 5*time.Second || twice > 5*once/2+20*time.Millisecond {
-			t.Errorf("%s: %v, and %v for twice the text", name, once, twice)
+		// A cost in proportion is 8 times as much for the longer text and one that grows with its square is 64 times:
+		// the bound is far from both, for a machine that is busy during one of the two.
+		short, longer := took(30_000), took(240_000)
+		if short > 5*time.Second/2 || longer > 24*short+20*time.Millisecond {
+			t.Errorf("%s: %v, and %v for 8 times the text", name, short, longer)
 		}
 	}
 }
