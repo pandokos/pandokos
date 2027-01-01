@@ -39,6 +39,12 @@ class Canonical(unittest.TestCase):
         self.one(phone, ["+39 342 0001234", "+393420001234"], None, "+393420001234")
         self.one(phone, ["342 000 1234"], None, None)
 
+    def test_a_phone_with_an_extension_has_none(self):
+        phone = next(r for r in RULES.values() if r.kind == "phone")
+        self.one(phone, ["+1 650-253-0000"], None, "+16502530000")
+        self.one(phone, ["+1 650-253-0000 ext. 111", "+1 650-253-0000 ext. 222", "+1 650-253-0000 x222"], None, None)
+        self.one(phone, ["342 000 1234 int. 12"], "IT", None)
+
     def test_iban_and_card(self):
         iban = "IT60X0542811101000000123456"  # the example of the register of IBAN
         ways = [iban, iban.lower(), " ".join(iban[i:i + 4] for i in range(0, len(iban), 4)), "-".join((iban[:2], iban[2:])),
