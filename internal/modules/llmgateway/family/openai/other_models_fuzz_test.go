@@ -61,7 +61,7 @@ func setAt(v []byte, path string) []json.RawMessage {
 }
 
 // checkOtherModels is the invariant of an accepted body: no listed place holds a value other than null, and no tool
-// that the provider or a router runs has a model.
+// that the provider or a router runs has a model; an image tool may have the one that makes the images.
 func checkOtherModels(t *testing.T, operation string, in []byte) {
 	t.Helper()
 	for _, path := range OtherModelMembers {
@@ -90,6 +90,9 @@ func checkTools(t *testing.T, tools []json.RawMessage) {
 		}
 		if !ran {
 			continue
+		}
+		if len(setAt(tool, "svg.model")) != 0 {
+			t.Fatalf("accepted with a tool that names the model of an SVG: %s", tool)
 		}
 		if !images {
 			for _, path := range []string{"model", "parameters.model", "parameters.analysis_models"} {
