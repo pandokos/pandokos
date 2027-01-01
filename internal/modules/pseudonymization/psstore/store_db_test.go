@@ -26,7 +26,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/queries"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 	"github.com/pandokos/pandokos/test/dbtest"
@@ -688,44 +687,6 @@ func TestBoundToItsRowScopeAndTenant(t *testing.T) {
 	}
 }
 
-// insertV07 adds to a scope an entry as v0.7 wrote it: the first form of the sealed value, and the index made with
-// the message of v0.7 over the key v0.7 computed.
-func (b *bed) insertV07(s *Store, tid tenant.ID, name string, ref scope.Ref, key, shown string) {
-	b.t.Helper()
-	var scopeID queries.UUID
-	if err := b.d.SharedSuper(b.t).QueryRow(b.ctx, `SELECT id FROM pandokos.pseudonymization_scope WHERE tenant_id = $1::uuid AND name = $2`,
-		tid.String(), name).Scan(&scopeID); err != nil {
-		b.t.Fatal(err)
-	}
-	// The head of a plaintext and the message of the index, written out.
-	number := strconv.Itoa(ref.Number)
-	plain := "\x01" + string(ref.Kind) + "\x00\x00" + number + "\x00--\x00" + shown
-	message := "\x01" + string(scopeID.Bytes[:]) + string(ref.Kind) + "\x00\x00--\x00" + key
-	id := uuidOf("00000000-0000-4000-8000-" + strconv.Itoa(100000000000+ref.Number))
-	err := s.db.WithTenant(b.ctx, tid, func(ctx context.Context, tx store.Tx) error {
-		batch, err := s.seal(ctx, tx, tid, []vault.Value{{RecordID: id.String(), Plaintext: []byte(plain), Index: []byte(message)}})
-		if err != nil {
-			return err
-		}
-		q := queries.New(tx)
-		role := ""
-		if ref.Kind == scope.KindName {
-			role = "given"
-		}
-		return q.InsertEntries(ctx, queries.InsertEntriesParams{TenantID: uuidOf(tid.String()), ScopeID: scopeID,
-			ID: []queries.UUID{id}, Kind: []string{string(ref.Kind)}, Label: []string{""}, Number: []int32{int32(ref.Number)}, //nolint:gosec // small
-			Role: []string{role}, AsNumber: []bool{false}, Part: []bool{false}, KeyVersion: batch.KeyVersion,
-			Lookup: [][]byte{batch.Values[0].Fingerprint}, Sealed: [][]byte{batch.Values[0].Sealed}})
-	})
-	if err != nil {
-		b.t.Fatal(err)
-	}
-	b.exec(`UPDATE pandokos.pseudonymization_scope SET entries = entries + 1, version = version + 1 WHERE id = $1`, scopeID)
-	b.exec(`INSERT INTO pandokos.pseudonymization_counter (tenant_id, scope_id, series, last) VALUES ($1::uuid, $2, $3, $4)
-		ON CONFLICT (tenant_id, scope_id, series) DO UPDATE SET last = greatest(pseudonymization_counter.last, excluded.last)`,
-		tid.String(), scopeID, string(ref.Kind), ref.Number)
-}
-
 // value protects a text that is one value of a kind, found by the recognizer with no canonical form.
 func (b *bed) value(s *Store, tid tenant.ID, name string, kind scope.Kind, text string) string {
 	b.t.Helper()
@@ -749,36 +710,13 @@ func (b *bed) value(s *Store, tid tenant.ID, name string, kind scope.Kind, text 
 	return out
 }
 
-// TestT2794 is T-2794: a scope of v0.7 holds a phone under the key v0.7 computed. A new text whose key is that one is stored
-// beside it and not refused by the index, the stored value is found in its writing, and two calls at once that store
-// one value give one row.
+// TestT2794 is T-2794: two calls at once that store one value give one row.
 func TestT2794(t *testing.T) {
 	t.Parallel()
 	b := newBed(t)
 	s := b.store()
-	tid := b.tenant("v07")
+	tid := b.tenant("index")
 	b.protect(s, tid, "contact-1", word())
-	// The key of v0.7 dropped the Italian prefix; an entry of a kind with a canonical form now has another.
-	const stored, national = "+39 342 000 1234", "342 000 1234"
-	b.insertV07(s, tid, "contact-1", scope.Ref{Kind: scope.KindPhone, Number: 1}, "3420001234", stored)
-
-	again := b.value(s, tid, "contact-1", scope.KindPhone, "+39.342.000.1234")
-	if again != "<PHONE_1>" {
-		t.Errorf("the stored value in another writing: %s", again)
-	}
-	other := b.value(s, tid, "contact-1", scope.KindPhone, national)
-	if other != "<PHONE_2>" {
-		t.Errorf("a text with the key of v0.7: %s", other)
-	}
-	if got := b.restore(s, tid, "contact-1", again+" "+other); got != stored+" "+national {
-		t.Errorf("restored %q", got)
-	}
-	if err := erase(b.ctx, s, tid, "contact-1", scope.Selector{Values: []scope.Value{{Text: stored}, {Text: national}}}); err != nil {
-		t.Fatal(err)
-	}
-	if n := b.count(`SELECT count(*)::int FROM pandokos.pseudonymization_entry WHERE kind = 'phone'`); n != 0 {
-		t.Errorf("%d phones after the erasure", n)
-	}
 
 	s.noLock = true
 	var wg sync.WaitGroup
@@ -1004,8 +942,7 @@ func TestCheckOfAMove(t *testing.T) {
 		}
 		return CheckSecrets(dir, tid.String(), open)
 	}
-	b.insertV07(s, tid, "contact-1", scope.Ref{Kind: scope.KindPhone, Number: 1}, "3420001234", "+39 342 000 1234")
-	if n, err := check(); err != nil || n != 3 {
+	if n, err := check(); err != nil || n != 2 {
 		t.Errorf("%d entries opened: %v", n, err)
 	}
 

@@ -20,9 +20,7 @@ import (
 )
 
 const (
-	// The forms of v0.7, read and never written: plainText holds the text to restore; plainKeyed holds a key too.
-	plainText, plainKeyed = 0x01, 0x02
-	// plainNatured is the form written: a byte of flags, the key when the text does not give it back, the text.
+	// plainNatured is the form of a sealed value: a byte of flags, the key when the text does not give it back, the text.
 	plainNatured = 0x03
 	// The flags: the value is compared as written; a key follows.
 	flagAsWritten, flagKeyed = 0x01, 0x02
@@ -49,9 +47,9 @@ func (t rowToken) marks() []byte {
 	return m
 }
 
-// head is the part of a plaintext that names the token.
-func (t rowToken) head(version byte) []byte {
-	b := []byte{version}
+// head is the part of a plaintext that names its form and the token.
+func (t rowToken) head() []byte {
+	b := []byte{plainNatured}
 	b = append(append(b, t.kind...), 0)
 	b = append(append(b, t.label...), 0)
 	b = append(strconv.AppendInt(b, int64(t.number), 10), 0)
@@ -70,16 +68,6 @@ func keyFrom(kind scope.Kind, mode canon.Mode, asWritten bool, text string) stri
 	return scope.KeyAs(mode, asWritten, text)
 }
 
-// writtenByV07 says whether a row of v0.7 is a given value. v0.7 dropped the separators of these five kinds and of
-// no other; a row of its forms is compared as it compared it. Only stored rows are read this way.
-func writtenByV07(kind scope.Kind) (given bool) {
-	switch kind {
-	case scope.KindPhone, scope.KindTaxCode, scope.KindIBAN, scope.KindCard, scope.KindVAT, scope.KindName:
-		return true
-	}
-	return false
-}
-
 // plaintext is what is sealed for an entry.
 func plaintext(t rowToken, mode canon.Mode, asWritten bool, key, shown string) []byte {
 	var flags byte
@@ -90,7 +78,7 @@ func plaintext(t rowToken, mode canon.Mode, asWritten bool, key, shown string) [
 	if keyed {
 		flags |= flagKeyed
 	}
-	b := append(t.head(plainNatured), flags)
+	b := append(t.head(), flags)
 	if keyed {
 		b = append(binary.AppendUvarint(b, uint64(len(key))), key...)
 	}
@@ -100,26 +88,13 @@ func plaintext(t rowToken, mode canon.Mode, asWritten bool, key, shown string) [
 // bound reads a plaintext and compares the token it holds with that of the row. It gives the key, the text to
 // restore and whether the value is compared as written.
 func bound(t rowToken, mode canon.Mode, plain []byte) (key, shown string, asWritten, ok bool) {
-	if len(plain) == 0 {
-		return "", "", false, false
-	}
-	rest, ok := bytes.CutPrefix(plain, t.head(plain[0]))
-	if !ok {
+	rest, ok := bytes.CutPrefix(plain, t.head())
+	if !ok || len(rest) == 0 || rest[0]&^(flagAsWritten|flagKeyed) != 0 {
 		return "", "", false, false
 	}
 	kind := scope.Kind(t.kind)
-	keyed := false
-	switch plain[0] {
-	case plainText, plainKeyed:
-		keyed, asWritten = plain[0] == plainKeyed, !writtenByV07(kind)
-	case plainNatured:
-		if len(rest) == 0 || rest[0]&^(flagAsWritten|flagKeyed) != 0 {
-			return "", "", false, false
-		}
-		keyed, asWritten, rest = rest[0]&flagKeyed != 0, rest[0]&flagAsWritten != 0, rest[1:]
-	default:
-		return "", "", false, false
-	}
+	keyed := rest[0]&flagKeyed != 0
+	asWritten, rest = rest[0]&flagAsWritten != 0, rest[1:]
 	// A scope that keeps the writing has one way of comparing, and so has token-shaped input.
 	asWritten = asWritten || mode == canon.Exact || kind == scope.KindText
 	from := ""
@@ -135,15 +110,12 @@ func bound(t rowToken, mode canon.Mode, plain []byte) (key, shown string, asWrit
 	if !keyed {
 		from = shown
 	}
-	// A number with a sign is not the number without it, in a row of v0.7 too.
-	asWritten = asWritten || t.asNumber && scope.SignedNumber(from)
 	return keyFrom(kind, mode, asWritten, from), shown, asWritten, true
 }
 
 // lookupMessage is the message whose fingerprint is the blind index of an entry: the scope is in it, so that one
-// value has another index in another scope. The message of v0.7 began with 0x01 and was made over other keys: with
-// another first byte a new index never equals an old one, and no row of v0.7 is rewritten. A value as written and a
-// given one with the same key are two entries, and have two indexes.
+// value has another index in another scope. A value as written and a given one with the same key are two entries, and
+// have two indexes.
 func lookupMessage(scopeID [16]byte, t rowToken, asWritten bool, key string) []byte {
 	b := append([]byte{0x03}, scopeID[:]...)
 	b = append(append(b, t.kind...), 0)
