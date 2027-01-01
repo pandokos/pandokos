@@ -65,6 +65,18 @@ class Load(unittest.TestCase):
         self.fails("countries/IT/rules.toml", lambda p: append(p, '\n[[rules]]\nname = "x"\nkind = "horoscope"\nshapes = ["x"]\n'))
         self.fails("countries/IT/measured.toml", lambda p: p.write_text('[it]\nkinds = ["horoscope"]\n', encoding="utf-8"))
 
+    def test_a_folder_whose_name_is_not_a_code(self):
+        for parent, name in (("countries", "Italy"), ("countries", "it"), ("languages", "IT"), ("languages", "english")):
+            with self.subTest(folder=f"{parent}/{name}"):
+                self.fails(f"{parent}/{name}", Path.mkdir)
+
+    def test_a_file_that_a_module_does_not_know(self):
+        for file in ("countries/IT/measures.toml", "languages/it/firsts.txt"):
+            with self.subTest(file=file):
+                folder, _, name = file.rpartition("/")
+                self.fails(file, lambda p: p.write_text("", encoding="utf-8"), named=name)
+                self.fails(file, lambda p: p.write_text("", encoding="utf-8"), named=folder)
+
     def test_lists_of_a_language_are_three_or_none(self):
         for present in (("first.txt",), ("first.txt", "last.txt")):
             with self.subTest(present=present), copy() as folder:

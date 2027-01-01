@@ -26,6 +26,8 @@ NAMED = r"(?<=\b(?:%s)\D{0,30})"
 PIECES = {"{B}": r"(?:(?<![^\W_])|(?<=%[0-9A-Fa-f]{2}))", "{E}": r"(?![^\W_])",
           "{S}": "(?:\r\n|[.\\- \t\n\r\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000])"}
 NATIONAL = ("tax_code", "vat", "identity_document")  # the kinds that exist only with a country, and are also id_code
+# The codes of languages and countries, as a request gives them and as the folders of the modules are named.
+CODES = {"language": re.compile(r"[a-z]{2,3}"), "country": re.compile(r"[A-Z]{2}")}
 
 
 class Broken(ValueError):
@@ -45,9 +47,9 @@ def _file(root, path):
 
 
 def _known(table, *keys):
-    """table, once it has no key but these."""
+    """table, once it has no key, or a set of names no name, but these."""
     if unknown := set(table) - set(keys):
-        raise ValueError(f"unknown key {sorted(unknown)}")
+        raise ValueError(f"unknown {sorted(unknown)}")
     return table
 
 
@@ -179,6 +181,17 @@ class Language:
         return any(key(word) in names for names in (self.first, self.last, self.common))
 
 
+def _folders(root, parent, code, *files):
+    """The folders of the modules of one sort, once each is named by a code and holds no other file than these."""
+    folders = sorted(p for p in (root / parent).iterdir() if p.is_dir())
+    for folder in folders:
+        with _file(root, folder):
+            if not CODES[code].fullmatch(folder.name):
+                raise ValueError(f"the name is not a code of a {code}")
+            _known({p.name for p in folder.iterdir()}, *files)
+    return folders
+
+
 class Modules:
     def __init__(self, folder):
         folder = Path(folder)
@@ -186,12 +199,13 @@ class Modules:
         with _file(folder, names):
             self.names = _toml(names, "particles")
             particles = frozenset(self.names["particles"].split())
-        countries = sorted(p for p in (folder / "countries").iterdir() if p.is_dir())
+        countries = _folders(folder, "countries", "country", "rules.toml", "measured.toml", "NOTICE.md")
         self.countries = [c.name for c in countries]
         self.every = [PHONE, *_rules(folder, folder / "international" / "rules.toml"),
                       *(r for c in countries for r in _rules(folder, c / "rules.toml", c.name))]
         self.languages = {}
-        for language in sorted(p for p in (folder / "languages").iterdir() if p.is_dir()):
+        for language in _folders(folder, "languages", "language", "words.toml", "first.txt", "last.txt", "common.txt",
+                                 "SOURCES.md"):
             with _file(folder, language / "words.toml"):
                 _toml(language / "words.toml", "titles", "suffixes")
             with _file(folder, language):

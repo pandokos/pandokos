@@ -92,7 +92,7 @@ def _constant(_):
 
 
 # What a name of a kind, a language or a country looks like. One that does not is not a name, and is not repeated.
-NAMES = {"kinds": re.compile(r"[a-z][a-z_]{0,39}"), "language": re.compile(r"[a-z]{2,3}"), "country": re.compile(r"[A-Z]{2}")}
+NAMES = {"kinds": re.compile(r"[a-z][a-z_]{0,39}"), **modules.CODES}
 MEMBERS = {"texts", "language", "country", "kinds", "candidates", "timeout_ms"}
 
 
