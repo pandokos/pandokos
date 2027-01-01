@@ -3,7 +3,7 @@ id: SPRINT-17.1
 title: The new recognizer
 epic: EPIC-17
 release: v1.0
-status: in-progress
+status: done
 design: proposed 2026-12-31
 ---
 
