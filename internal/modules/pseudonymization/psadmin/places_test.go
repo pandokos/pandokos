@@ -3,6 +3,7 @@ package psadmin
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -86,15 +87,16 @@ func TestProtectLanguageAndCountry(t *testing.T) {
 // cannot be checked as a recognizer that is down.
 func TestProtectUnlisted(t *testing.T) {
 	t.Parallel()
-	s, _, r := recognized(t, true, nil)
+	s, _, _ := recognized(t, true, nil)
 	for member, given := range map[string][2]string{"language": {"xx", ""}, "country": {"", "XX"}} {
 		_, err := protecting(s, given[0], given[1], "a text")
 		refusedWith(t, member, err, 400, adminapi.ProblemCodeInvalidRequest)
-		if re, ok := err.(*adminapi.RequestError); !ok || !slices.ContainsFunc(re.Fields, func(f adminapi.FieldError) bool { return f.Field == member }) {
+		var re *adminapi.RequestError
+		if !errors.As(err, &re) || !slices.ContainsFunc(re.Fields, func(f adminapi.FieldError) bool { return f.Field == member }) {
 			t.Errorf("%s is not named: %v", member, err)
 		}
 	}
-	s, _, r = recognized(t, false, nil)
+	s, _, r := recognized(t, false, nil)
 	_, err := protecting(s, "it", "", "a text")
 	refusedWith(t, "no catalogue", err, 503, adminapi.ProblemCodeRecognizerUnavailable)
 	if n := len(r.Asked()); n != 0 {
