@@ -240,7 +240,7 @@ func TestUpgrade0057(t *testing.T) {
 		if got := plain(changed(after, before)); !slices.Equal(got, plain(slices.Clone(gone[2:4]))) {
 			t.Errorf("new or changed:\n%s", strings.Join(got, "\n"))
 		}
-		for _, tbl := range []string{"tenant", "pseudonymization_policy", "pseudonymization_entry"} {
+		for _, tbl := range []string{"tenant", "pseudonymization_policy", "pseudonymization_entry", "pseudonymization_counter"} {
 			if !slices.Contains(after, "security "+tbl+" true true") {
 				t.Errorf("row security of %s is not forced", tbl)
 			}
@@ -336,7 +336,6 @@ func TestUpgrade0057(t *testing.T) {
 		scope := a.scope(tid)
 		a.must(`INSERT INTO pandokos.pseudonymization_scope (tenant_id, name_lookup, restore, erased_at)
 			VALUES ($1::uuid, decode(repeat('11', 16), 'hex'), 'normalized', now())`, id)
-		a.must(`INSERT INTO pandokos.pseudonymization_counter (tenant_id, scope_id, series, last) VALUES ($1::uuid, $2::uuid, 'iban', 3)`, id, scope)
 		a.must(`INSERT INTO pandokos.pseudonymization_person (tenant_id, scope_id, external_id, number) VALUES ($1::uuid, $2::uuid, 'person-1', 1)`, id, scope)
 		account := a.d.SeedServiceAccount(t, tid, "exempt")
 		a.must(`INSERT INTO pandokos.pseudonymization_binding (tenant_id, service_account_id, exempt) VALUES ($1::uuid, $2::uuid, true)`, id, account)
@@ -347,6 +346,33 @@ func TestUpgrade0057(t *testing.T) {
 		}
 		if got := a.rows(); got != rows {
 			t.Errorf("the rows changed:\n%s\nwere\n%s", got, rows)
+		}
+	})
+
+	t.Run("no number of 0.x is issued again", func(t *testing.T) {
+		t.Parallel()
+		a := newAt56(t)
+		tid := a.tenant("up57-numbers")
+		used := a.scope(tid)
+		// The label DATE was free in 0.x and is that of a kind in 1.0; IBAN was that of a kind and is free.
+		a.must(`INSERT INTO pandokos.pseudonymization_counter (tenant_id, scope_id, series, last)
+			SELECT $1::uuid, $2::uuid, series, last FROM (VALUES ('name', 2), ('iban', 3), ('other:DATE', 5), ('other:BADGE', 1)) v (series, last)`,
+			tid.String(), used)
+		a.must(`INSERT INTO pandokos.pseudonymization_scope (tenant_id, name, restore) VALUES ($1::uuid, 'never-used', 'normalized')`, tid.String())
+		if err := a.apply(); err != nil {
+			t.Fatal(err)
+		}
+		want := []string{"iban 5", "other:BADGE 5", "other:DATE 5", "other:IBAN 5"}
+		for _, k := range entryKinds {
+			if k != "other" {
+				want = append(want, k+" 5")
+			}
+		}
+		slices.Sort(want)
+		got := a.lines(`SELECT series || ' ' || last FROM pandokos.pseudonymization_counter`)
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("the last numbers are %v, want %v", got, want)
 		}
 	})
 
