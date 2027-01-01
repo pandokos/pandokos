@@ -60,3 +60,45 @@ func TestSignsOfANewValue(t *testing.T) {
 		t.Errorf("%q %v", out, err)
 	}
 }
+
+// The signs at the ends of a declared name go into its place as those of any value do, and of more signs than one those
+// that the text has beside it.
+func TestSignsOfAName(t *testing.T) {
+	b := newBox(t, scope.Options{})
+	if _, err := b.register(scope.Person{ID: "a", Names: []scope.Name{{Text: "@sofi_85"}}, Phones: []string{"(+39) 342 0001234"},
+		TaxCodes: []string{"ZX 12 (b)."}},
+		scope.Person{ID: "b", Names: []scope.Name{{Text: "_leo99_"}}},
+		scope.Person{ID: "c", Names: []scope.Name{{Given: "@Zeno1", Family: "Zaro2!"}}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		before, found, after string
+		kind                 scope.Kind
+		want                 string
+	}{
+		{"ciao @", "sofi_85", ", ok", scope.KindName, "ciao <PERSON_1:NAME_2>, ok"},
+		{"ciao ", "sofi_85", "", scope.KindName, "ciao <PERSON_1:NAME_2>"},
+		{"_", "leo99", "_", scope.KindName, "<PERSON_3:NAME_4>"},
+		{"", "leo99", "_", scope.KindName, "<PERSON_3:NAME_4>"},
+		{"+", "39 342 0001234", "", scope.KindPhone, "<PHONE_1>"},
+		{"(+", "39) 342 0001234", "", scope.KindPhone, "<PHONE_1>"},
+		{"(", "+39 342 0001234", "", scope.KindPhone, "<PHONE_1>"},
+		{"[", "+39 342 0001234", "]", scope.KindPhone, "[<PHONE_1>]"},
+		{"", "ZX 12 (b", ") e", scope.KindTaxCode, "<TAXCODE_1> e"},
+		{"", "ZX 12 (b", "). E", scope.KindTaxCode, "<TAXCODE_1> E"},
+	} {
+		text := c.before + c.found + c.after
+		f := scope.Found{Start: len(c.before), End: len(c.before) + len(c.found), Kind: c.kind, Given: true}
+		if c.kind == scope.KindName {
+			f.NameRun = 1
+		}
+		expect(t, text, b.found(text, f), c.want)
+	}
+	// The words of a person: the signs before the first and after the last, each written once.
+	const text = "@Zeno1 Zaro2!!"
+	expect(t, text, b.found(text, scope.Found{Start: 1, End: 6, Kind: scope.KindName, NameRun: 1},
+		scope.Found{Start: 7, End: 12, Kind: scope.KindName, NameRun: 1}), "<PERSON_5:NAME_6 SURNAME_7>!")
+	const apart = "@Zeno1, Zaro2!"
+	expect(t, apart, b.found(apart, scope.Found{Start: 1, End: 6, Kind: scope.KindName, NameRun: 1},
+		scope.Found{Start: 8, End: 13, Kind: scope.KindName, NameRun: 2}), "<NAME_6>, <SURNAME_7>")
+}

@@ -94,7 +94,7 @@ func TestGivenValues(t *testing.T) {
 	}
 	expect(t, "canonical", b.one("342 000 1234", place(scope.KindPhone, "+393420001234", false)), "<PHONE_1>")
 
-	// Found first: the canonical form is the key, and the writing is another.
+	// Found first: the canonical form is the key, and the writing is what is looked for.
 	b = newBox(t, scope.Options{})
 	const national, e164 = "342 000 1234", "+393420001234"
 	expect(t, "found", b.one(national, place(scope.KindPhone, e164, false)), "<PHONE_1>")
@@ -106,8 +106,8 @@ func TestGivenValues(t *testing.T) {
 		}
 		keys = append(keys, v.Key)
 	}
-	slices.Sort(keys)
-	if want := []string{"3420001234", "393420001234"}; !slices.Equal(keys, want) {
+	// Looked for by what was written alone: the canonical form would find it beside a sign that it restores without.
+	if want := []string{"3420001234"}; !slices.Equal(keys, want) {
 		t.Errorf("looked for %q, want %q", keys, want)
 	}
 	if _, err := b.register(scope.Person{ID: "a", Phones: []string{"+39 (342) 000-1234"}}); err != nil {

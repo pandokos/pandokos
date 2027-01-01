@@ -87,8 +87,10 @@ func TestSimilarLinks(t *testing.T) {
 	oneLike(t, s, "Giovani", 0) // stored
 	oneLike(t, s, "Giovan", 0)  // one slip from the linked word alone
 	oneLike(t, s, "Giovanno", 1)
+	oneLike(t, s, "Giovanii", 1) // one slip from the word and from the linked one, which is the same entry
 	s.Apply(scope.Plan{Cleared: []int{2}})
 	oneLike(t, s, "Giovan", 2)
+	oneLike(t, s, "Giovanii", 0) // two words now
 	// A link to a word the scope no longer has is no link.
 	s = wordsOf("Giovanni")
 	s.Apply(scope.Plan{Entries: []scope.NewEntry{{Kind: scope.KindName, Number: 2, AliasOf: 9, Key: "filippa", Shown: "Filippa"}}})

@@ -49,8 +49,7 @@ func TestDeclaredNames(t *testing.T) {
 		scope.Found{Start: 6, End: 13, Kind: scope.KindName, NameRun: 1}), "<NAME_4> <SURNAME_5>")
 }
 
-// TestDeclaredAgain is T-2784: a person declared again takes the new words, and keeps as their own those they had
-// that a name declared now holds, so that erasing the person erases them.
+// TestDeclaredAgain is T-2784: a person declared again takes the new words in place of those they had.
 func TestDeclaredAgain(t *testing.T) {
 	b := newBox(t, scope.Options{})
 	// Names as v0.7 stored them: one word each.
@@ -73,9 +72,9 @@ func TestDeclaredAgain(t *testing.T) {
 	expect(t, "the old form is no longer a name", b.found("Paolo De Luca",
 		scope.Found{Start: 0, End: 5, Kind: scope.KindName, NameRun: 1},
 		scope.Found{Start: 6, End: 13, Kind: scope.KindName, NameRun: 1}), "<NAME_2> <NAME_3>")
-	// Zeno is in no name declared now: it is no longer the person's.
-	if rep := b.erase(scope.Selector{People: []string{"a"}}); rep.Entries != 3 {
-		t.Errorf("%d entries erased with the person, want 3", rep.Entries)
+	// Only what is declared now is the person's.
+	if rep := b.erase(scope.Selector{People: []string{"a"}}); rep.Entries != 1 {
+		t.Errorf("%d entries erased with the person, want 1", rep.Entries)
 	}
 }
 

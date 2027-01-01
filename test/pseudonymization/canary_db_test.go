@@ -168,7 +168,7 @@ func (c canaries) absent(t *testing.T, w *world, bodies []string) {
 	}
 }
 
-// T-1951: the canary of the normal working.
+// T-1951, T-2801: the canary of the normal working.
 func TestCanary(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t).detecting(t)

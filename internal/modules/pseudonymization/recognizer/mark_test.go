@@ -11,8 +11,8 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 )
 
-// TestAskMark is T-2788 as far as the request goes: each candidate says its mark; a similar one is sent only for a
-// language the catalogue held says similar for; a question over a limit is refused whole.
+// TestAskMark is T-2788 as far as the request goes: each candidate says its mark; a question over a limit is refused
+// whole. That a similar one is asked about only in a language with lists is for the caller, which makes the question.
 func TestAskMark(t *testing.T) {
 	ctx := context.Background()
 	f := newStub(t)
@@ -37,13 +37,6 @@ func TestAskMark(t *testing.T) {
 			t.Errorf("%s: sent", name)
 		}
 	}
-	refused("no catalogue held", asked("it", recognizer.Similar))
-	if _, err := c.Info(ctx); err != nil {
-		t.Fatal(err)
-	}
-	refused("no language", asked("", recognizer.Similar))
-	refused("a language without similar", asked("nl", recognizer.Known, recognizer.Similar))
-	refused("a language not listed", asked("fr", recognizer.Similar))
 	refused("a mark that is none", asked("it", recognizer.Similar+1))
 
 	f.set(func(r *stub) { r.answer = replyOf(digestA, `{"findings":[],"verdicts":["name","misspelled"]}`) })

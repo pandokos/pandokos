@@ -32,7 +32,7 @@ func TestLettersOfEveryCharacter(t *testing.T) {
 	}
 }
 
-// TestFilterSkipsNothingHeld: no text in which the search finds a value is left out before it, for values and texts of
+// TestFilterSkipsNothingHeld is T-2796: no text in which the search finds a value is left out before it, for values and texts of
 // every kind and in both modes.
 func TestFilterSkipsNothingHeld(t *testing.T) {
 	const seed = 20

@@ -749,7 +749,7 @@ func (b *bed) value(s *Store, tid tenant.ID, name string, kind scope.Kind, text 
 	return out
 }
 
-// TestT2794: a scope of v0.7 holds a phone under the key v0.7 computed. A new text whose key is that one is stored
+// TestT2794 is T-2794: a scope of v0.7 holds a phone under the key v0.7 computed. A new text whose key is that one is stored
 // beside it and not refused by the index, the stored value is found in its writing, and two calls at once that store
 // one value give one row.
 func TestT2794(t *testing.T) {

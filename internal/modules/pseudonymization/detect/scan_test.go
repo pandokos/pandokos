@@ -9,7 +9,7 @@ import (
 // TestTerms is T-2790 for terms: a term is a value that the tenant gave, and an occurrence of it is found as a
 // declared value is.
 func TestTerms(t *testing.T) {
-	with := []func(*policy.Policy){terms("TT", "Citt\u00e0 Alta", "ORD 2024", "C++", "Acme S.p.A.")}
+	with := []func(*policy.Policy){terms("TT", "Citt\u00e0 Alta", "ORD 2024", "C++", "Acme S.p.A.", "A%20B1")}
 	play(t, []scene{
 		{what: "capitals, accents and white space", with: with, text: "in CITTA \n alta",
 			wants: []want{labelled("TT", "CITTA \n alta")}},
@@ -18,6 +18,7 @@ func TestTerms(t *testing.T) {
 		{what: "not across four characters", with: with, text: "ORD -- 2024"},
 		{what: "signs of a term without a digit", with: with, text: "c, C+ e c++", wants: []want{labelled("TT", "c++")}},
 		{what: "every sign counts", with: with, text: "Acme SpA, Acme S p A"},
+		{what: "a percent escape", with: with, text: "x?q=a%20b1", wants: []want{labelled("TT", "a%20b1")}},
 		{what: "as it is written", with: with, text: "Acme s.p.a.", wants: []want{labelled("TT", "Acme s.p.a.")}},
 	})
 }

@@ -201,6 +201,24 @@ func TestSimilarInTwoTexts(t *testing.T) {
 		"<SURNAME_3>", `{"a":"x <SURNAME_3>"}`)
 }
 
+// T-2789: where the recognizer says once that a word is a name, the call makes no link: the word is its own entry at
+// every place, whichever is met first and whether a finding holds it or not.
+func TestSimilarJudgedANameOnce(t *testing.T) {
+	for _, texts := range [][]string{{"Barbier", "BARBIER"}, {"BARBIER", "Barbier"}, {"Barbier e BARBIER"}} {
+		for _, marks := range [][]marked{nil, {person("Barbier")}} {
+			got := judged(t, &double{marks: marks, misspelled: []string{"Barbier"}}, ruled(t, named), enrico(t), "it", texts...)
+			for _, text := range got.texts {
+				if text != "<NAME_4>" && text != "<NAME_4> e <NAME_4>" {
+					t.Errorf("%q: sent %q", texts, text)
+				}
+			}
+			if len(got.Scope.SimilarWords) != 0 || len(got.Plan.Entries) != 1 || got.Plan.Entries[0].AliasOf != 0 {
+				t.Errorf("%q: a link", texts)
+			}
+		}
+	}
+}
+
 // A similar word is judged place by place, as a known one is: where it is no name it stays, whatever it is elsewhere.
 func TestSimilarPlaceByPlace(t *testing.T) {
 	for _, c := range []struct {
@@ -237,6 +255,8 @@ func TestNoSimilarCandidate(t *testing.T) {
 			scope.Person{ID: "q", Emails: []string{"barbier@example.org"}}), ruled(t, nil)},
 		{"a token", "it", "<PERSON_9>", registered(t, named1("p", scope.Name{Family: "Persona"})), ruled(t, nil)},
 		{"an escape before it", "it", `c:\users\Barbieri`, enrico(t), ruled(t, nil)},
+		{"an escape in its text", "it", `c:\tmp ha scritto Barbier`, enrico(t), ruled(t, nil)},
+		{"an escape left in a document", "it", `{"a":"c:\\tmp ha scritto Barbier"}`, enrico(t), ruled(t, nil)},
 	} {
 		d := &double{misspelled: []string{"Barbier", "arbieri"}}
 		judged(t, d, c.rules, c.v, c.language, c.text)

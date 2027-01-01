@@ -7,7 +7,7 @@ import (
 )
 
 // A given value that is also what the recognizer finds, with signs at its ends, is the value as it was found: its
-// place is that of the value known, and what is stored and restored has the signs.
+// place is that of the finding, and what is stored and restored has the signs.
 func TestKnownValueFoundWithSigns(t *testing.T) {
 	const text = "chiamate il numero +39 333 000 1234."
 	found := marking(verified(of("phone", "+39 333 000 1234"), "+393330001234"))
@@ -16,7 +16,7 @@ func TestKnownValueFoundWithSigns(t *testing.T) {
 		t.Fatalf("%d findings", len(got[0]))
 	}
 	f := got[0][0]
-	if place := views[0].Text()[f.Start:f.End]; place != "39 333 000 1234" || f.Written != "+39 333 000 1234" {
+	if place := views[0].Text()[f.Start:f.End]; place != "+39 333 000 1234" || f.Written != "+39 333 000 1234" {
 		t.Errorf("place %q, written %q", place, f.Written)
 	}
 }
