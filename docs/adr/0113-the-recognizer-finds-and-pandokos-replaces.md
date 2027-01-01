@@ -5,7 +5,7 @@
 
 Amends [ADR 0102](0102-the-recognizer-a-second-container-its-contract-the-model-and-how-it-was-chosen.md). Requirement
 PSN-12; sprint 17.1. Records the [recognition design](../../planning/proposals/recognition-design.md). The contract is
-[version 2](../reference/recognizer-contract-v2.md). **Pandokos does not use it yet**: the release that ships today, and
+[version 2](../reference/recognizer-contract.md). **Pandokos does not use it yet**: the release that ships today, and
 the binary, speak version 1.
 
 ## Context
@@ -60,7 +60,7 @@ model also read it worse than reading it directly: on average over five language
 - The model is young. Its revision is pinned, and it is built from files taken by sum.
 - The lists of names cannot be made again. A list is changed by publishing a new archive.
 - The limit of a request falls from 60,000 characters to 20,000, so that a request at the limit can be answered within
-  the default time: see [the contract](../reference/recognizer-contract-v2.md#limits-and-time).
+  the default time: see [the contract](../reference/recognizer-contract.md#limits-and-time).
 
 ## Alternatives considered
 

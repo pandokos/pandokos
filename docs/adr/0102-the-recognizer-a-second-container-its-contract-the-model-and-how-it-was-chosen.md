@@ -21,7 +21,7 @@ most often.
 1. **A separate process in a second image, optional and without state**: no database, key or tenant, and no file
    written. It is not a module and never calls the kernel. Without it everything else works, and an installation that
    does not configure it is unchanged.
-2. **A small contract**, [version 1](../reference/recognizer-contract.md): two operations with the version in the
+2. **A small contract**, version 1: two operations with the version in the
    path, positions in Unicode code points, three kinds (`person`, `address`, `other`), scores down to a floor, the
    model's name and digest in every answer, limits announced by the recognizer, fixed error codes, and no part of a
    request in any error or log. A minor version may add members to answers and announced optional members to

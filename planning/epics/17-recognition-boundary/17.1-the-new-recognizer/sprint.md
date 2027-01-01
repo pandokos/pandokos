@@ -15,7 +15,7 @@ design: proposed 2026-12-31
   "Step n" below refers to it; "point n" is a row of its table "The points the design did not say".
 - Starting point: the [trial of the contract](../../../../experiments/pseudonymization/contract/README.md) (one server,
   the engine `lean`, the modules as TOML, 59 tests) and the recognizer of v0.7 (`recognizer/`, `test/recognizer/`,
-  [contract version 1](../../../../docs/reference/recognizer-contract.md)).
+  contract version 1).
 - Records it follows: ADR 0018 (supply chain), 0063 (logs), 0102 (the recognizer), 0112 (what 1.0 keeps stable). It
   writes ADR 0113 and ADR 0114.
 
@@ -133,7 +133,7 @@ finding for each word) → `resolve.judge` (verdicts) → `resolve.written` (fin
 ### 5.2 The contract, version 2
 
 JSON over HTTP/1.1, UTF-8. What this section does not name is as in
-[version 1](../../../../docs/reference/recognizer-contract.md): listeners, health paths, `Content-Type` and
+version 1: listeners, health paths, `Content-Type` and
 `Content-Length`, `X-Pandokos-Request-Id`, the times of reading, 256 connections and 32 bodies at one time,
 `Connection: close`, the queue, the form of an error. The paths of version 1 answer `404`.
 

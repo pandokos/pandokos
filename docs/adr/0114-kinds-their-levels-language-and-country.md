@@ -4,7 +4,7 @@
 - Date: 2026-12-31
 
 Requirement PSN-12; sprint 17.1. Follows [ADR 0113](0113-the-recognizer-finds-and-pandokos-replaces.md); the kinds are
-listed in [contract version 2](../reference/recognizer-contract-v2.md#kinds). The recognizer does its part now.
+listed in [contract version 2](../reference/recognizer-contract.md#kinds). The recognizer does its part now.
 **What Pandokos does with it is built in sprint 17.2**, and is marked so below.
 
 ## Context

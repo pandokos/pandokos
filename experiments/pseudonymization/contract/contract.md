@@ -1,6 +1,6 @@
 # The recognizer's contract, version 2 (trial)
 
-What changes from [version 1](../../../docs/reference/recognizer-contract.md), and the full request, answer, description and errors.
+What changes from version 1, and the full request, answer, description and errors.
 Not named here means unchanged: listeners, health, TLS, the reading of the request and its times, the queue, the log. The paths are
 `GET /v2/info` and `POST /v2/analyze`; those of version 1 are gone.
 

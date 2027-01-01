@@ -32,7 +32,7 @@ func TestT2726Info(t *testing.T) {
 	c := start(t, startOptions{})
 	t.Run("the description is a catalogue", func(t *testing.T) {
 		i := c.info(t)
-		if i.Contract != "2.0" || i.Engine.Name != "pandokos-recognizer" || i.Engine.Version != "2.0.0" {
+		if i.Contract != "2.0" || i.Engine.Name != "pandokos-recognizer" || i.Engine.Version != "1.0.0" {
 			t.Errorf("contract %q, engine %+v", i.Contract, i.Engine)
 		}
 		if !digestForm.MatchString(i.Digest) || !digestForm.MatchString(i.Model.Digest) || i.Model.Name != "pii-redactor-base-q8" {

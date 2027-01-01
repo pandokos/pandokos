@@ -26,7 +26,7 @@ import model  # noqa: E402
 import modules  # noqa: E402
 
 CONTRACT = "2.0"
-ENGINE = {"name": "pandokos-recognizer", "version": "2.0.0"}
+ENGINE = {"name": "pandokos-recognizer", "version": "1.0.0"}
 
 
 def _beside(name):
