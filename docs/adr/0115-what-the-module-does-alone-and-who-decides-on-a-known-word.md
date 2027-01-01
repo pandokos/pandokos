@@ -30,8 +30,8 @@ judged by Italian lists, and two places could disagree on what a value is.
    word is replaced. With one configured and down, a call that has a candidate is refused.
 3. **A policy is checked when it is written and again when it is used**, by one function. A kind that the recognizer
    does not list, a national kind with no country, a custom label that became reserved: the policy is refused when
-   written, and its calls are refused when used, with a reason. A policy of version 0.7 that lists `name` or `iban` is
-   refused by the same check. No kind is dropped in silence and no policy is read as another.
+   written, and its calls are refused when used, with a reason. No kind is dropped in silence and no policy is read as
+   another.
 4. **A policy lists its kinds.** A missing list is not "all". Without a policy only known values are replaced.
 5. **Labels follow the language of the call**, never that of a marked part: one call writes one vocabulary, and a value
    has one token in it. There is a label for each of the nineteen kinds in five languages; every one is read back in
@@ -43,10 +43,10 @@ judged by Italian lists, and two places could disagree on what a value is.
    form. The name of a participant is refused also for a person that the recognizer finds. What only the model says of
    another kind refuses nothing. The names of tools, of functions and of their members, and ids such as
    `tool_call_id`, are not read, as in version 0.7: a value there reaches the provider.
-7. **What the vault holds of version 0.7 stays.** No stored row is renamed or rewritten. The kinds `name`, `iban`,
-   `text` and `other` stay in the vault beside the new ones. An `iban` is found, known and restored as before, and no
-   new one is made; a bank account found from now on is `bank_account`, with its own label and numbers. Whether the two
-   become one value is for the upgrade to decide.
+7. **Nothing of version 0.x is read** (maintainer, 2027-01-01: 1.0 has no backward compatibility with 0.x for
+   pseudonymization). The upgrade stops on a database that holds a policy or a stored value of 0.x; they are removed
+   with 0.7 first, and every token 0.x wrote is no longer restored. The kinds of a stored value are those of the
+   contract, with `name` for a word of a person, and `text` and `other`.
 8. **Pandokos guesses no role and joins no particle**, since both needed a list. A part of a person takes the role the
    recognizer gave the first time. A name declared as one text is not divided.
 9. **The key of a found value comes from its canonical form** when the recognizer gave one, so two writings of one
@@ -70,11 +70,9 @@ judged by Italian lists, and two places could disagree on what a value is.
     Without this two dates, two codes, two addresses ("Via Roma 1/2" and "Via Roma 12") or two e-mail addresses would be
     one token and one would be restored as the other. Of `others` nothing is known, so its
     signs count, also with a digit. Of a value as written the lower case counts, every sign of it.
-12. **No migration: a new row says its nature inside its sealed value**, in a third form of it. A row of version 0.7 is
-    read as 0.7 compared it: a phone, a tax code, an IBAN, a card, a VAT number and a name word as given values, every
-    other value as written. That list of five kinds is in one place and is used to read old rows only.
-13. **The index of a new row has its own first byte**, and no index of 0.7 is rewritten: an old and a new key can be
-    the same text for two different values, and a rewrite could not be undone.
+12. **A row says its nature inside its sealed value**: given or as written, and its key when the text does not give it
+    back. There is one form, and a value in any other is unreadable.
+13. **A value as written and a given one with the same key are two entries**, and have two indexes.
 14. **Of two stored values that the comparison makes one, the lowest number answers**; both tokens restore, and erasing
     the value erases both.
 15. **A name given as one text is one word, whole.** Dividing needs a list of particles, which the program no longer
@@ -85,14 +83,14 @@ judged by Italian lists, and two places could disagree on what a value is.
     is replaced. A term of a policy and a value of `others` are no name words and are never judged.
 17. **A declared value is restored as declared**: no capitals are added.
 18. **No declared value is refused for its form.** The program does not know what a phone is. A declared bank account
-    is a `bank_account`; when the scope already holds it as the `iban` of version 0.7, that entry is used, so that
-    erasing the person erases it.
+    is a `bank_account`.
 19. **Similar words** are looked for among the name words the scope stores, one slip away, and judged by the
     recognizer: `misspelled` takes the known word's token, `name` is another person, `not_a_name` is left. A `name`
     at one place of a call is enough for no link in it. They need a recognizer and a language with lists of names.
 20. **Terms are given values; expressions match values as written; the allow list compares as written**: one comparison
     for what the tenant gives, and never a wider one for what is left in clear.
-21. **No migration, no setting and no error code** is added for this.
+21. **No setting and no error code** is added for this. The schema loses what only 0.x used, in the migration that
+    stops the upgrade on data of 0.x.
 
 ## What of ADR 0104 no longer holds
 
@@ -122,8 +120,8 @@ of a design, on a few hundred invented values for each case, run once on the rec
 - A name of a participant that the recognizer does not find reaches the provider. So does anything in the name of a
   tool, of a function or of a member, and in an id: they are not read, and a term of the tenant does not run on them.
 - Without a recognizer nothing new is found, also no e-mail address or card number.
-- A database of version 0.7, migrated, restores every token it holds and refuses the calls of its policies until they
-  are written with the new names.
+- A database of version 0.7 that holds a pseudonymization policy or a stored value is not upgraded until they are
+  removed. No token written by 0.x is restored by 1.0.
 - The migration that widens the schema does not roll: a binary of 0.7 cannot read a value of a new kind.
 - A name declared as one text such as "Paolo De Luca" is found whole only. With a recognizer "Paolo" alone is found
   as a person and gets a token of its own, which is not tied to the declared person; **without one a single word of
@@ -139,8 +137,6 @@ of a design, on a few hundred invented values for each case, run once on the rec
   In return an ordinary use in lower case is rightly left (14 of 24); with a capital it is replaced anyway (24 of 24).
   An application that wants a value replaced with no judgement gives it as a term of the policy, or declares it in
   `others` instead of as a name.
-- An address stored by version 0.7 is found only with the signs it was stored with.
-- A binary of the release of decisions 1 to 9 alone cannot read the rows of the third form: these changes do not roll.
 - Without a recognizer, or in a language without lists, similar words do nothing. Links already stored go on
   restoring.
 - A new text with a known name word that the model did not find is read twice, and a call near the end of its time can
@@ -172,3 +168,5 @@ of a design, on a few hundred invented values for each case, run once on the rec
   one text, what is restored, similar words, declared people) and the comparison of terms (D-13) of
   [ADR 0104](0104-detection-policies-and-refusal.md).
 - 2027-01-01: accepted by the maintainer, with addresses compared as written.
+- 2027-01-01: on the maintainer's decision that 1.0 has no backward compatibility with 0.x for pseudonymization,
+  nothing of version 0.x is read: decisions 3, 7, 12, 13, 18 and 21 and the consequences changed.

@@ -1,5 +1,10 @@
 # Sprint 17.3 — Implementation plan
 
+**Amended on 2027-01-01 (part R):** 1.0 has no backward compatibility with 0.x, and no row, token or kind of v0.7
+is read. Withdrawn: in part V the forms of v0.7, `writtenByV07` and the row of v0.7 of T-2794 (one sealed form is left,
+sprint.md §5.4); T-2799, in lane X2 and in the paragraph after its table; in part Z the limit about an address stored by
+v0.7; and, among the decisions taken while building, the account held under `iban`: the kind does not exist.
+
 - Design: [sprint.md](sprint.md). "§n", "D-n", "M-n", "T-n" and test IDs refer to it; "17.2 §n" is the design of
   sprint 17.2. Where this file and sprint.md disagree, sprint.md wins and the disagreement is reported.
 - Branch: `sprint/recognition-s3`, realigned on `main` **after 17.2 is merged**. Nothing of parts I to Z starts

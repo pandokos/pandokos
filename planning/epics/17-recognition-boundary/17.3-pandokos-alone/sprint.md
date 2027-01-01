@@ -22,6 +22,9 @@ design: accepted 2027-01-01
 - The maintainer delegated the open points of this design, and on 2027-01-01 they were decided as taken, with one
   correction (§11); he later rejected what was taken for M-3 (§11). Those marked **M** are listed for him at the end of the epic, and each can be changed in 17.4.
 
+**Amended on 2027-01-01 (part R):** 1.0 has no backward compatibility with 0.x. Everything this design says about
+rows, values, names and tokens of v0.7 is withdrawn; the passages below say what holds.
+
 ## 1. Outcome
 
 What Pandokos does by itself is one thing: it looks for the values it was given, with one comparison that is the
@@ -33,15 +36,14 @@ A known word of a name, also a whole name given as one text, is judged by the re
 replaced everywhere when there is none. Similar words come back, judged by the recognizer. The tenant's
 terms use the same comparison.
 
-Nothing stored is rewritten and no migration is added. The values a vault of v0.7 holds are compared with the new
-rule in memory, each time the scope is read.
+No migration is added here. A vault of v0.7 is not read: 17.4 stops the upgrade on it.
 
 ## 2. Scope
 
 ### In scope
 
 1. The one comparison: how a known value is found in a text, and when two writings are one value (§5.1 to §5.3).
-2. The values stored by v0.7 under the new rule, and the index of the vault (§5.4).
+2. The form of a sealed value and the index of the vault (§5.4).
 3. Declared values: a person given as one text, a person given with first name and surname, words that are not a
    person (§5.5).
 4. Name words: who decides (§5.6).
@@ -52,9 +54,8 @@ rule in memory, each time the scope is read.
 
 ### Not in scope
 
-- The upgrade: `it` and `IT`, stored policies translated, the command for before the upgrade, a phone of v0.7
-  without a prefix read as Italian, `iban` and `bank_account` as one value, the proof on a vault of v0.7: **17.4**
-  (§10 says precisely what is left).
+- The upgrade: the migration that stops on data of 0.x and takes the old columns and kinds out of the schema:
+  **17.4**
 - Figures on the reference server, the review, the stability page: **17.4**.
 - Deciding that two names are one person; a short form deduced from a name; correcting a word towards a name the
   scope does not know (epic, out of scope).
@@ -236,7 +237,7 @@ space, for every kind (`canon.go:135-137`): the rule that gave a declared name i
 declared name comes back as it was declared. `sofi_85` is not made `Sofi_85`. A part of a person the recognizer
 found is shown with the capitals the recognizer gave **[17.2 §5.6]**.
 
-### 5.4 The vault of v0.7, and its index
+### 5.4 The sealed value and its index
 
 How a value is stored, read at this commit:
 
@@ -249,42 +250,11 @@ How a value is stored, read at this commit:
   use). It serves the constraint `UNIQUE (tenant_id, scope_id, kind, lookup)`
   (`0041_pseudonymization.sql:86`), which stops two calls from storing one value twice.
 
-So step 7 holds as written ("the values stored by v0.7 are not converted: at every call Pandokos opens the values
-of the scope and recomputes in memory their comparison form"), and this sprint needs no old code to do it:
-
-1. **A row of v0.7 is read as v0.7 compared it.** It is a given value, with `Form` of its text as its key, for
-   the five kinds whose separators v0.7 dropped (`phone`, `tax_code`, `iban`, `card`, `vat`:
-   `canon.go` at v0.7.0) and for a name word. For every other kind (`email`, `address`, `other`) it is a value as
-   written. The list of five is in **one place**, the function that reads a sealed value of the forms of v0.7,
-   with this reason beside it; it is a fact about old rows, and the comparison never sees it. Nothing is written.
-2. **The sealed value gets a third form, which says its nature.** `0x01` (text) and `0x02` (key and text) are the
-   forms of v0.7 and are never written again. Every row written from this sprint is `0x03`: after the head, one
-   byte that says given or as written and whether a key follows, then the key when the recognizer gave a canonical
-   form, then the text. The column is opaque bytes and its length check holds (`0041_pseudonymization.sql:99`):
-   no migration.
-   - **Rows written by 17.2** are in the forms of v0.7 too, and are read by the same rule: what the recognizer
-     found of a new kind is as written, which is right for them; a phone is given; an e-mail address is as
-     written. A `bank_account` found by 17.2 is read as written: its row holds the text as it was written and not the
-     canonical form, so a new finding of it in another writing takes a second token. That errs on the safe side, and
-     17.2 is not released, so no installation holds such rows.
-   - **An `other` value of v0.7 that holds a digit** keeps its signs, as v0.7 kept them; only capitals and white
-     space stop counting.
-3. **The index of a new row has another first byte.** The message of v0.7 begins with `0x01`
-   (`values.go:104`); from this sprint it begins with `0x03` (`0x02` is taken, `values.go:112`). Without this, a
-   call would fail for ever on one case: a vault of v0.7 holds `+39 342 000 1234`, whose old key is
-   `3420001234`; its new key is `393420001234`; a new text holds `342 000 1234`, whose new key is `3420001234`,
-   which no entry in memory has; the insert computes the index of v0.7 for that key and the constraint refuses
-   it. With its own first byte a new index never equals an old one. The constraint keeps doing its work among
-   the rows written from now on; for the rows of v0.7, which no call writes again, it has none left.
-4. **No index of v0.7 is rewritten.** It could not be undone: the old key cannot be computed again without the
-   code this sprint deletes. It is not needed, now or in 17.4.
-5. **Two stored values that become one.** Under the new rule two rows of v0.7 can have one key: two `other` values
-   that differ by capitals or white space alone; or two values of the five kinds that differ by a sign v0.7 kept
-   (it dropped spaces, dots and hyphens, `canon.go` at v0.7.0: `12/34` and `1234`). Two addresses cannot. `State.add`
-   (`scope/scope.go:436-457`) then lets the **lowest number** answer for the key; both entries stay, both tokens
-   are restored, and erasing the value erases both (`scope/erase.go:193-202` asks for every key a value can
-   have). This is the rule of step 7, built here because the comparison that makes the case is built here; 17.4
-   proves it on a vault of v0.7.
+A sealed value has one form (first byte `0x03`): after the head, one byte that says given or as written and whether
+a key follows, then the key when the text does not give it back, then the text. A value in any other form is
+unreadable. The message of the index begins with `0x03`; a value as written and a given one with the same key are two
+entries. Of two stored values with one key the lowest number answers, both restore, and erasing the value erases both
+(T-2783). No row of v0.7 is read.
 
 **This does not roll, between 17.2 and 17.3**: a binary of 17.2 cannot read the third form and answers that the
 entry is unreadable (`values.go:127-130`). It is the same stop, migrate, start of 17.2 (M-1 there); no release
@@ -321,9 +291,6 @@ What the application declares is looked for whole, and the application decides t
   the guide says to declare the value alone.
 - **A declared bank account is stored as `bank_account`** **[17.2: §5.5 says no new `iban` is created, and does
   not say what `ibans` of `register` does]**, so that it is the value the recognizer finds.
-- Names declared by v0.7 are stored as words with their places in the name (`scope/scope.go:529-561`), particles
-  joined by its list. They are read as they are: name words. Nothing is converted. Declared again with 1.0, a person has what is
-  declared then and nothing of before.
 
 ### 5.6 Name words: who decides
 
@@ -398,7 +365,7 @@ The character rule stays in Pandokos, the judgement is the recognizer's (step 5)
 
 - **One `name` is enough for no link.** A word judged `name` as a similar word at any place of a call is an entry of its own at every
   place of it, also where another verdict said `misspelled`: a wrong link would restore a person as another.
-- **Links stored by v0.7, and by a `misspelled`.** The word is an entry with `alias_of`
+- **Links stored by a `misspelled`.** The word is an entry with `alias_of`
   (`0041_pseudonymization.sql:77`). It is a known word: found again it is a `known` candidate, and `name` writes
   the token of the word it is taken for. Without a recognizer it is replaced with that token, every time.
   Declaring the word ends the link (`register.go:245-248`).
@@ -479,8 +446,8 @@ The character rule stays in Pandokos, the judgement is the recognizer's (step 5)
 |---|---|---|
 | D-1 | Two functions, `Written` and `Form`, and no kind in the comparison | Step 1; the binary knows no form |
 | D-2 | A value is given or kept as written, by who said what it is; only a given value loses its separators. A canonical form with a sign inside, an address, and a declared e-mail address, are as written | Step 5 says the recognizer knows when two writings are one value. Without this, two dates, or two e-mail addresses, are one token and one is restored as the other |
-| D-3 | Every new row says its nature in a third form of its sealed value; no column. A row of v0.7 is read as v0.7 compared it, by a list of five kinds in one place | Nothing stored changes, and no value of v0.7 loses a sign v0.7 kept but in the five kinds |
-| D-4 | The index of a new row has its own first byte; no index of v0.7 is rewritten | An old and a new key can be the same text for two different values; a rewrite could not be undone |
+| D-3 | Every row says its nature inside its sealed value; no column. There is one form | No column and no migration |
+| D-4 | A value as written and a given one with the same key have two indexes | They are two entries |
 | D-5 | Of two stored values with one key the lowest number answers, and both restore | Step 7; the case is made by this sprint's comparison |
 | D-6 | A name given as one text is one word, whole | Dividing needs particles; measured, the recognizer calls "di" a name 34 times in 42 |
 | D-7 | A name given as one text is judged like any known word; no stage of its own for whole names | Step 6, without exceptions. Decided by the maintainer on 2027-01-01 in place of "a whole declared name is always replaced" |
@@ -505,17 +472,17 @@ for a kind of data (plan, rule 4).
 | T-2780 | Values as written: `1.12.2026` found by the recognizer's double is not found in `11.2.2026`, and `10.0.1.12` not in `10.0.11.2`; each of the four has its token and restores to itself; the same writing in other capitals is the same value. **E-mail addresses**: `j.doe1@example.com` and `jdoe1@example.com`, both found with their canonical forms, are two tokens and each restores to itself; the same with the first declared in `emails` and the second found, and the other way round; a declared address found in other capitals is the same value |
 | T-2781 | Identity: a declared phone in five writings is one token; a finding with a canonical form has the key of that form, `Form` when it holds no sign inside and `Written` when it holds one (a sign in front, as the `+`, is not inside); it meets the value declared in another writing, and is found again by its text with no recognizer; without a canonical form two writings are two tokens; in an exact scope nothing changes and the canonical form is not used |
 | T-2782 | "Nicolo" is found by "Nicolò", gets its own token and is restored as written; a place found by a value and not that value is replaced, never left |
-| T-2783 | Two stored values with one key (built in the test: two `other` values of v0.7 that differ by capitals): the lowest number takes new texts; both tokens restore; erasing the value erases both; the order of the rows does not count |
+| T-2783 | Two stored values with one key (built in the test: two `other` values that differ by capitals): the lowest number takes new texts; both tokens restore; erasing the value erases both; the order of the rows does not count |
 | T-2784 | Declared names: a text is one word ("Mamma di Leo" makes no entry for "di"); found whole across any white space; its words alone are not known; found whole it is one name word; `given` and `family` each whole, found together in either order as one person; declared again, the person takes the new words; the role of a text is the unknown one |
 | T-2785 | Who decides, with the double: a name given as one text ("Mamma di Leo", "Rosa") is one candidate and the verdict is obeyed both ways; `given` and `family` together are two candidates; a learnt word is one; a value of `others` and a term are never candidates. Recognizer configured and down: a call with a name word to judge is refused, also with no kinds |
 | T-2786 | A `person` finding over a declared name of several words: the name keeps its one token, what the finding has outside it is replaced, nothing between is left; of a finding of another kind over a known value the known value keeps its token and the rest is replaced, as 17.2 |
 | T-2787 | No recognizer configured: every occurrence of a name word replaced, nothing asked, no similar candidate, `ordinary_left` 0 |
 | T-2788 | Similar candidates: each of the four conditions of §5.7, one at a time; none with two words one slip away; none for a word of the same call; the mark is `similar`; a question never holds more than the limit and is refused over it |
-| T-2789 | Similar verdicts: `misspelled` writes the known word's token, stores the link, lists it and records it with tokens alone; `name` makes a new word; `not_a_name` leaves it. The next call: the linked word is a `known` candidate, `name` writes the other's token; with no recognizer too; declaring it ends the link. A link written by v0.7 (built in the test) behaves the same |
+| T-2789 | Similar verdicts: `misspelled` writes the known word's token, stores the link, lists it and records it with tokens alone; `name` makes a new word; `not_a_name` leaves it. The next call: the linked word is a `known` candidate, `name` writes the other's token; with no recognizer too; declaring it ends the link. A link built in the test behaves the same |
 | T-2790 | Terms: capitals, accents and white space apart; with a digit, separators apart; "C++" is not "c"; an occurrence is the term as the policy writes it; an expression's match is as written; the allow list compares as written; the order of §5.8 and containment |
 | T-2791 | Shown: a declared name and a handle come back as declared; white space joined; a found part with the recognizer's capitals |
 | T-2792 | `register`: a phone in any writing is accepted; an empty value and one too long are refused, naming the member; a value of signs alone is compared as written; a declared bank account is `bank_account` |
-| T-2793 | Sealed values: the third form written and read, given and as written, with and without a key; the forms of v0.7 are never written; bytes of v0.7 in both forms (built in the test), one row of each of its ten kinds: the five and a name are given, `email`, `address` and `other` are as written, `text` exact; two addresses of v0.7 with the same letters and digits stay two keys; an `other` with a digit keeps its signs; a row of a new kind in a form of v0.7 (as 17.2 wrote it) is as written; an unknown form and a token of another row are unreadable; the check of a moved bundle (`psstore/movecheck.go`) reads all three |
+| T-2793 | Sealed values: the form written and read, given and as written, with and without a key; a value in a form of v0.7, an unknown form and a token of another row are unreadable; the check of a moved bundle (`psstore/movecheck.go`) refuses them |
 | T-2795 | Hostile texts, 60,000 characters: the longest key less its last byte, repeated; digits and signs in turn; runs of marks; percent escapes; one known word 20,000 times. Each ends within a bound, and twice the text takes at most 2.5 times as long |
 | T-2796 | The filter: for generated values and texts, whatever §5.2 finds, the filter lets through |
 | T-2797 | The metric of verdicts; no key, view or word in a log line, a metric, a trace or an error (planted values) |
@@ -524,9 +491,9 @@ for a kind of data (plan, rule 4).
 
 | ID | Test |
 |---|---|
-| T-2794 | The index: a scope of v0.7 holds `+39 342 000 1234` (row built with the message of v0.7); a new text with `342 000 1234` is stored and the call succeeds; two calls that store one new value at once give one row |
+| T-2794 | The index: two calls that store one new value at once give one row |
 | T-2798 | The carried question, end to end: "Mamma di Leo", "sofi_85" and "Betta" declared as `text`; a double that answers `not_a_name` to everything; all three are left and `ordinary_left` says how many; with `name` all three are replaced and restored. Without a recognizer every occurrence is replaced |
-| T-2799 | The vault of v0.7 (the fixture of T-2773): every value is found in the writing it was stored in, with its token; a stored e-mail address is not found in an address that differs by a dot; no two of its values have one key unless the test says which and why; nothing is written to its rows; the list of §10 is what is not found, and the test states it |
+| T-2799 | Withdrawn: no vault of v0.7 is read. 17.4, T-2824, proves the stop |
 | T-2800 | Two tenants and two scopes of one: the similar words and the whole names of one are not found in the other; each question holds the places of its own texts alone |
 | T-2801 | Canary (the existing one, widened): a whole name, a nickname, a handle, a misspelled word and its link, searched in logs, metrics, traces, audit, events, errors and the export |
 
@@ -558,23 +525,8 @@ for a kind of data (plan, rule 4).
 
 ## 10. Consequences for 17.4
 
-**What is found again of a vault of v0.7, after this sprint, and what is not.**
+Nothing of a vault of v0.7 is found again: 17.4 stops the upgrade on it.
 
-| Stored by v0.7 | New text | After 17.3 |
-|---|---|---|
-| A phone, a tax code, an `iban`, a card or a VAT number, in the writing it was stored in or another that differs by separators | | found, same token |
-| An e-mail address, an address, an `other` value, in the writing it was stored in, capitals and white space apart | | found, same token |
-| An address stored as "Via Roma, 12" | "Via Roma 12" | **not found as known**: v0.7 read `, . ;` as a space (`canon.go:78-81`), and this sprint keeps every sign of a value nobody vouches for. The recognizer finds it as an address, under a second token. The price of having no rule for one kind |
-| A phone without prefix, `342 000 1234` | `+39 342 000 1234` | found from `342`: the text reads `+39 <PHONE_1>`, same token |
-| The same | `+393420001234`, one group | **not found as known**; the recognizer gives `+393420001234`, another key: a second token. This is the rule of step 7 for old phones ("read as Italian"), and it is 17.4's |
-| A phone with prefix, `+39 342 000 1234` | `342 000 1234` | with a recognizer and the country `IT`: same token, by the canonical form. Without: not found |
-| An `iban` | the same account | found as known, `<IBAN_n>`. Found new by the recognizer it is `bank_account`: two kinds, two tokens, for 17.4 (17.2 §10) |
-| A name declared as text, stored as words | the words alone | known words, each judged |
-| Two `other` values that differ by capitals or white space alone; two values of the five kinds that differ by a sign v0.7 kept | | one key: the lowest number answers, both restore (§5.4) |
-
-- 17.4 proves the table on a real vault of v0.7 and counts, in its command for before the upgrade, the pairs of
-  the last row: it is the only case where a stored value stops getting its own token.
-- 17.4 does not need the old `canon`, and must not rewrite an index (§5.4, point 4).
 - The guide of the upgrade states: a name declared as one text is no longer found word by word (M-2); a declared
   name comes back as declared, with no capitals added; a declared phone is no longer checked; similar words need
   the recognizer and a language; the answer of `register` for a phone of three digits is no longer an error.
@@ -646,8 +598,7 @@ These are measures of a design, on a few hundred sentences written for it. T-280
    name are the ones it touches.
 5. **The joined view finds more than v0.7**: "342 - 000 - 1234", a code parted by slashes. More is replaced,
    under the token of the known value; nothing is lost.
-6. **An address stored by v0.7 is found only with the signs it was stored with** (§10). v0.7 found it across a
-   comma or a dot. With a recognizer it is found again as an address, under another token; without one it stays.
+6. Withdrawn with the vault of v0.7.
 7. **The verdict is not measured on the reference corpus for nicknames.** The figures above are a probe.
 8. **Similar words give a token to some ordinary words written with a capital** (T-4).
 9. **A declared name can stay in clear on a verdict**: a nickname that is an ordinary word, in lower case, 5 times
@@ -662,7 +613,7 @@ These are measures of a design, on a few hundred sentences written for it. T-280
 | M-3 | Closed on 2027-01-01: a name given as one text is judged like any known word | The maintainer rejected "always replaced": it contradicts step 6, where the recognizer decides on a known word, without exceptions, which is what keeps a name that is also a common word from taking every such word of a text | maintainer |
 | M-3b | A setting to turn the verdict off for a scope | Closed on 2027-01-01: no setting. A term or `others` gives a value with no judgement | maintainer |
 | M-4 | PSN-04, PSN-11 and PSN-14 amended with the text of §3 | Written as proposed texts, with the date | maintainer |
-| T-1 | The third form of a sealed value and the first byte of the index (D-3, D-4) | Taken. The other way is a column and a migration | reviewer of 17.4 |
+| T-1 | The sealed value that says its nature, and the index (D-3, D-4) | Taken. The other way is a column and a migration | reviewer of 17.4 |
 | T-2 | Three characters between two groups of a value | Three, no line break; v0.7 had one, two for a phone | — |
 | T-3 | A declared name is restored as declared, with no capitals added | Taken; v0.7 turned "mario rossi" into "Mario Rossi" | maintainer may reverse |
 | T-4 | `name` on a similar word makes a new word, as step 6 says, also when the policy does not list `person` | As the design says; measured, 6 capitalised ordinary words of 22 | — |
@@ -676,7 +627,8 @@ also read every row of v0.7 as given, which made two stored addresses one key. C
 say: a canonical form with a sign inside and a declared e-mail address are as written; a row of v0.7 is read
 as v0.7 compared it; every new row says its nature. A simpler rule was looked for and not found: "every
 canonical form as written" parts a declared phone from the same number found, and "every canonical form given"
-is the defect. M-1, M-2 and M-4 are listed for the maintainer at the end of the epic.
+is the defect. M-1, M-2 and M-4 are listed for the maintainer at the end of the epic. The reading of rows of v0.7
+was withdrawn the same day (part R).
 
 ### What the accepted design did not say, or said wrongly
 
@@ -695,7 +647,7 @@ is the defect. M-1, M-2 and M-4 are listed for the maintainer at the end of the 
 ## 12. What this design takes from 17.2, to check before building
 
 Checked by part 0 against the code: all hold but 2 (`bank_account` also drops its separators, §5.4), 12 (a declared
-`ibans` value is still `iban`), 14 (the fake knows `not_a_name` by word alone) and what is said under claim 8, whose
+`ibans` value is still `iban`; after part R the kind `iban` does not exist), 14 (the fake knows `not_a_name` by word alone) and what is said under claim 8, whose
 file is gone whole.
 
 | # | Claim | Where | If it is not so |

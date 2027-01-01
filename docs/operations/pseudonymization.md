@@ -5,7 +5,8 @@ the values back later, for a caller that may see them. A program sends its texts
 back with tokens, sends those wherever it needs, and restores the answer. The gateway does the same by itself for the
 model calls of an account with a [policy](#14-policies): see [protected model calls](protected-calls.md). Who writes an
 application starts from the [integration guide](pseudonymization-integration.md). From release v0.7
-([ADR 0103](../adr/0103-the-token-vault-scopes-tokens-per-word-the-register-and-erasure.md)).
+([ADR 0103](../adr/0103-the-token-vault-scopes-tokens-per-word-the-register-and-erasure.md)). **Release 1.0 reads no
+policy, stored value or token of release 0.x**: they are removed before the upgrade ([upgrade guide](upgrade.md)).
 
 **Pseudonymized data is still personal data** (GDPR, article 4(5)). The module lowers the risk. It does not guarantee
 that no personal data is sent, and it does not remove any obligation.
@@ -40,8 +41,6 @@ It does **not**:
 - **recognise a value inside an identifier**, such as a name in a file name ("rossi_mario.pdf");
 - **find a word of a name that you declared as one text.** "Paolo De Luca" given as `text` is found whole: without a
   recognizer "Paolo" alone stays in clear. Declare `given` and `family` ([declared people](#6-declared-people));
-- **find every writing of a value that version 0.7 stored.** An address stored as "Via Roma, 12" is not found as
-  "Via Roma 12" ([comparison](#what-is-found-without-the-recognizer));
 - **find a misspelled name without a recognizer** and a language with lists of names ([similar words](#7-similar-words));
 - **replace a declared name wherever it stands**, when a recognizer is configured: a nickname that is also an ordinary
   word can be judged not a name and stay in clear ([names the scope knows](#names-the-scope-already-knows));
@@ -124,10 +123,6 @@ A policy's term keeps its own rule: every occurrence is the term as the policy w
 of one kind whose letters and numbers are equal are one: the names `sofi_85` and `sofi.85`, for one. One of the two is
 then restored as the other. Where it matters, use a scope with `restore: exact`, which compares every character as
 written. Values of `addresses`, of `emails` and of `others` are never made one by their signs.
-
-**Values stored by version 0.7** are compared with this rule without being rewritten. Phones, tax codes, IBANs, cards,
-VAT numbers and names are given values; e-mail addresses, addresses and values of `others` are as written. So **an
-address stored by 0.7 is found only with the signs it was stored with**: "Via Roma, 12" is not found as "Via Roma 12".
 
 ### What a long call costs the recognizer
 
@@ -452,8 +447,7 @@ A caller with records can declare the people of a scope (`register`). A declared
 - **No declared value is refused for its form**, only when it is empty or too long. A phone declared as
   "Casa 342 000 1234" is looked for with its word: declare the value alone. A declared value of three digits is replaced
   wherever those digits stand alone.
-- A value of `ibans` is a bank account, `<BANKACCOUNT_n>`; one the scope already holds as an IBAN of version 0.7 keeps
-  that entry, `<IBAN_n>`.
+- A value of `ibans` is a bank account, `<BANKACCOUNT_n>`.
 
 **You say which words are looked for.** `given` and `family` are each one word, whole: "De Luca" as `family` is one
 word, `SURNAME`. Each is found alone, and the two together in either order. A name given as `text` is **one** word,
@@ -461,7 +455,7 @@ word, `SURNAME`. Each is found alone, and the two together in either order. A na
 between their words, and **nothing inside them is found alone**. Without a recognizer "Paolo" alone then stays in
 clear; with one it is found as a person and gets a token of its own, not tied to the declared person. Use `given` and
 `family` where you can, and `text` for a nickname or a handle. The number of a token is what counts: a label never
-changes what is restored. Names stored by version 0.7 keep their words; declared again, a person takes this form.
+changes what is restored.
 
 Names the recognizer finds are made of the parts it gives: `family` is written `SURNAME`, `given` and an unknown role
 `NAME`. A title stays in clear. A word keeps the role of the first time.
@@ -818,9 +812,8 @@ English. Every label of every language is read back.
 | `coordinates` | COORDINATES | COORDINATE | COORDONNEES | KOORDINATEN | COORDENADAS |
 | `vehicle` | VEHICLE | VEICOLO | VEHICULE | FAHRZEUG | VEHICULO |
 
-`IBAN`, `TEXT` and `TESTO` are reserved and read too. A value stored as an IBAN by version 0.7 is still found and
-restored as `<IBAN_n>`; a bank account found now is `<BANKACCOUNT_n>` (or its word in the language). The French, German
-and Spanish labels were not reviewed by native speakers.
+`TEXT` and `TESTO` are reserved and read too. The French, German and Spanish labels were not reviewed by native
+speakers.
 
 ### What the installation finds
 
@@ -938,8 +931,7 @@ it answers `403 weakening_refused`, with the words below, and nothing is written
 | `content_unknown` | a content was lost or cannot be opened, so nothing can be compared |
 
 Where one side is no policy (none, or an exemption), it counts as a policy with no kinds. So a **first** policy is not
-weaker for the kinds it does not list; it is for an allow list. Writing a stored policy of version 0.7 again with `name`
-as `person` and `iban` as `bank_account` is not a weakening. A change that only adds protection never needs the
+weaker for the kinds it does not list; it is for an allow list. A change that only adds protection never needs the
 permission.
 
 ### Permissions and operations of policies
@@ -988,14 +980,13 @@ A call under a policy returns its texts only if every stage it asks for ran. Oth
 nothing.
 
 A policy is checked when it is written **and again each time it is used**, so a policy that was right can stop being
-usable: the recognizer was replaced, the tenant's country was cleared, or a policy of version 0.7 was carried over with
-the names `name` and `iban`. No kind is dropped in silence.
+usable: the recognizer was replaced, or the tenant's country was cleared. No kind is dropped in silence.
 
 | `unusable_reason` | When | What to do | Model call | Direct API |
 |---|---|---|---|---|
 | `recognizer_not_configured` | kinds listed, no recognizer | set one up, or write the policy with `kinds: []` | `503 protection_unavailable` | `409 recognizer_not_configured` |
 | `recognizer_unavailable` | kinds listed, and the recognizer has not answered since the process started | repair the recognizer | `503 protection_unavailable` | `503 recognizer_unavailable` |
-| `kind_unknown` | a kind the recognizer does not list, `name` and `iban` included | write the policy again with the [kinds](#the-kinds) | `503 protection_unavailable` | `409 policy_unusable` |
+| `kind_unknown` | a kind the recognizer does not list | write the policy again with the [kinds](#the-kinds) | `503 protection_unavailable` | `409 policy_unusable` |
 | `country_required` | a national kind and no country | set the tenant's country | `503 protection_unavailable` | `409 policy_unusable` |
 | `label_reserved` | a label of your own is now a reserved one | write the policy with another label | `503 protection_unavailable` | `409 policy_unusable` |
 
