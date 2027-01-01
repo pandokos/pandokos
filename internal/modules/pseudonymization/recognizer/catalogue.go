@@ -89,7 +89,7 @@ func (c *Client) ReadCatalogue(ctx context.Context) (Catalogue, error) {
 	if err != nil {
 		return Catalogue{}, &Error{Err: err, Status: http.StatusOK}
 	}
-	if err := c.acceptDigest(ctx, catalogue.Digest); err != nil {
+	if err := c.acceptDigest(catalogue.Digest); err != nil {
 		return Catalogue{}, err
 	}
 	c.mu.Lock()
@@ -115,18 +115,14 @@ func (c *Client) drop() {
 	c.held = nil
 }
 
-// acceptDigest refuses a digest that is not the pinned one, and reports once each change of it.
-func (c *Client) acceptDigest(ctx context.Context, digest string) error {
+// acceptDigest refuses a digest that is not the pinned one, and keeps the one that answered.
+func (c *Client) acceptDigest(digest string) error {
 	if c.o.ModelDigest != "" && !strings.EqualFold(digest, c.o.ModelDigest) {
 		return &Error{Err: ErrDigest, Status: http.StatusOK}
 	}
 	c.mu.Lock()
-	previous := c.digest
+	defer c.mu.Unlock()
 	c.digest = digest
-	c.mu.Unlock()
-	if previous != "" && previous != digest && c.o.Logger != nil {
-		c.o.Logger.WarnContext(ctx, "recognizer changed", "previous_digest", previous, "digest", digest)
-	}
 	return nil
 }
 

@@ -128,7 +128,7 @@ func (c *Client) ask(ctx context.Context, q Question, call analyzeCall) (Reply, 
 	if err != nil {
 		return Reply{}, &Error{Err: err, Status: http.StatusOK}
 	}
-	if err := c.acceptDigest(ctx, reply.Digest); err != nil {
+	if err := c.acceptDigest(reply.Digest); err != nil {
 		return Reply{}, err
 	}
 	return reply, nil
