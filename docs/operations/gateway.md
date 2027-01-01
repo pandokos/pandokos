@@ -196,6 +196,7 @@ forwarded in clear.
 |---|---|---|
 | `X-Pandokos-Scope` | request | the scope of the tokens; never forwarded, logged or recorded |
 | `X-Pandokos-Marker` | request | the code of the marked parts, for a policy with `analyse: marked`; never forwarded |
+| `X-Pandokos-Language`, `X-Pandokos-Country` | request | the [language and country](pseudonymization.md#language-and-country) of the texts; never forwarded |
 | `X-Pandokos-Protection` | answer | `protected`, `exempt-model`, `exempt-account`; absent without a policy |
 | `X-Pandokos-Tokens-Not-Restored` | answer, not a stream | at most 16 tokens that were left; a stream says it in the member `pandokos` |
 
@@ -206,8 +207,7 @@ one token at most (120 characters). Other answers pass as they came. Reasoning i
 provider reports are of the text with tokens. A compressed answer of the provider cannot be restored.
 
 **Bounds of one call:** 20 s to protect it, 1,000,000 analysed characters (names of participants included), 2,000 new values added to a scope (no
-bound without one), 10,000 entries in a scope; the first three are the `pseudonymization.gateway.*` keys. **Throughput of new text of one recognizer of two CPUs, for all callers together: about 1,300 characters a
-second of prose and 1,000 of JSON**; a cold prompt of 50,000 characters takes 35 to 50 s and passes after retries. See
+bound without one), 10,000 entries in a scope; the first three are the `pseudonymization.gateway.*` keys. The time of new text is the recognizer's: see
 [long texts](protected-calls.md#6-long-texts-the-time-limit-and-retries).
 
 ## 3b. What the provider does on the caller's word
@@ -267,7 +267,7 @@ models that `model` itself names is what the catalogue entry of that model means
 | `model_not_allowed` | 403 | the model is not available to this tenant |
 | `endpoint_not_supported` | 404 | the provider or operation is not served |
 | `no_credential` | 409 | the tenant has no usable credential for the provider: none, one that is disabled or revoked, or one entered for another address than the provider has now, which the message says |
-| `invalid_request` | 400 | the body is not one JSON object with one string member `model`, a `responses` request asks for background processing, the body names another model (section 3), or the scope name of a protected call is not allowed |
+| `invalid_request` | 400 | the body is not one JSON object with one string member `model`, a `responses` request asks for background processing, the body names another model (section 3), or the scope name of a protected call, or a language or country header, is not allowed |
 | `request_timeout` | 408 | the body was not received within `limits.request_body_read_timeout` |
 | `request_too_large` | 413 | the body is over `limits.max_request_body_bytes` |
 | `upstream_unreachable` | 502 | the provider could not be reached, the egress guard refused the connection, or the provider answered with a redirect |
@@ -279,7 +279,7 @@ models that `model` itself names is what the catalogue entry of that model means
 | `scope_required` | 400 | the account's pseudonymization policy (by default), or the operation, requires a scope and the header `X-Pandokos-Scope` is absent |
 | `content_not_protectable` | 422 | a call to be protected holds a part that cannot be read or text that the provider holds, or its marked parts are absent or half marked |
 | `protection_limit` | 413 | a call to be protected holds more text, adds more new values or needs a fuller scope than protection allows |
-| `protection_unavailable` | 503 | the call cannot be protected now: the policy, the vault, the key service or the recognizer does not answer, or the time is up (the answer carries `Retry-After: 5`) |
+| `protection_unavailable` | 503 | the call cannot be protected now: the policy, the vault, the key service or the recognizer does not answer, the policy cannot be applied, or the time is up (the answer carries `Retry-After: 5`) |
 | `restoration_failed` | 502 | the answer cannot be restored, or its restoration cannot be recorded |
 | `internal` | 500 | an unexpected failure |
 

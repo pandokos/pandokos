@@ -22,10 +22,15 @@ it**: no name, phone or e-mail address. It is kept in clear. The same holds for 
 Declare the people you know with [`register`](pseudonymization.md#6-declared-people): a declared value is found without
 the recognizer.
 
+Say the language and the country of your texts, unless the tenant's settings already do, with
+`X-Pandokos-Language: it` and `X-Pandokos-Country: IT`. They choose how the recognizer reads the text and which words
+the tokens use ([language and country](pseudonymization.md#language-and-country)).
+
 ## 2. Tell the model how to write tokens
 
 The model sees tokens such as `<NAME_1>`, and sometimes writes them differently. Add one of these sentences to your
-system prompt or instructions, in the language of your texts:
+system prompt or instructions, in the language of your texts. The words of the tokens are those of the language of the call: the Italian sentence
+is for calls whose language is `it`, the English one for `en` or none.
 
 > Alcuni dati del testo sono sostituiti da riferimenti fra i segni < e >, della forma <NOME_N> o <TELEFONO_N>, dove al posto di N c'è un numero. Il nome completo di una persona ha la forma <PERSONA_N:NOME_N COGNOME_N>: copialo tutto intero. Se ti serve solo una parte, scrivi <NOME_N> o <COGNOME_N>, sempre con i segni < e >. Quando nomini una persona o scrivi un suo dato usa i riferimenti, copiati esattamente, anche negli argomenti degli strumenti. I segni < e > fanno parte del riferimento: scrivili sempre, anche negli argomenti degli strumenti, e mai come &lt; e &gt;.
 
@@ -83,17 +88,19 @@ the header `X-Pandokos-Error`.
 
 ## 6. What is slow
 
-The time goes into finding names and addresses in text that the gateway has not seen before: about 1,300 characters a
-second of prose and 1,000 of JSON on two CPUs of the recognizer, for all callers together. A long first document can
-end in `503`; the retry goes on from where it was, so raise `max_retries` of the SDK
+The time goes into the recognizer, for text that the gateway has not seen before: on 2 CPUs, about 400 ms for 1,500
+characters of prose and about 7 s for 20,000, more with more kinds and far more for text full of codes. A long first
+document can end in `503`; the retry goes on from where it was, so raise `max_retries` of the SDK
 ([figures](protected-calls.md#6-long-texts-the-time-limit-and-retries)).
 
 ## 7. What is never restored or protected
 
 - The definitions of tools, `mcp_servers`, the keys of `metadata`, identifiers and names of tools and functions go to
   the provider as written ([what leaves in clear](pseudonymization.md#16-what-the-provider-sees)).
-- A participant's `name` that holds something Pandokos finds refuses the call: put no person's name there.
-- A whole number that holds something Pandokos finds, in a member that it does not know (`chat_template_kwargs`, one of
+- A participant's `name`, or the name of a tool, that holds a value or a name the scope knows, or a term of the policy,
+  refuses the call. One that nobody declared **goes to the provider**: put no person's name there
+  ([what cannot be replaced](pseudonymization.md#names-of-tools-metadata-and-parts-that-are-never-changed)).
+- A whole number that holds a known or a verified value, in a member that it does not know (`chat_template_kwargs`, one of
   your own), refuses the call: write such a value as a string, which gets a token. The parameters of the provider that
   are numbers, such as `seed`, are not searched ([numbers](protected-calls.md#numbers)).
 - Images, audio, files and conversations kept at the provider are refused, unless the policy allows the unreadable

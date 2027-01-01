@@ -186,7 +186,7 @@ This page is a contract checked by tests: a message or a field that is not liste
 | `voided_grants` | integer | Grants that a pass of the hygiene of consents deleted because their application had changed. |
 | `waited_seconds` | integer | How long a gateway has waited for its first worker, in seconds. |
 | `warning` | string | The text of a configuration warning; never a value. |
-| `weakened` | array of strings | In what a change of a policy of pseudonymization protects less: `removed`, `kinds`, `patterns`, `terms`, `allow`, `ordinary_words`, `unreadable`, `exempt_models`, `analyse`, `scope_required` or `content_unknown`. |
+| `weakened` | array of strings | In what a change of a policy of pseudonymization protects less: `removed`, `kinds`, `patterns`, `terms`, `allow`, `unreadable`, `exempt_models`, `analyse`, `scope_required` or `content_unknown`. |
 | `workers` | integer | Destinations the event relay delivers to at once (event relay), or the live workers a gateway sees (the lines about workers). |
 
 ## Telemetry
@@ -1490,7 +1490,7 @@ A probe of the recognizer passed: the first one, or the first after a failure. `
 Level: warn
 Fields: `outcome`
 
-A probe failed; written once for each change of `outcome`. The process keeps serving and stays ready. `unavailable` or `timeout`: the recognizer is not running or not reachable; `blocked`: the address is outside what `pseudonymization.recognizer.local_networks` or the rules of outbound connections allow; `contract_mismatch`: run the recognizer of this release; `model_mismatch`: the model is not the one of `pseudonymization.recognizer.model_digest`.
+A probe failed; written once for each change of `outcome`. The process keeps serving and stays ready. `unavailable` or `timeout`: the recognizer is not running or not reachable; `blocked`: the address is outside what `pseudonymization.recognizer.local_networks` or the rules of outbound connections allow; `contract_mismatch`: run the recognizer of this release; `digest_mismatch`: the recognizer is not the one of `pseudonymization.recognizer.digest`.
 
 ### `recognizer model changed`
 
