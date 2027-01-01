@@ -139,7 +139,7 @@ func (p *Pipeline) Find(views []jsontext.View, spans Spans, scanned Scanned, kno
 		matches = slices.Compact(matches)
 		f.tokens(near)
 		// A place is left when a reading judged it no name and none judged it a name.
-		isName, isNot := spansOf(names, nil), spansOf(notNames, nil)
+		isName, isNot := spansOf(slices.Concat(names, similar), nil), spansOf(notNames, nil)
 		allowed, left := f.claimAll(matches, found, recognized, func(m piece) bool {
 			span := [2]int{m.start, m.end}
 			return isNot[span] && !isName[span]

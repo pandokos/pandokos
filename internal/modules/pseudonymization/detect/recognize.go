@@ -339,7 +339,10 @@ func (a *asking) take(r reading, result recognizer.Result) {
 		p := piece{start: c.Start, end: c.End, kind: scope.KindName}
 		switch verdict := result.Verdicts[n]; {
 		case c.Mark == recognizer.Similar:
-			if verdict != recognizer.VerdictNotAName {
+			if verdict == recognizer.VerdictNotAName {
+				// Found elsewhere in the call as a name, the word is a known one: here it stays.
+				r.into.notNames = append(r.into.notNames, p)
+			} else {
 				r.into.similar = append(r.into.similar, p)
 			}
 			if verdict == recognizer.VerdictMisspelled {
