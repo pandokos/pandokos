@@ -5,9 +5,11 @@ The structure (particles, initials, a comma) needs no language; the role needs t
 import math
 import re
 
+import regex
+
 WORD = re.compile(r"[^\s,]+")
 NEXT = re.compile(r"\s*([^\s,]+)")
-INITIAL = re.compile(r"[^\W\d_]\.?(?:-?[^\W\d_]\.)*")
+INITIAL = regex.compile(r"\p{Ll}\.?(?:-?\p{Ll}\.)*")  # of a word in lower case; a letter with no capitals is a word
 CUT = re.compile(r"[\n\r\t;:|!?\"<>{}\[\]()\u00ab\u00bb\u201c\u201d\u201e]+")
 
 

@@ -102,7 +102,8 @@ class Rule:
                 number = phonenumbers.parse(value, country)
             except phonenumbers.NumberParseException:
                 return None
-            known = phonenumbers.is_valid_number(number)
+            # The form has no place for an extension: two numbers that differ in it alone would be one value.
+            known = phonenumbers.is_valid_number(number) and not number.extension
             return phonenumbers.format_number(number, phonenumbers.PhoneNumberFormat.E164) if known else None
         if self.kind not in ("bank_account", "card", *NATIONAL) or not self.accepts(value):
             return None

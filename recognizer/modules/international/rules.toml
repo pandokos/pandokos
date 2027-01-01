@@ -28,7 +28,7 @@ shapes = ['{B}[0-9](?:{S}?[0-9]){{n}}{E}']
 [[rules]]
 name = "url"
 kind = "url"
-# the endings of a domain, in the order of the class, which decides which one a match takes
+# the endings of a domain, in the order of the class; the word goes on after none
 T = """
 com|edu|gov|int|mil|net|onl|org|pro|red|tel|uno|xxx|academy|accountant|accountants|actor|adult|
 africa|agency|airforce|apartments|app|archi|army|art|asia|associates|attorney|auction|audio|auto|autos|
@@ -68,9 +68,9 @@ py|qa|re|ro|rs|ru|rw|sa|sb|sc|sd|se|sg|sh|si|sj|sk|sl|sm|sn|so|sr|st|su|sv|sx|sy
 td|tf|tg|th|tj|tk|tl|tm|tn|to|tp|tr|tt|tv|tw|tz|ua|ug|uk|us|uy|uz|va|vc|ve|vg|vi|vn|vu|
 wf|ws|ye|yt|za|zm|zw"""
 shapes = [
-  '''(?i)(?:https?://)((www\d{0,3}[.])?[a-z0-9.\-]{1,253}[.](?:{T})(?:/[^\s()<>\"']*)?)''',
+  '''(?i)(?:https?://)((www\d{0,3}[.])?[\w.\-]{1,253}[.](?:{T})(?![\p{Latin}\p{N}])(?:/[^\s()<>\"']*)?)''',
   # A host without a scheme starts where a run of its characters starts, and is tried there alone.
-  '''(?i)(?<![a-z0-9.\-])((www\d{0,3}[.])?[a-z0-9.\-]{1,253}[.](?:{T})(?:/[^\s()<>\"']*)?)''',
+  '''(?i)(?<![\w.\-])((www\d{0,3}[.])?[\w.\-]{1,253}[.](?:{T})(?![\p{Latin}\p{N}])(?:/[^\s()<>\"']*)?)''',
 ]
 
 [[rules]]

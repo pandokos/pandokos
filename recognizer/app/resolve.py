@@ -6,12 +6,18 @@ wins. Whoever loses keeps the words that the winner leaves, so that nothing foun
 import bisect
 import dataclasses
 
+import regex
+
 from model import KNOWN_BAR, SIMILAR_BAR, SIMILAR_NAME_BAR, runs
 from names import divide, people
 
 # Who wins when two rules find the same words.
 ORDER = ("bank_account", "tax_code", "card", "vat", "identity_document", "phone", "email", "url", "network_address", "date",
          "address", "vehicle")
+
+# A place inside a run of letters and digits, but after an escape as %20. A letter of another alphabet than the Latin
+# ends a run: some writings set no space between a word and a number or an address.
+INSIDE = regex.compile(r"(?<=[\p{Latin}\p{N}])(?<!%[0-9A-Fa-f]{2})(?=[\p{Latin}\p{N}])")
 
 
 @dataclasses.dataclass
@@ -43,7 +49,7 @@ def settle(text, words, rules, spans, asked, country):
     values = []
     for start, end, rule in rules:
         a, b = touched(words, start, end)
-        if a == b:
+        if a == b or INSIDE.match(text, start) or INSIDE.match(text, end):  # no value of the rule: the model decides
             continue
         canonical = rule.canonical(text[start:end], country)
         values.append((Found(a, b, asked_as(rule.kind, asked), (start, end), canonical), rule.kind))
