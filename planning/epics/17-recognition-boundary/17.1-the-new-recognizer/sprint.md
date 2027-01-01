@@ -751,6 +751,7 @@ chosen on `tuning.jsonl` alone; `holdout` and `final` were then only scored, by 
 | T-R275 asks for the U.S. Census Bureau among the sources | It is not a source: the English lists come from the Office for National Statistics alone. The test is corrected |
 | The page of the contract: "Mario Rossi, Anna Conti, Luca Neri" comes back as one person, with "Mario" and "Rossi" both surnames, because every comma is read as in "Family, Given" | Corrected: a list of people is an ordinary text, and what the names teach Pandokos depends on the roles. A comma is that of "Family, Given" only when it is the only one of the finding and what stands before it is one part, or holds no part that the lists give as a first name. Any other comma divides, like `;`. Without lists the last condition cannot be read, and a single comma does not divide |
 | §5.2: the example shows "dott." inside the person | The image leaves it out; the page of the contract shows the real answer |
+| The comma rule, in the final image: "John Smith, Jr." gives a second person "Jr" | A comma directly followed by a suffix of the language belongs to the name and is not counted: it neither divides nor is that of "Family, Given". A title after a comma ("John Smith, Dr. Mary Jones") still begins another person |
 
 ## 13. As built
 
