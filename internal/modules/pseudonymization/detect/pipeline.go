@@ -283,11 +283,7 @@ func (s *search) afterEscapes(written []piece, source string, escapes []int, nam
 
 // named reports whether the word that starts at the letter of the escape is a name word of the scope.
 func (s *search) named(source string, escape, end int) bool {
-	how := nameWord
-	if s.mode == canon.Exact {
-		how = composed
-	}
-	return s.names[fold(how, firstWord(source[escape+1:end])).s]
+	return s.names[fold(s.nameFolding(), firstWord(source[escape+1:end])).s]
 }
 
 // restOfEscape drops what is the letter of an escape and, after it, exactly a value that the decoded reading has and
@@ -345,6 +341,7 @@ type piece struct {
 	family     bool // a name word that is a surname
 	canonical  string
 	stage      string
+	given      bool   // the value it was found by is one that somebody gave
 	written    string // how a term is stored, when not as the text writes it
 	// value is the piece as the reading that found it has it: with fewer escapes than the view when that reading
 	// decodes more. Empty for a piece that is what the view holds.

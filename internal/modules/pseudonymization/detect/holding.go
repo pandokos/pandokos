@@ -80,8 +80,8 @@ func filterOf(known scope.Known) filter {
 	return f
 }
 
-// iotaBelow is the one accent whose capital is a letter.
-const iotaBelow = '\u0345'
+// iotaBelow is the Greek iota written under a letter: the one accent whose capital is a letter.
+const iotaBelow = 'ͅ'
 
 // hold reports whether a text may hold a value. One with escapes may, since it is read twice, and one with an accent that
 // can be a letter.
@@ -113,7 +113,7 @@ func (f filter) hold(text string) bool {
 
 // apart reports whether what stands in a text as the letters of a value, from the i-th letter or digit of the text, can be
 // that value and no part of a longer word or number, as canon.Joined tells. It says so of every text that is not plain
-// ASCII or holds a %. A number can go on before a phone: that is its prefix.
+// ASCII or holds a %.
 func apart(text string, i int, value string) bool {
 	start, end, n := 0, 0, 0
 	for at := range len(text) {
@@ -130,7 +130,7 @@ func apart(text string, i int, value string) bool {
 			}
 		}
 	}
-	return (class(text[start]) == '0' || start == 0 || class(text[start-1]) != class(text[start])) &&
+	return (start == 0 || class(text[start-1]) != class(text[start])) &&
 		(end == len(text)-1 || class(text[end+1]) != class(text[end]))
 }
 
@@ -145,10 +145,11 @@ func class(c byte) byte {
 	return 0
 }
 
-// lettersOf are the letters and the digits of a text, without accents and capitals.
+// lettersOf are the letters and the digits of a text, without accents and capitals. An apostrophe is none, although
+// Unicode calls one of them a letter.
 func lettersOf(text string) string {
 	return strings.Map(func(r rune) rune {
-		if !unicode.IsLetter(r) && !unicode.IsNumber(r) {
+		if r == modifierApostrophe || !unicode.IsLetter(r) && !unicode.IsNumber(r) {
 			return -1
 		}
 		// Some letters have a capital that is that of another one: both are read as the other.

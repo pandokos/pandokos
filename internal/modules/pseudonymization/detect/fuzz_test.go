@@ -98,6 +98,17 @@ func (a *answering) Ask(_ context.Context, q recognizer.Question, _ ...recognize
 	return answer, nil
 }
 
+// fuzzKey is the key of a value as a scope of that mode holds it.
+func fuzzKey(mode canon.Mode, value string, asWritten bool) string {
+	switch {
+	case mode == canon.Exact:
+		return value
+	case asWritten:
+		return canon.Written(value)
+	}
+	return canon.Form(value)
+}
+
 // FuzzFind holds, for any text, any known values of a set and any answer of the recognizer: each finding lies inside
 // the view that is returned, begins and ends on character boundaries, comes after the one before and overlaps none; a
 // known value that is no name word and that the view holds as it was registered, set apart from its neighbours, is
@@ -140,11 +151,13 @@ func FuzzFind(f *testing.F) {
 			}
 			registered = append(registered, v.value)
 			if v.kind == canon.Name {
-				known.Names = append(known.Names, canon.Key(canon.Name, mode, v.value))
+				known.Names = append(known.Names, fuzzKey(mode, v.value, false))
 				continue
 			}
 			ref := scope.Ref{Kind: v.kind, Label: v.label, Number: i + 1}
-			known.Values = append(known.Values, scope.KnownValue{Ref: ref, Key: canon.Key(v.kind, mode, v.value)})
+			// An e-mail address is kept as written.
+			kept := v.kind == canon.Email
+			known.Values = append(known.Values, scope.KnownValue{Ref: ref, Key: fuzzKey(mode, v.value, kept), AsWritten: kept})
 		}
 		slices.Sort(known.Names)
 		// One value is written into the text, at a place the input chooses.
