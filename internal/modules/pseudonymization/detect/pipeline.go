@@ -151,13 +151,10 @@ func (p *Pipeline) Find(views []jsontext.View, spans Spans, scanned Scanned, kno
 	return out, read, report
 }
 
-// kindPerson is the kind of a finding that is made of the words of a name.
-const kindPerson = "person"
-
 // recognized are the pieces of findings in the text of f: a person is its words, its titles apart.
 func (f *finding) recognized(found []recognizer.Finding) (out []piece) {
 	for _, x := range found {
-		if x.Kind != kindPerson {
+		if x.Kind != recognizer.KindPerson {
 			out = f.cut(out, piece{start: x.Start, end: x.End, kind: canon.Kind(x.Kind), canonical: x.Canonical})
 			continue
 		}

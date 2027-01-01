@@ -239,7 +239,7 @@ func (x *call) ask(ctx context.Context, known scope.Known) error {
 		end := len(x.views) + len(x.searched)
 		x.certain = spans.Part(len(x.views), end).Certain()
 		// A participant is usually a person, whom no rule verifies.
-		x.participantCertain = spans.Part(end, len(views)).Certain(string(recognizer.Person))
+		x.participantCertain = spans.Part(end, len(views)).Certain(recognizer.KindPerson)
 	}
 	return nil
 }
