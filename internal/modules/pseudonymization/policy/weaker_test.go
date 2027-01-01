@@ -34,7 +34,7 @@ func TestWeaker(t *testing.T) {
 		want []string
 	}{
 		{"the same", func(*policy.Policy) {}, nil},
-		{"labels and description", func(p *policy.Policy) { p.Labels, p.Description, p.Name = "it", "other", "other" }, nil},
+		{"name and description", func(p *policy.Policy) { p.Description, p.Name = "other", "other" }, nil},
 		{"a kind less", func(p *policy.Policy) { p.Kinds = p.Kinds[1:] }, []string{"kinds"}},
 		{"a pattern changed", func(p *policy.Policy) { p.Content.Patterns = []policy.Pattern{{Label: "CASE", Expression: "[0-9]{4}"}} }, []string{"patterns"}},
 		{"a pattern relabelled", func(p *policy.Policy) { p.Content.Patterns = []policy.Pattern{{Label: "FILE", Expression: "[0-9]{3}"}} }, []string{"patterns"}},

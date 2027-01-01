@@ -6,19 +6,16 @@ import (
 	"slices"
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
 
 // Compiled is a policy ready for a call.
 type Compiled struct {
 	// Kinds are the kinds listed, as they are written: a stored policy may hold names that no recognizer lists.
-	Kinds          []canon.Kind
-	Names, Address bool
-	Patterns       []Expression
-	Instructions   int    // of all the expressions together: at most 400
-	Terms          []Term // as the policy writes them
-	Allow          []string
-	Labels         token.Language
+	Kinds        []canon.Kind
+	Patterns     []Expression
+	Instructions int    // of all the expressions together: at most 400
+	Terms        []Term // as the policy writes them
+	Allow        []string
 }
 
 // Expression is a compiled custom pattern. Value is the index of the group named "value", 0 for the whole match.
@@ -35,11 +32,8 @@ type Term struct{ Label, Written string }
 // index and no text: the bounds are held on every call, whatever was stored.
 func Compile(p *Policy) (*Compiled, error) {
 	c := &Compiled{
-		Kinds:   slices.Clone(p.Kinds),
-		Names:   slices.Contains(p.Kinds, "person") || slices.Contains(p.Kinds, canon.Name), // stored before 1.0
-		Address: slices.Contains(p.Kinds, canon.Address),
-		Allow:   slices.Clone(p.Content.Allow),
-		Labels:  token.English,
+		Kinds: slices.Clone(p.Kinds),
+		Allow: slices.Clone(p.Content.Allow),
 	}
 	for i, x := range p.Content.Patterns {
 		n, fault := measure(x.Expression)
@@ -64,6 +58,5 @@ func Compile(p *Policy) (*Compiled, error) {
 	return c, nil
 }
 
-// Baseline is the policy of a call that has none: it lists no kind. Names and Address are still set, for the direct
-// API that reads them and not the kinds.
-func Baseline() *Compiled { return &Compiled{Names: true, Address: true, Labels: token.English} }
+// Baseline is the policy of a call that has none: it lists no kind.
+func Baseline() *Compiled { return &Compiled{} }

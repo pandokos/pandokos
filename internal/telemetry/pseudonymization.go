@@ -41,7 +41,8 @@ var (
 		"restoration_failed", "invalid_request"}
 	PseudonymizationReasons = []string{"policy", "exempt_record", "body", "operation", "kept_at_provider", "unreadable", "scope_name",
 		"scope_required", "marker", "searched", "identifier", "document", "value", "successor", "panic", "timeout", "vault",
-		"recognizer", "scope_full", "new_values", "text", "internal", "port"}
+		"recognizer", "scope_full", "new_values", "text", "internal", "port", "label_reserved", "recognizer_not_configured",
+		"recognizer_unavailable", "kind_unknown", "country_required", "language", "country"}
 
 	// Why the text of a protected call was lost: the queue was full, the destination did not take it, the setting
 	// could not be read, or the process stopped.

@@ -210,7 +210,7 @@ The duration of the HTTP server uses the boundaries of the GenAI durations, not 
 | `pandokos.pseudonymization.stage` | `known`, `custom`, `term`, `recognizer`, `allowed` |
 | `pandokos.pseudonymization.gateway.state` | `none`, `protected`, `exempt_account`, `exempt_model`, `refused` |
 | `pandokos.pseudonymization.gateway.code` | `scope_required`, `content_not_protectable`, `protection_limit`, `protection_unavailable`, `restoration_failed`, `invalid_request` |
-| `pandokos.pseudonymization.gateway.reason` | `policy`, `exempt_record`, `body`, `operation`, `kept_at_provider`, `unreadable`, `scope_name`, `scope_required`, `marker`, `searched`, `identifier`, `document`, `value`, `successor`, `panic`, `timeout`, `vault`, `recognizer`, `scope_full`, `new_values`, `text`, `internal`, `port`, `label_reserved`, `recognizer_not_configured`, `recognizer_unavailable`, `kind_unknown`, `country_required` |
+| `pandokos.pseudonymization.gateway.reason` | `policy`, `exempt_record`, `body`, `operation`, `kept_at_provider`, `unreadable`, `scope_name`, `scope_required`, `marker`, `searched`, `identifier`, `document`, `value`, `successor`, `panic`, `timeout`, `vault`, `recognizer`, `scope_full`, `new_values`, `text`, `internal`, `port`, `label_reserved`, `recognizer_not_configured`, `recognizer_unavailable`, `kind_unknown`, `country_required`, `language`, `country` |
 | `pandokos.listener` | `inference`, `admin` |
 | `pandokos.issuer.scope` | `platform`, `organization` |
 | `pandokos.authority.state` | `expiring`, `expired` |

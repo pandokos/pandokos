@@ -14,7 +14,6 @@ import (
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
 
 // valid is a policy that breaks no rule.
@@ -136,8 +135,8 @@ func TestNormalize(t *testing.T) {
 			{Label: "PROJECT", Values: []string{"aurora", "comete"}}},
 		Allow: []string{" delta ", "delta", "eta"},
 	}})
-	if got.OrdinaryWords != "second_sign" || got.Labels != token.English || got.Unreadable != "refuse" {
-		t.Errorf("defaults: %q %q %q", got.OrdinaryWords, got.Labels, got.Unreadable)
+	if got.Unreadable != "refuse" {
+		t.Errorf("defaults: %q", got.Unreadable)
 	}
 	if !slices.Equal(got.ExemptModels, []string{"local/b", "local/a"}) {
 		t.Errorf("models %v", got.ExemptModels)
@@ -377,8 +376,8 @@ func TestCompile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(c.Kinds, []canon.Kind{canon.Email, "person", canon.VAT}) || !c.Names || c.Address || c.Labels != token.English {
-		t.Errorf("kinds %v, names %v, address %v, labels %q", c.Kinds, c.Names, c.Address, c.Labels)
+	if !slices.Equal(c.Kinds, []canon.Kind{canon.Email, "person", canon.VAT}) {
+		t.Errorf("kinds %v", c.Kinds)
 	}
 	if len(c.Patterns) != 2 || c.Patterns[0].Label != "CASE" || c.Patterns[0].Value != 2 || c.Patterns[1].Value != 0 ||
 		c.Patterns[0].Re.String() != p.Content.Patterns[0].Expression {
@@ -393,7 +392,7 @@ func TestCompile(t *testing.T) {
 	}
 
 	b := policy.Baseline()
-	if len(b.Kinds) != 0 || !b.Names || !b.Address || b.Labels != token.English ||
+	if len(b.Kinds) != 0 ||
 		len(b.Patterns) != 0 || len(b.Terms) != 0 || len(b.Allow) != 0 || b.Instructions != 0 {
 		t.Errorf("the baseline is %+v", b)
 	}
