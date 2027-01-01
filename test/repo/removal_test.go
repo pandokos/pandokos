@@ -13,12 +13,12 @@ import (
 // removedNames are the tables, columns, keys and members that v1.0.0 removes.
 var removedNames = []string{
 	"trusted_issuer", "platform_issuer_tenant", "platform_limit_rule", "governance_state", "pinned_tenant",
-	"tenant_claim", "legacy_source",
+	"tenant_claim", "legacy_source", "ordinary_words", "model_digest",
 }
 
 // keptRefusals are the places that name a removed key or member to refuse it and say what to use.
 var keptRefusals = map[string][]string{
-	"internal/config/removed.go":                 {"pinned_tenant"},
+	"internal/config/removed.go":                 {"pinned_tenant", "model_digest"},
 	"deploy/helm/pandokos/templates/_config.tpl": {"pinned_tenant"},
 	"internal/kernel/declare/declare.go":         {"tenant_claim"},
 	"internal/kernel/declare/kernel_sections.go": {"tenant_claim"},

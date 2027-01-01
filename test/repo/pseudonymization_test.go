@@ -440,14 +440,14 @@ func TestPseudonymizationPolicyDocumentsAreWritten(t *testing.T) {
 		"200 allow values", "50 exempt models", "2 to 16 capital letters", "1048576", "policy_limit_reached", "invalid_request",
 		"request_too_large", "weakening_refused", "policy_in_use", "policy_unusable",
 		// The words of section 6.5.
-		"`removed`", "`kinds`", "`patterns`", "`terms`", "`allow`", "`ordinary_words`", "`unreadable`", "`exempt_models`",
+		"`removed`", "`kinds`", "`patterns`", "`terms`", "`allow`", "`unreadable`", "`exempt_models`",
 		"`content_unknown`",
 		// The permissions.
 		"pseudonymization_policy:read", "pseudonymization_policy:write", "pseudonymization_policy:weaken",
-		// The figures of section 10.
-		"2000 of 2000", "0.99808", "78 of 3000", "300 of 300",
-		// What section 7 and the open points leave to the reader.
-		"address needs name", "seven", "O-8", "keys of", "birth")
+		// Why a stored policy cannot be applied.
+		"kind_unknown", "country_required", "label_reserved", "recognizer_unavailable", "recognizer_not_configured",
+		// What the reader is left to decide.
+		"keys of", "birth")
 }
 
 // TestPseudonymizationCorpusOfTheTests is T-R186: the parts of the corpus that the tests measure against are in the
