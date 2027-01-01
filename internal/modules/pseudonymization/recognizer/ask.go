@@ -105,7 +105,7 @@ func (c *Client) ask(ctx context.Context, q Question, call askCall) (Answer, err
 		request.Kinds = []string{}
 	}
 	var ok bool
-	if request.Candidates, ok = wireCandidates(q); !ok || !c.judgesSimilar(q) {
+	if request.Candidates, ok = wireCandidates(q); !ok {
 		return Answer{}, &Error{Err: ErrRefused, Class: "request"}
 	}
 	deadline, _ := ctx.Deadline()
@@ -132,19 +132,6 @@ func (c *Client) ask(ctx context.Context, q Question, call askCall) (Answer, err
 		return Answer{}, err
 	}
 	return reply, nil
-}
-
-// judgesSimilar reports whether the question asks about no similar word, or the catalogue held says that those of its
-// language can be judged. With none held nothing says so.
-func (c *Client) judgesSimilar(q Question) bool {
-	asks := slices.ContainsFunc(q.Candidates, func(words []Candidate) bool {
-		return slices.ContainsFunc(words, func(w Candidate) bool { return w.Mark == Similar })
-	})
-	if !asks {
-		return true
-	}
-	held, _ := c.Catalogue()
-	return held.Languages[q.Language].Similar
 }
 
 // wireCandidates turns the candidates of a question into code points; nil when no text has one. It reports false
