@@ -139,4 +139,5 @@ the closing of the sprint: 400 characters with 80 of overlap.
 
 ## History
 
+- 2027-01-01: the engine and the contract of the recognizer are those of [ADR 0113](0113-the-recognizer-finds-and-pandokos-replaces.md); what Pandokos does with its answers is in [ADR 0115](0115-what-the-module-does-alone-and-who-decides-on-a-known-word.md).
 - 2026-12-24: accepted by the maintainer after review, for release v0.7.0.

@@ -4,8 +4,8 @@
 - Date: 2026-12-31
 
 Requirement PSN-12; sprint 17.1. Follows [ADR 0113](0113-the-recognizer-finds-and-pandokos-replaces.md); the kinds are
-listed in [contract version 2](../reference/recognizer-contract.md#kinds). The recognizer does its part now.
-**What Pandokos does with it is built in sprint 17.2**, and is marked so below.
+listed in [contract version 2](../reference/recognizer-contract.md#kinds). The recognizer does its part, and Pandokos
+does its part (points 5 and 6).
 
 ## Context
 
@@ -27,10 +27,11 @@ language or country to another, so one figure for a kind says little.
 4. **The language chooses the words, the country chooses the forms.** The language gives titles and lists of names, and
    so given and family names; the country gives national codes, phone numbers and the form of an address. The model and
    the international rules need neither. A module belongs to a country or a language, never to a pair.
-5. **Where the two values are said (17.2).** A default of the tenant, a member of the direct API, a header of a model
-   call, an attribute of a marker: the one nearest to the text wins.
-6. **No protection only promised (17.2).** A policy lists its kinds. A kind the installation cannot find is refused when
-   the policy is written, and so is a national kind for a tenant without a country. The recognizer already refuses a
+5. **Where the two values are said.** A default of the tenant, a member of the direct API, a header of a model
+   call, an attribute of a marker: the one nearest to the text wins. The labels of the tokens follow the language of the
+   call, not that of a marker.
+6. **No protection only promised.** A policy lists its kinds. A kind the installation cannot find is refused when
+   the policy is written and when it is used, and so is a national kind for a tenant without a country. The recognizer already refuses a
    kind, language or country it does not know, and a national kind asked without a country.
 
 ## Measured
