@@ -1,21 +1,32 @@
 The image of the Pandokos recognizer holds the following work of others. The texts of the licences are in the
 files beside this one.
 
-The model: rizzo-pii-0.3B (huggingface.co/rizzoaiacademy/rizzo-pii-0.3B), used with its weights in 8 bits and
-its vocabulary cut to the entries that Italian uses; model.lock names the revision. MIT License, Copyright (c)
-2026 Simone Rizzo - Rizzo AI Academy (rizzo-pii-MIT.txt, from github.com/Rizzo-AI-Academy/rizzo-pii; the
-repository of the model declares MIT on its card and holds no licence file).
+The model: pii-redactor-base (huggingface.co/Horizon-Labs/pii-redactor-base), Copyright 2026 Horizon Labs,
+Apache License 2.0 (pii-redactor-base-Apache-2.0.txt). It is changed: its weights are written in 8 bits.
+model.lock names the revision. Its own notice, which travels with it, is in pii-redactor-base-NOTICE.txt.
 
-Its base model: mmBERT-base (huggingface.co/jhu-clsp/mmBERT-base), by the Center for Language and Speech
-Processing of Johns Hopkins University, MIT License as its model card states.
+Its base model: mmBERT-base (huggingface.co/jhu-clsp/mmBERT-base), Copyright (c) the mmBERT authors (Johns
+Hopkins University CLSP), MIT License; the licence notice is in pii-redactor-base-NOTICE.txt.
 
-Training data: the authors of the model trained it also on AI4Privacy and DeepMount data, which have their own
-terms; these concern first of all who redistributes the data, which this image does not.
+Training data: as its authors state, the model is trained on data licensed CC BY 4.0 from ai4privacy (OpenPII
+1.5M) and from NVIDIA (Nemotron-PII), and on Gretel PII masking EN v1, Apache License 2.0. They ask that this
+notice be kept when derivatives are redistributed.
 
-The vocabulary of the model was chosen with Italian sentences and lists of names: vocabulary-sources.md.
+Shapes of rules taken from presidio-analyzer 2.2.366 (github.com/microsoft/presidio), MIT License, Copyright (c)
+Presidio Contributors (presidio-MIT.txt): those of web addresses, IP and MAC addresses, numeric dates and British
+plates. The NOTICE.md of each module under /app/recognizer/modules names the rules and the classes.
 
 The packages, each also with its own metadata under /app/site-packages:
 
+- python-stdnum 2.2, Copyright (C) Arthur de Jong and others, GNU Lesser General Public License 2.1 or later
+  (python-stdnum-LGPL-2.1.txt). It is used unmodified, as a package of its own: its source, in Python, is in
+  /app/site-packages/stdnum, and is published at github.com/arthurdejong/python-stdnum (tag 2.2). To use another
+  or a changed version, put it in the place of that folder: mount it over the folder, or build an image from this
+  one that copies it there.
+- phonenumbers 9.0.46, the Python version of Google's libphonenumber, Apache License 2.0
+  (phonenumbers-Apache-2.0.txt).
+- regex 2026.12.31, Apache License 2.0 and, for the part derived from the re module of Python, the CNRI Python
+  license (regex-Apache-2.0-and-CNRI-Python.txt).
 - onnxruntime 1.32.0, MIT License (onnxruntime-MIT.txt); the notices of what it includes are in
   /app/site-packages/onnxruntime/ThirdPartyNotices.txt.
 - tokenizers 0.23.3, Apache License 2.0 (tokenizers-Apache-2.0.txt).
@@ -24,3 +35,18 @@ The packages, each also with its own metadata under /app/site-packages:
 
 Python 3.13 and the other packages of the base image (gcr.io/distroless/python3-debian13): the licence of Python
 is in python.txt; those of the other packages are in the image under /usr/share/doc.
+
+The lists of names and of common words are derived from the open data of the publishers below. For each list,
+lists-sources.md gives the address, the licence, the attribution, the date and what was changed. No publisher
+endorses this use.
+
+- Italian: Comune di Lecce, Comune di Vicenza, Comune di Reggio nell'Emilia, Comune di Barcellona Pozzo di Gotto,
+  Comune di Matera and Comune di Firenze (CC BY 4.0); Comune di Vittorio Veneto (Italian Open Data License 2.0);
+  Wikidata (CC0 1.0); Tatoeba (CC BY 2.0 FR).
+- English: Office for National Statistics. Contains public sector information licensed under the Open Government
+  Licence v3.0. Tatoeba (CC BY 2.0 FR).
+- French: Insee (Licence Ouverte 2.0). Source: Insee. Tatoeba (CC BY 2.0 FR).
+- German: Bundesamt für Statistik, Switzerland (opendata.swiss terms_by); Wikidata (CC0 1.0); Tatoeba
+  (CC BY 2.0 FR).
+- Spanish: INE (its own terms of reuse, with no named licence). Elaboración propia con datos extraídos del sitio
+  web del INE: www.ine.es. Tatoeba (CC BY 2.0 FR).

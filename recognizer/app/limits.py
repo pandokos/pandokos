@@ -7,18 +7,18 @@ import re
 
 MAX_BODY_BYTES = 1048576
 MAX_TEXTS = 256
-MAX_TEXT_CHARS = 20000
-MAX_TOTAL_CHARS = 60000
+# A request at the limit can be answered: ordinary prose of this many characters is analysed with every kind within the
+# default time on two CPUs. One text may be the whole request.
+MAX_TOTAL_CHARS = 20000
+MAX_TEXT_CHARS = MAX_TOTAL_CHARS
 MAX_TIMEOUT_MS = 120000
 DEFAULT_TIMEOUT_MS = 30000
-FLOOR = 0.05
+# The words pointed at by the caller, all the texts of a request together.
+MAX_CANDIDATES = 4096
 
-# The size of the parts of a long text and what two of them share.
-PART_CHARS = 400
-PART_OVERLAP = 80
-# The most tokens of one run of the model, the special ones included. A part of characters that has more is divided
-# again: memory and time of a run follow its tokens, and a character is from a quarter of one to four of them.
+# A long text is read by the model in parts of so many tokens, the special ones included, which share so many.
 PART_TOKENS = 512
+PART_OVERLAP = 64
 # The connections that a listener reads at one time, the seconds each has for its handshake and headers, and the
 # bytes of its headers: little, so that silent peers do not hold the places and many peers do not fill the memory. A body takes memory, so fewer are read at one time; the last is the
 # seconds a request has to be read whole.
@@ -29,14 +29,18 @@ READING = 32
 READ_SECONDS = 10
 
 
+# Variables that there is nothing to set with: one engine, and lists are files of a language module. Set, they are
+# refused, so that nobody believes they are read.
+REFUSED = ("RECOGNIZER_ENGINE", "RECOGNIZER_LISTS_DIR")
+
+
 @dataclasses.dataclass(frozen=True)
 class Settings:
     address: str
     health_address: str
     threads: int
     queue: int
-    part_chars: int
-    part_overlap: int
+    model_dir: str
     tls_cert_file: str | None
     tls_key_file: str | None
     tls_client_authority_file: str | None
@@ -70,6 +74,9 @@ def split_address(value):
 
 def parse(env):
     """The settings of env. An invalid value raises ValueError, naming the variable and never the value."""
+    for name in REFUSED:
+        if name in env:
+            raise ValueError(f"{name}: not a variable of this recognizer")
 
     def address(name, default):
         value = env.get(name) or default
@@ -85,11 +92,6 @@ def parse(env):
             raise ValueError(f"{name}: not a whole number in the accepted range")
         return int(value)
 
-    part_chars = number("RECOGNIZER_PART_CHARS", PART_CHARS, 50, 4000)
-    part_overlap = number("RECOGNIZER_PART_OVERLAP", PART_OVERLAP, 0, 4000)
-    if part_overlap >= part_chars // 2:
-        raise ValueError("RECOGNIZER_PART_OVERLAP: not less than half of RECOGNIZER_PART_CHARS")
-
     names = ("RECOGNIZER_TLS_CERT_FILE", "RECOGNIZER_TLS_KEY_FILE", "RECOGNIZER_TLS_CLIENT_CA_FILE")
     files = [env.get(name) or None for name in names]
     if any(files) and not all(files):
@@ -101,8 +103,7 @@ def parse(env):
         health_address=address("RECOGNIZER_HEALTH_ADDRESS", "0.0.0.0:8091"),
         threads=number("RECOGNIZER_THREADS", cpus(), 1, 1024),
         queue=number("RECOGNIZER_QUEUE", 16, 1, 256),
-        part_chars=part_chars,
-        part_overlap=part_overlap,
+        model_dir=env.get("RECOGNIZER_MODEL_DIR") or "/model",
         tls_cert_file=files[0],
         tls_key_file=files[1],
         tls_client_authority_file=files[2],

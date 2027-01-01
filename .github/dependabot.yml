@@ -117,22 +117,6 @@ updates:
     directory: /recognizer/build
     schedule:
       interval: weekly
-  # The recognizer that speaks contract version 2, beside the one above, with the same rule for its Python.
-  - package-ecosystem: docker
-    directory: /recognizer2
-    schedule:
-      interval: weekly
-    ignore:
-      - dependency-name: python
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
-  - package-ecosystem: pip
-    directory: /recognizer2
-    schedule:
-      interval: weekly
-  - package-ecosystem: pip
-    directory: /recognizer2/build
-    schedule:
-      interval: weekly
   - package-ecosystem: pip
     directory: /test/sdk/python
     schedule:

@@ -1,6 +1,6 @@
-//go:build recognizer2
+//go:build recognizer
 
-package recognizer2_test
+package recognizer_test
 
 import (
 	"fmt"
@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/pandokos/pandokos/test/recognizer/coverage"
-	"github.com/pandokos/pandokos/test/recognizer2/score"
+	"github.com/pandokos/pandokos/test/recognizer/score"
 )
 
 // TestT2734Italian is T-2734: the two Italian sets of the recognizer of v0.7, asked for names and addresses and scored

@@ -1,7 +1,7 @@
-//go:build recognizer2
+//go:build recognizer
 
 // The five tests of failures of the trial of the contract.
-package recognizer2_test
+package recognizer_test
 
 import (
 	"encoding/json"

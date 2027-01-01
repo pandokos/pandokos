@@ -20,14 +20,24 @@ import time
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [_HERE, "/app/site-packages"]
 
-import engine  # noqa: E402
+import analysis  # noqa: E402
 import limits  # noqa: E402
+import model  # noqa: E402
+import modules  # noqa: E402
 
-CONTRACT = "1.0"
-ENGINE = {"name": "pandokos-recognizer", "version": "1.0.0"}
-MODEL_DIR = "/model"
-# The model.lock of the build, copied beside this file: the name of the model and its digest.
-LOCK_FILE = os.path.join(_HERE, "model.lock")
+CONTRACT = "2.0"
+ENGINE = {"name": "pandokos-recognizer", "version": "2.0.0"}
+
+
+def _beside(name):
+    """The path of what stands in the directory of the code in the image, and beside that directory in the repository."""
+    path = os.path.join(_HERE, name)
+    return path if os.path.exists(path) else os.path.join(os.path.dirname(_HERE), name)
+
+
+MODULES_DIR = _beside("modules")
+REQUIREMENTS = _beside("requirements.txt")
+MODEL_LOCK = _beside("model.lock")
 
 SOCKET_TIMEOUT = 10
 STOP_TIMEOUT = 10
@@ -36,6 +46,11 @@ DRAIN_BYTES = 4 * limits.MAX_BODY_BYTES
 
 ERRORS = {
     "invalid_request": (400, "the request is not valid"),
+    "unknown_kind": (400, "the recognizer does not know a kind"),
+    "unknown_language": (400, "the recognizer does not know the language"),
+    "unknown_country": (400, "the recognizer does not know the country"),
+    "country_required": (400, "a kind needs a country"),
+    "similar_unavailable": (400, "similar words cannot be judged without a language that has lists of names"),
     "not_found": (404, "no such path"),
     "method_not_allowed": (405, "the method is not allowed"),
     "too_large": (413, "the request is over a limit, or its length is not declared"),
@@ -45,7 +60,7 @@ ERRORS = {
     "timeout": (504, "the time of the request passed"),
     "internal": (500, "the recognizer failed"),
 }
-ROUTES = {"api": {"/v1/info": "GET", "/v1/analyze": "POST"}, "health": {"/healthz": "GET", "/readyz": "GET"}}
+ROUTES = {"api": {"/v2/info": "GET", "/v2/analyze": "POST"}, "health": {"/healthz": "GET", "/readyz": "GET"}}
 REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 _log_lock = threading.Lock()
@@ -60,9 +75,9 @@ def log(message, level="info", **fields):
 
 
 class Refused(Exception):
-    def __init__(self, code):
+    def __init__(self, code, value=None):
         super().__init__(code)
-        self.code = code
+        self.code, self.value = code, value
 
 
 def _once(pairs):
@@ -76,78 +91,103 @@ def _constant(_):
     raise ValueError("not a number of JSON")
 
 
+# What a name of a kind, a language or a country looks like. One that does not is not a name, and is not repeated.
+NAMES = {"kinds": re.compile(r"[a-z][a-z_]{0,39}"), **modules.CODES}
+MEMBERS = {"texts", "language", "country", "kinds", "candidates", "timeout_ms"}
+
+
+def _name(value, what):
+    return isinstance(value, str) and NAMES[what].fullmatch(value)
+
+
+def _candidates(given, texts):
+    """The words pointed at in each text, once each is known to be in it, to hold a letter and to come after the one before."""
+    if not isinstance(given, list) or len(given) != len(texts) or not all(isinstance(x, list) for x in given):
+        raise Refused("invalid_request")
+    if sum(map(len, given)) > limits.MAX_CANDIDATES:
+        raise Refused("too_large")
+    for text, words in zip(texts, given):
+        past = 0
+        for c in words:
+            if not isinstance(c, dict) or set(c) != {"start", "end", "mark"} or c["mark"] not in ("known", "similar"):
+                raise Refused("invalid_request")
+            if type(c["start"]) is not int or type(c["end"]) is not int or not past <= c["start"] < c["end"] <= len(text):
+                raise Refused("invalid_request")
+            if not any(x.isalpha() for x in text[c["start"]:c["end"]]):
+                raise Refused("invalid_request")
+            past = c["end"]
+
+
 def decode(body):
-    """The texts and the timeout in milliseconds of the body of a request."""
+    """The request of a body: every member, those that are not given with what they are then."""
     try:
         request = json.loads(body.decode("utf-8", errors="strict"), object_pairs_hook=_once, parse_constant=_constant)
     except (ValueError, RecursionError):
         raise Refused("invalid_request") from None
-    if not isinstance(request, dict) or not set(request) <= {"texts", "timeout_ms"}:
+    if not isinstance(request, dict) or not {"texts", "kinds"} <= set(request) <= MEMBERS:
         raise Refused("invalid_request")
-    texts = request.get("texts")
-    timeout = request.get("timeout_ms", limits.DEFAULT_TIMEOUT_MS)
+    texts, kinds, timeout = request["texts"], request["kinds"], request.get("timeout_ms", limits.DEFAULT_TIMEOUT_MS)
     if not isinstance(texts, list) or not all(isinstance(t, str) for t in texts):
         raise Refused("invalid_request")
     if type(timeout) is not int or not 1 <= timeout <= limits.MAX_TIMEOUT_MS:
+        raise Refused("invalid_request")
+    if not isinstance(kinds, list) or not all(_name(k, "kinds") for k in kinds) or len(set(kinds)) != len(kinds):
+        raise Refused("invalid_request")
+    if any(x in request and not _name(request[x], x) for x in ("language", "country")):
         raise Refused("invalid_request")
     if len(texts) > limits.MAX_TEXTS or any(len(t) > limits.MAX_TEXT_CHARS for t in texts) or sum(map(len, texts)) > limits.MAX_TOTAL_CHARS:
         raise Refused("too_large")
     # An unpaired surrogate escape decodes to a string that is not Unicode text.
     if any("\ud800" <= c <= "\udfff" for t in texts for c in t):
         raise Refused("invalid_request")
-    return texts, timeout
+    pointed = "candidates" in request
+    if pointed:
+        _candidates(request["candidates"], texts)
+    return {"texts": texts, "kinds": kinds, "language": request.get("language"), "country": request.get("country"),
+            "pointed": pointed, "candidates": request["candidates"] if pointed else [[]] * len(texts), "timeout_ms": timeout}
 
 
 class Service:
     """What the two listeners share: the settings, the model once it is loaded, and the count of requests."""
 
-    def __init__(self, settings, lock):
+    def __init__(self, settings):
         self.settings = settings
-        self.name = lock["name"]
-        self.expected_digest = lock["digest"]
-        self.engine = None
+        self.recognizer = None
+        self.digest = self.model_name = None
         self.idle = threading.Condition()
         self.active = 0
 
     def load(self):
         s = self.settings
-        loaded = engine.Engine(MODEL_DIR, s.threads, s.part_chars, s.part_overlap, limits.PART_TOKENS, limits.FLOOR)
-        if loaded.digest != self.expected_digest:
+        with open(MODEL_LOCK, encoding="utf-8") as f:
+            lock = dict(line.split(None, 1) for line in f if line.strip())
+        self.model_name = lock["name"].strip()
+        self.digest = analysis.identity(_HERE, MODULES_DIR, s.model_dir, REQUIREMENTS)
+        loaded = analysis.Recognizer(s, MODULES_DIR)
+        if loaded.model.digest != lock["digest"].strip():
             raise ValueError("the files of the model do not have the digest of model.lock")
-        loaded.analyse("Buongiorno, sono Maria Bianchi.")
-        self.engine = loaded
-        log(
-            "recognizer started",
-            model=self.name,
-            model_digest=loaded.digest,
-            threads=s.threads,
-            queue=s.queue,
-            part_chars=s.part_chars,
-            part_overlap=s.part_overlap,
-            part_tokens=limits.PART_TOKENS,
-        )
+        loaded.analyze({"texts": ["Buongiorno, sono Maria Bianchi."], "kinds": ["person"], "language": None, "country": None,
+                        "candidates": [[]], "pointed": False})
+        self.recognizer = loaded
+        log("recognizer started", digest=self.digest, model=self.model_name, model_digest=loaded.model.digest,
+            threads=s.threads, queue=s.queue)
 
     def model(self):
-        return {"name": self.name, "digest": self.engine.digest}
+        return {"name": self.model_name, "digest": self.recognizer.model.digest}
 
     def info(self):
         return {
             "contract": CONTRACT,
             "engine": ENGINE,
+            "digest": self.digest,
             "model": self.model(),
-            "languages": ["it"],
-            "kinds": ["person", "address", "other"],
-            "parameters": {
-                "part_chars": self.settings.part_chars,
-                "part_overlap": self.settings.part_overlap,
-                "part_tokens": limits.PART_TOKENS,
-                "floor": limits.FLOOR,
-            },
+            **self.recognizer.info(),
             "limits": {
                 "max_body_bytes": limits.MAX_BODY_BYTES,
                 "max_texts": limits.MAX_TEXTS,
                 "max_text_chars": limits.MAX_TEXT_CHARS,
                 "max_total_chars": limits.MAX_TOTAL_CHARS,
+                "max_candidates": limits.MAX_CANDIDATES,
             },
         }
 
@@ -165,26 +205,24 @@ class Service:
             self.idle.notify_all()
 
     def analyze(self, body, arrived, waited):
-        texts, timeout = decode(body)
-        deadline = arrived + timeout / 1000
+        request = decode(body)
+        deadline = arrived + request["timeout_ms"] / 1000
         if not self.admit():
             raise Refused("overloaded")
         try:
-            results = []
-            for text in texts:
-                found = self.engine.analyse(text, deadline, waited)
-                results.append({"spans": [s._asdict() for s in found]})
-            return {"model": self.model(), "results": results}
-        except engine.Timeout:
+            return {"digest": self.digest, "model": self.model(), "results": self.recognizer.analyze(request, deadline, waited)}
+        except analysis.Unknown as unknown:
+            raise Refused(unknown.code, unknown.value) from None
+        except model.Timeout:
             raise Refused("timeout") from None
         finally:
             self.leave()
 
 
-def refusal(code):
-    """The status and the body of an error of the contract."""
+def refusal(code, value=None):
+    """The status and the body of an error of the contract, with the name that the caller wrote and that it is about, if any."""
     status, message = ERRORS[code]
-    return status, {"error": {"code": code, "message": message}}
+    return status, {"error": {"code": code, "message": message} | ({"value": value} if value else {})}
 
 
 class _LongHead(OSError):
@@ -287,7 +325,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         waited = [0.0]
         listener = self.server.listener
         headers = []
-        code = None
+        code = value = None
         if self.request_version == "HTTP/0.9":  # no version on the request line, and no headers
             self._answer(*refusal("invalid_request"))
             return
@@ -303,25 +341,25 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if listener == "health":
                 status, content = self._health()
             elif method == "GET":
-                if self.server.service.engine is None:
+                if self.server.service.recognizer is None:
                     raise Refused("not_ready")
                 status, content = 200, self.server.service.info()
             else:
                 body = self._body()
                 unread = False
                 self.server.release(self.connection)  # it is read: what bounds it now is the queue
-                if self.server.service.engine is None:
+                if self.server.service.recognizer is None:
                     raise Refused("not_ready")
                 status, content = 200, self.server.service.analyze(body, arrived, waited)
         except Refused as refused:
-            code = refused.code
+            code, value = refused.code, refused.value
         except (ConnectionError, TimeoutError):
             raise
         except Exception as error:  # noqa: BLE001 -- the class only: a message can hold a part of a text
             log("request failed", level="error", error=type(error).__name__)
             code = "internal"
         if code:
-            status, content = refusal(code)
+            status, content = refusal(code, value)
             if code == "overloaded":
                 headers.append(("Retry-After", "1"))
         self._answer(status, content, headers)
@@ -343,7 +381,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._drain()
 
     def _health(self):
-        if self.path == "/readyz" and self.server.service.engine is None:
+        if self.path == "/readyz" and self.server.service.recognizer is None:
             return 503, {"status": "loading"}
         return 200, {"status": "ok"}
 
@@ -480,15 +518,10 @@ def tls_context(settings):
     return context
 
 
-def read_lock(path):
-    with open(path, encoding="utf-8") as f:
-        return {fields[0]: fields[1] for fields in (line.split() for line in f) if len(fields) == 2}
-
-
 def main():
     try:
         settings = limits.parse(os.environ)
-        service = Service(settings, read_lock(LOCK_FILE))
+        service = Service(settings)
         servers = [
             Server(settings.address, "api", service, tls_context(settings)),
             Server(settings.health_address, "health", service),
@@ -512,7 +545,8 @@ def main():
         try:
             service.load()
         except Exception as error:  # noqa: BLE001
-            log("recognizer did not start", level="error", error=type(error).__name__)
+            why = {"reason": str(error)} if isinstance(error, modules.Broken) else {}
+            log("recognizer did not start", level="error", error=type(error).__name__, **why)
             failed.append(True)
             stop.set()
 

@@ -1,6 +1,6 @@
-//go:build recognizer2
+//go:build recognizer
 
-package recognizer2_test
+package recognizer_test
 
 import (
 	"bufio"
@@ -16,7 +16,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/test/recognizer2/score"
+	"github.com/pandokos/pandokos/test/recognizer/score"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
@@ -35,15 +35,15 @@ func texts(t *testing.T, name string) []score.Row {
 	t.Helper()
 	dir := os.Getenv(textsVar)
 	if dir == "" {
-		t.Fatal(textsVar + " is not set: make the texts with make recognizer2-texts")
+		t.Fatal(textsVar + " is not set: make the texts with make recognizer-texts")
 	}
-	lock, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "test", "recognizer2", "texts.lock"))
+	lock, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "test", "recognizer", "texts.lock"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	f, err := os.Open(filepath.Join(dir, name))
 	if err != nil {
-		t.Fatalf("%v (make recognizer2-texts makes it)", err)
+		t.Fatalf("%v (make recognizer-texts makes it)", err)
 	}
 	defer f.Close()
 	sum := sha256.New()
@@ -83,10 +83,10 @@ type floor struct {
 	Harmless float64 `json:"harmless"`
 }
 
-// floors reads test/recognizer2/floors.json: nothing while there is none.
+// floors reads test/recognizer/floors.json: nothing while there is none.
 func floors(t *testing.T) map[string]map[string]floor {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "test", "recognizer2", "floors.json"))
+	b, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "test", "recognizer", "floors.json"))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}

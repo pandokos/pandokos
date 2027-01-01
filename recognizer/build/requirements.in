@@ -1,4 +1,4 @@
-# What runs shrink.py in the image build and in make recognizer-model. Installed with --no-deps, so every
+# What runs quantize.py in the image build and in make recognizer-model. Installed with --no-deps, so every
 # package it needs is listed here.
 onnxruntime==1.32.0
 tokenizers==0.23.3
