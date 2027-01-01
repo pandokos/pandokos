@@ -17,9 +17,8 @@ design: accepted 2027-01-01
   [contract version 2](../../../../docs/reference/recognizer-contract-v2.md), and the design of
   [sprint 17.2](../17.2-pandokos-uses-it/sprint.md) ("17.2 §n"), above all its §5.5, §5.6, §5.8 and §10.
 - **This design was written while 17.2 was being built.** It stands on what the design of 17.2 says will exist, not
-  on code. Every such claim is marked **[17.2]** and listed in §12; part 0 of the plan checks each before anything
-  is built on it. References to code are `file:line` at the commit this branch was cut from, which is before the
-  code of 17.2: the implementer finds each again.
+  on code. Every such claim is marked **[17.2]** and listed in §12; part 0 of the plan checked each against the code.
+  References to code are `file:line` in the code of 17.2; those to what v0.7 did say `at v0.7.0`.
 - The maintainer delegated the open points of this design, and on 2027-01-01 they were decided as taken, with one
   correction (§11). Those marked **M** are listed for him at the end of the epic, and each can be changed in 17.4.
 
@@ -87,20 +86,20 @@ Counted at the commit this branch was cut from; the as-built section counts agai
 
 | Path | What | Lines |
 |---|---|---|
-| `canon/canon.go:13-28` | the constants of the kinds move to `scope`, where they are used **[17.2]** | |
-| `canon/canon.go:56-115` | `Key` by kind, `phoneKey`, `nationalKey`, `maxNational`: the Italian prefix | 60 |
-| `canon/canon.go:117-156` | `Shown` for names, `Words` | 40 |
-| `canon/canon.go:158-347` | `Candidate`, `Candidates`, `Spans`, `WrittenAsPhone`, `PhoneOf`, `phones`, `neighbours`, `groups` | 190 |
-| `detect/known.go:17-27`, `62-79`, `141-148` | five foldings become three views; the cut by kind | about 40, net |
-| `detect/inside.go` | a known e-mail address inside a longer one that a pattern took: there is no pattern **[17.2 may have deleted it]** | 88 |
-| `detect/scan.go:240-262` | the folding of terms, with its rule for `+` and for `, . ;` | 20 |
-| `scope/scope.go:326-334` | `keyOf` and its case for digits of another script | 9 |
-| `scope/register.go:141-147`, `168-175` | the check that a declared phone is written as one | 15 |
-| `scope/answers.go:98-100` | a phone shown without the words stored with it | 3 |
-| `scope/similar.go:94-128`, `scope/draft.go:17` | `similarTo` and the similar words among the words of one call | 40 |
-| the second half of the rule of 17.2 §5.6 | a name given as `text` divided at white space **[17.2]** | |
+| `canon/canon.go:14-39` | the constants of the kinds move to `scope`, where they are used | |
+| `canon/canon.go:66-128` | `Key` by kind, `phoneKey`, `nationalKey`, `maxNational`: the Italian prefix | 60 |
+| `canon/canon.go:130-168` | `Shown` for names, `Words` | 40 |
+| `canon/canon.go:170-359` | `Candidate`, `Candidates`, `Spans`, `WrittenAsPhone`, `PhoneOf`, `phones`, `neighbours`, `groups` | 190 |
+| `detect/known.go:17-28`, `55-95`, `155-163` | five foldings become three views; the cut by kind | about 40, net |
+| `detect/scan.go:222-244` | the folding of terms, with its rule for `+` and for `, . ;` | 20 |
+| `scope/scope.go:332-341` | `keyOf` and its case for digits of another script | 9 |
+| `scope/register.go:141-146`, `167-174` | the check that a declared phone is written as one | 15 |
+| `scope/answers.go:98-100` (the case of a phone) | a phone shown without the words stored with it | 3 |
+| `scope/register.go:188`, `canon/canon.go:149-168` | a name given as `text` divided at white space | |
 
-What stays in `canon`: `NFC`, `Plain` (`canon.go:39-53`), `Joined` with its tables (`:353-432`), which says where
+17.2 has already deleted `detect/inside.go`, `scope/similar.go` and the similar words among the words of one call.
+
+What stays in `canon`: `NFC`, `Lower`, `Plain` (`canon.go:50-64`), `Joined` with its tables (`:361-444`), which says where
 a word ends in every writing and knows nothing of personal data, `Mode`, and the two new functions of §5.1.
 
 ## 5. Design
@@ -125,15 +124,15 @@ func Form(s string) string
   `Form("sofi_85")` is `sofi85`; `Form("De Luca")` is `de luca`; `Form("per la")` is not `Form("Perla")`, and
   `Form("P. IVA")` is not `Form("Piva")` (the discovery of step 5, test 3).
 - Accents are part of a key: "Nicolò" and "Nicolo" are two values, as in v0.7. They are ignored **to find**
-  (§5.2): `Plain` of either function, as `canon.go:45-53` does today.
+  (§5.2): `Plain` of either function, as `canon.go:56-64` does today.
 - The typographic apostrophe (U+2019, U+02BC) is the plain one: a phone keyboard writes "D’Amico". It is one
   line, it is about typing and not about names, and without it a declared value stays in clear on most phones.
-  The rule of v0.7 that drops a space after an apostrophe (`canon.go:66`) goes.
+  The rule of v0.7 that drops a space after an apostrophe (`canon.go:75-77`) goes.
 
 ### 5.2 Finding a known value
 
 Every known value of a scope that keeps its values normalized is looked for in one of two views of the text, by
-the walk that exists (`detect/known.go:158-183`: sorted keys, narrowed byte by byte, on the boundaries of
+the walk that exists (`detect/known.go:173-196`: sorted keys, narrowed byte by byte, on the boundaries of
 `canon.Joined`):
 
 | View | What it is | Which keys |
@@ -146,19 +145,19 @@ the walk that exists (`detect/known.go:158-183`: sorted keys, narrowed byte by b
   match came from, so a value does not start inside a group of digits.
 - **Three characters.** "342 - 000", "(342) 000" and "342.000" are one number; a number at the end of a sentence
   and the next at the start of another are not. v0.7 allowed one separator, or two for a phone
-  (`canon.go:273-283`). The bound is a choice, not a measure (T-2 of §11).
-- **A percent escape ends a value**, as today (`canon.go:353-359`); what v0.7 did for `%2B` before a phone goes
+  (`canon.go:285-296`). The bound is a choice, not a measure (T-2 of §11).
+- **A percent escape ends a value**, as today (`canon.go:364-369`); what v0.7 did for `%2B` before a phone goes
   with the phones. The readings of a text with backslashes (ADR 0104, D-30) and a JSON number taken whole
-  (`known.go:110-138`) are unchanged.
-- **A scope that keeps its values exact** is compared as written, as today (`known.go:48`, `65`, `81`, `92`):
+  (`known.go:118-144`) are unchanged.
+- **A scope that keeps its values exact** is compared as written, as today (`known.go:49`, `62-66`, `79-80`, `86-87`):
   no view, no canonical form.
 - **The filter** that tells which texts cannot hold a value (`detect/holding.go:46-112`) rests on one fact: every
   comparison changes capitals, accents, spaces and signs alone. That stays true, and T-2796 holds it.
 
 **Time.** A view is made in one pass. The walk costs, for each place where a word can begin, at most the length
-of the longest key (512 bytes, `scope/scope.go:28`) times a binary search. So the time is in proportion to the
+of the longest value (512 bytes, `scope/scope.go:26`; its key can be less than three times that) times a binary search. So the time is in proportion to the
 text for a given scope, and a text cannot make it worse than that: nothing is tried for every pair of groups, as
-`groups` did with its bound of 40 (`canon.go:285-316`). T-2795 holds it on hostile texts.
+`groups` did with its bound of 40 (`canon.go:298-359`). T-2795 holds it on hostile texts.
 
 ### 5.3 When two writings are one value
 
@@ -170,7 +169,7 @@ consequence the design did not draw.
 are the same seven digits; so are `10.0.1.12` and `10.0.11.2`. Ten days of the 365 of a year, written without
 zeros, have the digits of another day (computed, §11). One token for both means that the second date is
 **restored as the first**, in an answer or in the arguments of a tool: a wrong value, silently. v0.7 never met this
-because it dropped separators only in the five kinds it knew were numbers (`canon.go:71`). With nineteen kinds,
+because it dropped separators only in the five kinds it knew were numbers (`canon.go` at v0.7.0). With nineteen kinds,
 Pandokos cannot know it, and must not.
 
 So a value is one of two things, and what tells them apart is **who said what it is**:
@@ -185,7 +184,7 @@ So a value is one of two things, and what tells them apart is **who said what it
   does not count. When one is still there, the recognizer says that signs matter in this value, and Pandokos
   drops none: `j.doe1@example.com` and `jdoe1@example.com` are two values. When none is there (`+393420001234`,
   a card, a code) the form is given. No kind is named: the form itself says it. Read in the engine
-  (`recognizer2/app/modules.py:96-109`): an e-mail address is its lower case, signs kept; a phone is E.164, with
+  (`recognizer/app/modules.py:96-110`): an e-mail address is its lower case, signs kept; a phone is E.164, with
   its `+` in front; every other canonical form is letters and digits alone.
 - **An address declared in `emails` is as written.** The member says what the value is; the comparison does not
   ask. So a declared address and a found one are one value exactly when their lower case is the same.
@@ -219,7 +218,7 @@ application that declares such values keeps its scope `exact`, or writes dates w
 **The nature of an entry is kept in its sealed value**, with no column: §5.4.
 
 **What is shown.** In a normalized scope the text to restore is the writing with its runs of white space as one
-space, for every kind (`canon.go:122-124`): the rule that gave a declared name its capitals (`:125-133`) goes, and a
+space, for every kind (`canon.go:135-137`): the rule that gave a declared name its capitals (`:138-146`) goes, and a
 declared name comes back as it was declared. `sofi_85` is not made `Sofi_85`. A part of a person the recognizer
 found is shown with the capitals the recognizer gave **[17.2 §5.6]**.
 
@@ -241,7 +240,7 @@ of the scope and recomputes in memory their comparison form"), and this sprint n
 
 1. **A row of v0.7 is read as v0.7 compared it.** It is a given value, with `Form` of its text as its key, for
    the five kinds whose separators v0.7 dropped (`phone`, `tax_code`, `iban`, `card`, `vat`:
-   `canon.go:67-77`) and for a name word. For every other kind (`email`, `address`, `other`) it is a value as
+   `canon.go` at v0.7.0) and for a name word. For every other kind (`email`, `address`, `other`) it is a value as
    written. The list of five is in **one place**, the function that reads a sealed value of the forms of v0.7,
    with this reason beside it; it is a fact about old rows, and the comparison never sees it. Nothing is written.
 2. **The sealed value gets a third form, which says its nature.** `0x01` (text) and `0x02` (key and text) are the
@@ -251,9 +250,9 @@ of the scope and recomputes in memory their comparison form"), and this sprint n
    no migration.
    - **Rows written by 17.2** are in the forms of v0.7 too, and are read by the same rule: what the recognizer
      found of a new kind is as written, which is right for them; a phone is given; an e-mail address is as
-     written. A `bank_account` found by 17.2 is read as written, with the lower case of its canonical form as its
-     key, which is also the `Form` a new finding of it gets: one value. 17.2 is not released, so no installation
-     holds such rows; the rule is right for them all the same.
+     written. A `bank_account` found by 17.2 is read as written: its row holds the text as it was written and not the
+     canonical form, so a new finding of it in another writing takes a second token. That errs on the safe side, and
+     17.2 is not released, so no installation holds such rows.
    - **An `other` value of v0.7 that holds a digit** keeps its signs, as v0.7 kept them; only capitals and white
      space stop counting.
 3. **The index of a new row has another first byte.** The message of v0.7 begins with `0x01`
@@ -267,9 +266,9 @@ of the scope and recomputes in memory their comparison form"), and this sprint n
    code this sprint deletes. It is not needed, now or in 17.4.
 5. **Two stored values that become one.** Under the new rule two rows of v0.7 can have one key: two `other` values
    that differ by capitals or white space alone; or two values of the five kinds that differ by a sign v0.7 kept
-   (it dropped spaces, dots and hyphens, `canon.go:72-77`: `12/34` and `1234`). Two addresses cannot. `State.add`
-   (`scope/scope.go:424-431`) then lets the **lowest number** answer for the key; both entries stay, both tokens
-   are restored, and erasing the value erases both (`scope/erase.go:190-199` asks for every key a value can
+   (it dropped spaces, dots and hyphens, `canon.go` at v0.7.0: `12/34` and `1234`). Two addresses cannot. `State.add`
+   (`scope/scope.go:436-457`) then lets the **lowest number** answer for the key; both entries stay, both tokens
+   are restored, and erasing the value erases both (`scope/erase.go:193-202` asks for every key a value can
    have). This is the rule of step 7, built here because the comparison that makes the case is built here; 17.4
    proves it on a vault of v0.7.
 
@@ -284,7 +283,7 @@ What the application declares is looked for whole, and the application decides t
 | Declared | Stored | Found |
 |---|---|---|
 | A name as `text`: "Mamma di Leo", "Paolo De Luca", "Betta", "sofi_85" | **one** name word, the whole text; it is the whole name of the person | whole, with any white space between its words |
-| A name as `given` and `family`: "Paolo", "De Luca" | one name word each, whole **[17.2 §5.6]**; together they are the whole name | each alone, and together in either order (`scope/protect.go:179-201`) |
+| A name as `given` and `family`: "Paolo", "De Luca" | one name word each, whole **[17.2 §5.6]**; together they are the whole name | each alone, and together in either order (`scope/protect.go:179-203`) |
 | A phone, an address, a tax code, a bank account | a given value of its kind | §5.2 |
 | An e-mail address | a value as written (§5.3) | whole, capitals apart, every sign of it |
 | `others`: a label and a text: the words that are not a person's name (a pet, a project, a ward) | a given value under the tenant's label | §5.2; never judged |
@@ -299,15 +298,15 @@ What the application declares is looked for whole, and the application decides t
   the words found gives `given` and `family`: that is what the two forms are for, and the guide says it first.
   **The limit, stated in the guide beside the example and in PSN-11: without a recognizer, a single word of a
   name declared as one text stays in clear.**
-- A whole text is one word of a token, so the limit of eight words of a name (`scope/register.go:109-115`) is
+- A whole text is one word of a token, so the limit of eight words of a name (`scope/register.go:106-112`) is
   about `given` with `family` only.
 - **No declared value is refused for its form.** The check that a phone is "written as a phone" goes
-  (`register.go:141-147`): Pandokos does not know what one is. A declared value is refused when it is empty or
+  (`register.go:141-146`): Pandokos does not know what one is. A declared value is refused when it is empty or
   too long, as the other kinds are. "Casa 342 000 1234" declared as a phone is compared whole, with its word:
   the guide says to declare the value alone.
 - **A declared bank account is stored as `bank_account`** **[17.2: §5.5 says no new `iban` is created, and does
   not say what `ibans` of `register` does]**, so that it is the value the recognizer finds.
-- Names declared by v0.7 are stored as words with their places in the name (`scope/scope.go:486-494`), particles
+- Names declared by v0.7 are stored as words with their places in the name (`scope/scope.go:529-561`), particles
   joined by its list. They are read as they are: found together they are a whole name, alone they are name
   words. Nothing is converted. Declared again with 1.0, a person takes the new form.
 
@@ -320,12 +319,12 @@ decides: it is a value somebody gave, and nothing is in doubt.
 | What is found | Recognizer | What happens |
 |---|---|---|
 | **A whole declared name**: every word the application gave for one name, standing together | not asked | replaced, always; it is in the first stage of §5.8 |
-| **A name word alone**: one of `given` and `family` without the other, or a word learnt from a finding | asked, as a `known` candidate **[17.2 §5.6]** | the verdict, without exception |
+| **A name word alone**: one of `given` and `family` without the other, or a word learnt from a finding | asked, as a `known` candidate, where no finding touches it **[17.2]** | the verdict, without exception; under a finding it is replaced without being asked |
 | The same, with no recognizer configured | — | replaced, every occurrence (step 7) **[17.2]** |
 | The same, with a recognizer configured that does not answer | — | the call is refused **[17.2]** |
 
 - "Whole" is what `personNamed` already decides for the token of a person (`scope/protect.go:113-151`,
-  `179-201`): the words of one declared name of an active person, parted by one space, two words in either order.
+  `179-203`): the words of one declared name of an active person, parted by one space, two words in either order.
   One more case counts as whole here: the same words declared by **two** people. They get their word tokens and
   no token of a person, as today, and are not judged.
 - So a name declared as one text, or as `given` alone, is **never judged**: "Betta", "sofi_85", "Mamma di Leo"
@@ -341,20 +340,21 @@ decides: it is a value somebody gave, and nothing is in doubt.
   declared value is what the application said with certainty.
 - **A finding over a whole name.** A `person` finding that overlaps a whole declared name keeps its parts that
   are outside it: in "Paolo De Luca Rossi", with "Paolo De Luca" declared, "Rossi" is a name word of the finding
-  and is replaced. For any other kind the rule of 17.2 §5.5 holds: the finding is discarded **[17.2]**.
+  and is replaced. For any other kind the rule of 17.2 §5.5 holds: the known value keeps its token and the rest of the
+  finding is replaced **[17.2]**.
 - **A word left in clear is counted.** The member `ordinary_left` of the answer of `protect`
-  (`psadmin/protect.go:242`) counts the known words judged `not_a_name` **[17.2: the stage `ordinary_left` of
+  (`psadmin/protect.go:273`) counts the known words judged `not_a_name` **[17.2: the stage `ordinary_left` of
   the metric goes; this design takes it that the member stays]**, and a metric counts the verdicts (§5.9).
   Nothing is left in clear without a number that says so.
 - There is no setting that turns the verdict off. The application chooses by how it declares. A setting is
   **M-3b**, not taken.
-- The second question of 17.2 §5.6 (a word learnt in a call, asked once more with no kinds) stays as it is
-  **[17.2]**.
+- The recognizer is asked two separate questions **[17.2]**: the kinds, with no candidate; then, with no kinds, the
+  verdicts of the known words and of those learnt in the call that no finding touches.
 
 ### 5.7 Similar words
 
 The character rule stays in Pandokos, the judgement is the recognizer's (step 5). The guards on the lists
-(`scope/similar.go:97-128`) went with the lists **[17.2]**; the verdict takes their place.
+(`scope/similar.go` at v0.7.0) went with the lists, and 17.2 deleted the whole file; the verdict takes their place.
 
 **Found.** A word of a text is a `similar` candidate when all of these hold:
 
@@ -366,12 +366,12 @@ The character rule stays in Pandokos, the judgement is the recognizer's (step 5)
 3. The word is a run of letters of 5 to 39, on the boundaries of §5.2, that is not a known value, not inside one,
    and not inside what a term or an expression of the tenant found.
 4. **Exactly one** name word that the scope **stores** is one slip from it (one letter changed, added or missing,
-   or two neighbours exchanged: `similar.go:64-83`), and that word is not itself taken for another.
+   or two neighbours exchanged: `oneSlip` of `similar.go` at v0.7.0), and that word is not itself taken for another.
 
-- **Bounded, and of the scope alone.** The index is the one that exists (`similar.go:21-62`): the stored name
+- **Bounded, and of the scope alone.** The index is that of v0.7 (`slipIndex` of `similar.go` at v0.7.0): the stored name
   words of this scope, each under itself and under each way of leaving a letter out, built the first time a call
   asks and dropped with the state of the call. A word of the text costs one lookup for each of its letters. The
-  words a call itself learns are no longer in it (`scope/draft.go:17` goes): one question, and no word of a
+  words a call itself learns are not in it, as they were in v0.7: one question, and no word of a
   text is taken for another word of the same text.
 - **How many.** Known and similar candidates of one request are at most as many as its words. A request holds at
   most 3,000 characters **[17.2 §5.2]**, so it stays under the 4,096 of the contract; the client refuses a
@@ -382,18 +382,18 @@ The character rule stays in Pandokos, the judgement is the recognizer's (step 5)
 
 | Verdict on a `similar` word | Pandokos |
 |---|---|
-| `misspelled` | stores the word with a link to the known one and writes the **token of the known word**; the answer of `protect` lists it (`similar_words`) and the audit log records it with its two tokens, as today (`psadmin/protect.go:150`) |
+| `misspelled` | stores the word with a link to the known one and writes the **token of the known word**; the answer of `protect` lists it (`similar_words`) and the audit log records it with its two tokens, as v0.7 did (`psadmin/protect.go:146`) |
 | `name` | it is another person's name: a new name word, with its own token; its role is that of the part of the `person` finding that holds it, else unknown |
 | `not_a_name` | nothing; what the recognizer found there holds |
 
 - **Links stored by v0.7, and by a `misspelled`.** The word is an entry with `alias_of`
   (`0041_pseudonymization.sql:77`). It is a known word: found again it is a `known` candidate, and `name` writes
   the token of the word it is taken for. Without a recognizer it is replaced with that token, every time.
-  Declaring the word ends the link (`register.go:248-251`).
+  Declaring the word ends the link (`register.go:245-248`).
 - **Without a recognizer the function does nothing**, and says nothing: step 5 measured that without lists
   another person takes the wrong token once or twice in a hundred. The setting is accepted and kept (17.2 §5.6).
-  `GET …/pseudonymization/kinds` already lists the languages **[17.2 §5.10]**; it gains `similar: boolean` beside
-  each, so that an administrator sees where the setting acts.
+  `GET …/pseudonymization/kinds` already lists the languages **[17.2 §5.10]**; it gains `similar_languages`, those of
+  them where the setting acts, so that an administrator sees it.
 - Measured (§11): of 18 slips of a name, 15 were `misspelled` and 3 `name`; of 18 real names one slip from
   another, 18 were `name`. An ordinary word one slip from a name, in ordinary use, was `not_a_name` 22 times in
   22 in lower case, and `name` 6 times in 22 with a capital: those six get a token they did not need, which is
@@ -402,13 +402,14 @@ The character rule stays in Pandokos, the judgement is the recognizer's (step 5)
 ### 5.8 Terms, expressions, the allow list, and the order
 
 - **A term is a given value**: the tenant wrote it. It is looked for in the views of §5.2, like a declared value,
-  and every occurrence is the term as the policy writes it, as today (`detect/scan.go:308-322`). The folding of
-  terms of v0.7 (`scan.go:240-262`) goes, with its two special rules. "C++" is compared with its signs and is not
+  and every occurrence is the term as the policy writes it, as today (`detect/scan.go:270-285`). The folding of
+  terms of v0.7 (`scan.go:222-244`) goes, with its two special rules. "C++" is compared with its signs and is not
   "c"; a term with a digit ("ORD 2024") is found as "ORD-2024" too.
 - **An expression** is the tenant's own; what it matches is a value as written (§5.3). Two matches that differ by
   a sign are two values, as in v0.7.
 - **The allow list compares as written** **[17.2 §5.5]**, capitals and white space apart (`Written`). It is the
-  one list where a wider comparison would leave more in clear, so it does not get one.
+  one list where a wider comparison would leave more in clear, so it does not get one. The code of 17.2 still
+  compares it as it compares a term (`scan.go:118`): this sprint gives it `Written`.
 - **The order** of 17.2 §5.5, with the two additions of this sprint:
 
   1. what the scope knows that is no name word alone: given values, values as written, **whole declared names**;
@@ -427,7 +428,7 @@ The character rule stays in Pandokos, the judgement is the recognizer's (step 5)
 | Problem codes and codes of a model call | None new. `register` no longer answers `422` for a phone "not written as one" |
 | `DeclaredName` (`api/openapi/admin.v1.yaml:11352-11358`) | the description says: `text` is looked for whole and always replaced; `given` and `family` are each looked for, and judged when found alone |
 | `DeclaredPerson` | the descriptions of `phones` and the others say: compared whole, capitals apart; with a digit, spaces and punctuation apart |
-| `PseudonymizationCatalogue` **[17.2 §5.10]** | `languages` becomes a list of `{code, similar}`; if 17.2 shipped it as a list of strings, a member `similar_languages` is added instead, and the report says which |
+| `PseudonymizationCatalogue` **[17.2 §5.10]** | `languages` stays a list of strings, as 17.2 shipped it; a member `similar_languages` is added |
 | `ProtectResponse.ordinary_left` | description: known name words the recognizer judged not to be a name |
 | Telemetry | `pandokos.pseudonymization.verdicts`, a counter with `mark` (`known`, `similar`) and `verdict` (`name`, `misspelled`, `not_a_name`): nine series at most, no tenant, no value. The stages stay those of 17.2 §5.10 |
 | Audit | `pseudonymization.similar_word`, unchanged |
@@ -435,8 +436,8 @@ The character rule stays in Pandokos, the judgement is the recognizer's (step 5)
 ### 5.10 Documents
 
 - `docs/requirements/README.md`: PSN-04, PSN-11, PSN-14, with the date.
-- **ADR 0115** (written by 17.2 **[17.2]**) gets the decisions of §7 as a second section, "What the module does
-  alone". It amends ADR 0103 (points 2, 5, 6 and 7) and ADR 0104 (the comparison of terms). If 17.2 did not
+- **ADR 0115** (written by 17.2, "What the module does alone, and who decides on a known word") gets the decisions of
+  §7. It amends ADR 0103 (points 2, 5, 6 and 7) and ADR 0104 (the comparison of terms). If 17.2 did not
   write it, this sprint writes it whole and says so.
 - `docs/operations/pseudonymization.md` and `pseudonymization-integration.md`: how to declare (whole name, or
   pieces; nicknames and handles as `text`); the comparison, with examples; what is kept as written; similar
@@ -486,7 +487,7 @@ for a kind of data (plan, rule 4).
 
 | ID | Test |
 |---|---|
-| T-2777 | `Written` and `Form`: capitals, NFC, the three apostrophes, white space; a digit drops everything but letters and digits, in any script; no digit keeps the words ("per la", "P. IVA"); neither letter nor digit keeps `Written`; both are idempotent; fuzz: no panic, never longer than the input |
+| T-2777 | `Written` and `Form`: capitals, NFC, the three apostrophes, white space; a digit drops everything but letters and digits, in any script; no digit keeps the words ("per la", "P. IVA"); neither letter nor digit keeps `Written`; both are idempotent; fuzz: no panic, `Form` never longer than `Written`, nor `Written` than the NFC lower case of the input (which can itself be longer than the input) |
 | T-2778 | Given values with a digit: a phone, a bank account, a card, a code and a handle, each declared in one writing, found in each of spaces, dots, hyphens, slashes, brackets and a `+`; not inside a longer number or word; not across 4 characters or a line break; a percent escape ends it; a JSON number taken whole; the three readings of a text with backslashes |
 | T-2779 | Words: whole words only ("Rosa" is not in "Rosario" or "prosa"); capitals and accents ignored to find; U+2019 finds the plain apostrophe; a value of several words with any white space; the tests of `Joined` for writings without spaces kept as they are |
 | T-2780 | Values as written: `1.12.2026` found by the recognizer's double is not found in `11.2.2026`, and `10.0.1.12` not in `10.0.11.2`; each of the four has its token and restores to itself; the same writing in other capitals is the same value. **E-mail addresses**: `j.doe1@example.com` and `jdoe1@example.com`, both found with their canonical forms, are two tokens and each restores to itself; the same with the first declared in `emails` and the second found, and the other way round; a declared address found in other capitals is the same value |
@@ -495,7 +496,7 @@ for a kind of data (plan, rule 4).
 | T-2783 | Two stored values with one key (built in the test: two `other` values of v0.7 that differ by capitals): the lowest number takes new texts; both tokens restore; erasing the value erases both; the order of the rows does not count |
 | T-2784 | Declared names: a text is one word ("Mamma di Leo" makes no entry for "di"); found whole across any white space; its words alone are not known; `given` and `family` each whole, found together in either order; declared again, the person takes the new words; the role of a text is the unknown one |
 | T-2785 | Who decides, with the double: a whole declared name is replaced and no candidate is sent for it, also when the double would say `not_a_name`; one word of two is a candidate and the verdict is obeyed both ways; a name of one word is never a candidate; a learnt word is; the same whole name of two people is not judged. Recognizer configured and down: a call with whole names alone and no kinds passes; one with a word alone is refused |
-| T-2786 | A `person` finding over a whole declared name: its parts outside are replaced, nothing between is left; a finding of another kind over a known value is discarded, as 17.2 |
+| T-2786 | A `person` finding over a whole declared name: its parts outside are replaced, nothing between is left; of a finding of another kind over a known value the known value keeps its token and the rest is replaced, as 17.2 |
 | T-2787 | No recognizer configured: every occurrence of a name word replaced, nothing asked, no similar candidate, `ordinary_left` 0 |
 | T-2788 | Similar candidates: each of the four conditions of §5.7, one at a time; none with two words one slip away; none for a word of the same call; the mark is `similar`; a question never holds more than the limit and is refused over it |
 | T-2789 | Similar verdicts: `misspelled` writes the known word's token, stores the link, lists it and records it with tokens alone; `name` makes a new word; `not_a_name` leaves it. The next call: the linked word is a `known` candidate, `name` writes the other's token; with no recognizer too; declaring it ends the link. A link written by v0.7 (built in the test) behaves the same |
@@ -677,6 +678,10 @@ is the defect. M-1 to M-4 are listed for the maintainer at the end of the epic.
 8. **PSN-04 says a value is found with a blind index.** It never was: the index only keeps a value unique.
 
 ## 12. What this design takes from 17.2, to check before building
+
+Checked by part 0 against the code: all hold but 2 (`bank_account` also drops its separators, §5.4), 12 (a declared
+`ibans` value is still `iban`), 14 (the fake knows `not_a_name` by word alone) and what is said under claim 8, whose
+file is gone whole.
 
 | # | Claim | Where | If it is not so |
 |---|---|---|---|
