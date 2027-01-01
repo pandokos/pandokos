@@ -73,7 +73,7 @@ Also accepted as limits of 17.3: a phone learnt without a prefix and then writte
 nothing; and a token that lost a bracket. 17.3 was meant to delete more product code than it adds: **not met** (1,325 lines added,
 917 deleted).
 
-ADRs 0113 and 0114 are still marked `proposed`.
+ADRs 0113, 0114 and 0115 are accepted.
 
 ## What was measured
 

@@ -1,6 +1,6 @@
 # 0114. Kinds and their levels; what language and country choose
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-31
 
 Requirement PSN-12; sprint 17.1. Follows [ADR 0113](0113-the-recognizer-finds-and-pandokos-replaces.md); the kinds are
@@ -71,4 +71,5 @@ The maintainer accepted this with the bar at which a word is taken as a person, 
 ## History
 
 - 2026-12-31: proposed, for release v1.0.0.
+- 2027-01-01: accepted by the maintainer.
 - 2027-01-01: amended by sprint 17.4: the upgrade translates nothing, and 1.0 reads no pseudonymization data of 0.x.
