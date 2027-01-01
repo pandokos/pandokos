@@ -1021,13 +1021,13 @@ None of the places C-1 to C-8 below is in the export: names of participants, rea
 
 | | What leaves in clear | Where it is then found |
 |---|---|---|
-| C-1 | a participant's name that no list, rule or known value finds | at the provider |
+| C-1 | a participant's name that no known value and no term or expression of the policy matches | at the provider |
 | C-2 | in a readable reasoning block, a name the scope does not know yet | at the provider |
 | C-3 | anything in a signed or encrypted reasoning block | at the provider |
 | C-4 | anything in the definition of a tool or a schema | at the provider |
 | C-5 | anything in mcp_servers and connectors | at the provider |
 | C-6 | a value used as a key | at the provider; in tokens-only outputs the key is unchanged |
-| C-7 | in a metadata header, a name only the recognizer knows | the usage record, the usage export, the reports, the usage events |
+| C-7 | in a metadata header, what only the model of the recognizer finds, such as a name nobody declared | the usage record, the usage export, the reports, the usage events |
 | C-8 | a value written where the request holds an identifier or a name of a tool, a function or a server | at the provider |
 
 To read the rows:

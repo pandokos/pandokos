@@ -18,7 +18,7 @@ import (
 )
 
 // Recognizer is a recognizer of personal data that finds what it is told to find and nothing else, so that a suite
-// needs no model. It speaks version 2 of the contract (docs/reference/recognizer-contract-v2.md) and, on the paths
+// needs no model. It speaks version 2 of the contract (docs/reference/recognizer-contract.md) and, on the paths
 // of /v1/, version 1.
 type Recognizer struct {
 	srv       *httptest.Server
