@@ -501,8 +501,9 @@ Sources `S-n` are the decisions of the accepted
 | PSN-18 | The text of a call can be exported over OTLP, with tokens, as the model saw it: only for protected accounts, only when enabled, with audit, to a destination of the tenant or its organization, never to operational telemetry. A failing destination never blocks or slows the call | M | R7 | S-15 |
 
 **Delivered (sprint 17.4).** The upgrade from 0.7 stops, changing nothing of the data, on a policy or a stored value of
-0.x (PSN-02, PSN-04, PSN-11; migration `0057`), and a vault of 0.7 is in the upgrade test. Not delivered by it: the
-figures of PSN-12 for the release, which the [release page](../releases/v1.0.0.md#recognition) gives as not measured.
+0.x (PSN-02, PSN-04, PSN-11; migration `0057`), and a vault of 0.7 is in the upgrade test. The
+measured kinds of PSN-12 hold on the image that CI built. Not delivered by it: the time of PSN-12 on the reference server,
+which the [release page](../releases/v1.0.0.md#recognition) gives as not measured.
 
 **Decisions.** The source column of sections 5.17 to 5.19 names the decisions of the
 [kernel and modules design](../../planning/proposals/kernel-and-modules-high-level-design.md) (K-n for the decisions of

@@ -247,8 +247,11 @@ read-only root file system and needs no volume.
 
 ## Coverage and resources
 
-Measured on 2027-01-01 on the image of sprint 17.1, before the last corrections of its rules (F-130 to F-132 of the
-[review](../architecture/threat-model-review-2027-01.md)), on a virtual machine (Intel Xeon at 2.60 GHz, 4 CPUs, 15 GB, no swap) that
+**The measured kinds and the two Italian sets** were measured by CI on 2027-01-01, on the image that it built from commit `68665f0f`,
+`sha256:5cd418dce1877647452bb04d829b76009b4fe4764c0005632cf636832be70320`.
+
+**The declared kinds, the times and the memory** are of an earlier build, the image of sprint 17.1, before the last corrections of its rules (F-130 to F-132 of the
+[review](../architecture/threat-model-review-2027-01.md)). They were measured on 2027-01-01 on a virtual machine (Intel Xeon at 2.60 GHz, 4 CPUs, 15 GB, no swap) that
 is not the server of the figures of earlier releases, with the container held to 1,000 MB. **The texts are invented
 and written inside the project**, 16,087 of them, and no native speaker reviewed them: the figures compare solutions
 and do not predict what an installation will see. They are measured again for the release, on its final image.
