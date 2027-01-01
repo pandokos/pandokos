@@ -44,7 +44,7 @@ var (
 
 func near(label string) bool {
 	switch label {
-	case "PERSON", "NAME", "SURNAME", "ADDRESS", "EMAIL", "PHONE", "TAXCODE", "IBAN", "CARD", "VAT", "TEXT",
+	case "PERSON", "NAME", "SURNAME", "ADDRESS", "EMAIL", "PHONE", "TAXCODE", "CARD", "VAT", "TEXT",
 		"PERSONA", "NOME", "COGNOME", "INDIRIZZO", "TELEFONO", "CODICEFISCALE", "CARTA", "PARTITAIVA", "TESTO", "BADGE":
 		return true
 	}

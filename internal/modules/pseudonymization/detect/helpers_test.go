@@ -138,7 +138,7 @@ func parts(m marked, start int) (out []recognizer.Part) {
 }
 
 func near(label string) bool {
-	return slices.Contains([]string{"PERSON", "NAME", "SURNAME", "ADDRESS", "EMAIL", "PHONE", "TAXCODE", "IBAN", "CARD", "VAT", "TEXT"}, label)
+	return slices.Contains([]string{"PERSON", "NAME", "SURNAME", "ADDRESS", "EMAIL", "PHONE", "TAXCODE", "CARD", "VAT", "TEXT"}, label)
 }
 
 // vault is a scope with what a test put in it.
