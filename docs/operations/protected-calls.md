@@ -291,6 +291,8 @@ your code (`<<pandokos:k7f3q9:`) once its escapes are read, at any depth, the ca
 **A marker works only in a text that a policy protects.** In a part that is searched and never changed it refuses the call in the
 same way: readable reasoning, the name of a participant, a metadata header. In the description or the schema of a tool, and in
 an identifier such as `tool_call_id`, it has no effect and is sent as it is: write nothing personal there, marked or not.
+With a national kind in the policy, the values of the metadata headers need a country from `X-Pandokos-Country` or from
+the tenant, also when every marker gives one.
 
 | Language | How to write the JSON of a tool |
 |---|---|

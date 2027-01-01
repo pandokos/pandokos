@@ -394,6 +394,9 @@ token is what counts: a label never changes what is restored.
 Names the recognizer finds are made of the parts it gives: `family` is written `SURNAME`, `given` and an unknown role
 `NAME`. A title stays in clear. A word keeps the role of the first time.
 
+**What is found is replaced exactly where the recognizer put it**, and is not widened to the whole word. What of it
+stays in clear is listed [under what the provider sees](#16-what-the-provider-sees).
+
 ### Names the scope already knows
 
 A name word that the scope knows can also be an ordinary word ("Rosa", "Mark"). With a recognizer configured, Pandokos
@@ -899,7 +902,8 @@ value) when one of them holds:
 - a value the recognizer **verified** with a rule, such as a valid card number or an e-mail address;
 - in the name of a participant only, what the recognizer finds as a person, when the policy lists `person`.
 
-A verified finding and a person are asked about only when the policy lists a kind, and a value of the allow list
+A known name word there refuses with no verdict asked: a scope that knows "Rosa" refuses a call whose readable
+reasoning holds the word. A verified finding and a person are asked about only when the policy lists a kind, and a value of the allow list
 passes. What only the statistical model says of another kind refuses nothing. A scope that knows a person called Mark
 refuses a participant called `mark_bot`: change the name, or do not declare the word.
 
@@ -1025,6 +1029,11 @@ call that reached the provider, the texts as the provider had them and as the mo
 you did not mark under `analyse: marked` goes to the collector in clear too**, as does any value that was not found.
 None of the places C-1 to C-8 below is in the export: names of participants, reasoning, definitions of tools,
 `mcp_servers`, keys of `metadata`, metadata headers, identifiers and names of tools are not among its texts.
+
+**Of what is found, these stay in clear:** in a name, a title, initials and the signs that belong to no part; the signs
+beside a value the scope knows, such as the brackets around a known e-mail address; punctuation alone at the ends of
+what is left of a finding beside another one; and a known name word inside a longer name of the scope that is judged not
+a name where it stands. A finding is replaced exactly where the recognizer put it: what it did not take of a word stays.
 
 **These leave in clear by design**, even for a protected account:
 

@@ -432,7 +432,7 @@ All problems are reported together, not only the first. Each is attached to a ke
 | `pseudonymization.recognizer.address` | `http` or `https`, a host and an optional port, no user information, path, query or fragment. Any other `pseudonymization.recognizer.*` key set without an address, at a value that is not its default, is refused; `serve` only |
 | `pseudonymization.recognizer.local_networks` | each a network in CIDR notation; a connection over `http` is accepted only to a loopback address or inside one of them |
 | `pseudonymization.recognizer.tls.*` | with `https`, `client_cert_file` and `client_key_file` are required, readable and a valid pair, and `ca_file`, when set, a readable PEM file with at least one certificate; with `http` the three are refused; no message quotes a path |
-| `pseudonymization.recognizer.request_timeout`, `.max_request_bytes`, `.digest` | 100ms to 120s; 1024 to 1048576; empty, or `sha256:` and 64 hexadecimal digits |
+| `pseudonymization.recognizer.request_timeout`, `.max_request_bytes`, `.digest` | 100ms to 120s; 20480 to 1048576; empty, or `sha256:` and 64 hexadecimal digits |
 
 ## Warnings
 
