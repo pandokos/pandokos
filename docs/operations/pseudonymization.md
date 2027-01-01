@@ -850,6 +850,7 @@ member), never that of a marker: one call writes one vocabulary. `register`, `re
 
 **The caller chooses, and the choice counts.** A national kind is looked for only as it is in the country of the call: a
 program that names another country than the one of its texts gets the codes of that one, and those of yours can leave in clear.
+The same holds for phone numbers written in national form and for addresses.
 
 ### Your own expressions
 

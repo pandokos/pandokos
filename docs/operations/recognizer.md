@@ -202,8 +202,8 @@ The key of version 0.7 that pinned the model is gone ([upgrade guide](upgrade.md
 
 Pandokos asks about a text twice at most: what it holds of the kinds of the policy, and then, with no kind, whether the
 name words that a scope knows are names where the first answer found nothing. Pandokos cuts long texts into parts of at most 3,000 characters that share 200, and asks them in batches, so a call of
-the direct API or of a model can be larger than one request of the recognizer. **A single value longer than 200
-characters, a long address for example, can stand where a text is cut: then the recognizer reads it in pieces only, and
+the direct API or of a model can be larger than one request of the recognizer. **In a text over 3,000 characters, a single value longer than 200
+characters, a long address or a secret of several lines for example, can stand where the text is cut: then the recognizer reads it in pieces only, and
 may not find it.** It does not retry. What was answered is
 remembered for one hour, encrypted, in the memory of the process: a call of a protected model that ends for lack of
 time gets further when it is made again. A text of many tokens for each character (emoji, Chinese) is several times

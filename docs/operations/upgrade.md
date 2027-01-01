@@ -180,7 +180,7 @@ On Kubernetes, the commands `upgrade status` and `upgrade complete` run in a pod
 | E4 | If `migrate` refuses with a list of items of v0.4, nothing was changed: start v0.7 again, resolve each item, run `pandokos upgrade complete` of v0.7, and repeat from E1. If it stops on pseudonymization data of 0.x, the schema is already past v0.7: it needs the restore of the backup of E1, then B7, then E1 again. For any other error, read "What can go wrong" | operator | [each item](#before-v100), [pseudonymization data](#pseudonymization-data-of-0x), [what can go wrong](#the-upgrade-to-v100), [on Kubernetes](kubernetes.md#9-upgrading) |
 | E5 | Start v1.0.0 with the configuration of D2. With the chart, the upgrade has done it, but for a gateway with the autoscaler: scale it up from zero yourself | operator | [section 4](#4-the-procedure-of-a-minor-upgrade), [Kubernetes guide](kubernetes.md#9-upgrading) |
 | E6 | Run `pandokos upgrade complete`. It records that the upgrade is finished; there is nothing left to convert | operator | [the upgrade to v1.0.0](#the-upgrade-to-v100) |
-| E7 | If you removed policies at B7: before the gateway of v1.0.0 serves those accounts, set the language and the country of each tenant, apply its policies and bind the accounts. Until then keep their calls stopped: without a policy a model call is not changed and not refused | operator, tenant | [step 6](#pseudonymization-data-of-0x) |
+| E7 | If you removed policies at B7: before the gateway of v1.0.0 serves those accounts, set the language and the country of each tenant, apply its policies and bind the accounts. Then wait for `cache.principal_ttl`, or check that a call answers `X-Pandokos-Protection: protected`. Until then keep their calls stopped: without a policy a model call is not changed and not refused | operator, tenant | [step 6](#pseudonymization-data-of-0x) |
 | E8 | Do the checks of step 7 of the procedure: `migrate status`, `/readyz`, `vault ready`, a call with a tenant's key, the audit chains. `migrate status` needs the owner's user, as `migrate` does; with the chart only the migration job has it, and `upgrade status` says the schema version | operator | [section 4](#4-the-procedure-of-a-minor-upgrade) |
 
 #### F. After
@@ -294,10 +294,14 @@ Do this, in this order.
    are deleting, wait for the worker of v0.7 to finish the deletion.
 
 5. Run the query of step 1 again: it must give two zeros. Then the window of the checklist: backup, stop, `migrate`, start.
+   Stop every process of v0.7 before `migrate`: one left running on schema 57 refuses model calls and `protect`, but can
+   still write declared people.
 6. **Before the gateway of v1.0.0 serves those accounts**, write the protection again. Without a policy a model call is not changed and
    not refused. For each tenant: set its language and country (`pandokos pseudonymization settings update`), apply each policy with
    `kinds` in [the names of v1.0.0](pseudonymization.md#the-kinds) (`pandokos pseudonymization policy apply`), and bind the accounts
    (`pandokos pseudonymization account bind`). Every kind is found by the [recognizer](recognizer.md): install it before.
+   After the last bind, wait for `cache.principal_ttl` (30 s by default), or check that a call of the account answers with the
+   header `X-Pandokos-Protection: protected`, before its traffic opens.
 
 **If `migrate` stops on the data**, it prints
 
@@ -328,7 +332,9 @@ changes nothing. Check the clock of the database: it decides what is old
 
 **The migration.** `pandokos migrate` of v1.0.0 either refuses with [the list above](#before-v100), stops on
 [pseudonymization data of 0.x](#pseudonymization-data-of-0x), or applies `0045` to
-`0057` and says `schema is at version 57`. From here on each provider credential belongs to the address that its provider
+`0057` and says `schema is at version 57`. Besides changing the schema, `0057` moves on the numbers of the pseudonymization scopes that
+used `IBAN` or a label of their own, so numbers jump in some scopes
+([database guide](database.md#48-migration-0057-no-pseudonymization-data-of-0x)). From here on each provider credential belongs to the address that its provider
 has at this moment.
 
 **The completion.** `pandokos upgrade complete` records that the upgrade is finished; nothing is left to convert. The gauge
@@ -340,6 +346,8 @@ upgrade, the data keys still in the installation form and the custom roles that 
 
 What can go wrong:
 
+- With the chart, a migration job that runs past `migration.activeDeadlineSeconds` (600) is killed and `0057` is rolled
+  back: run the upgrade again with a longer one.
 - An instance of v0.7 that still holds a lock stops `migrate` after 10 s with a lock timeout. Nothing was changed: stop
   every instance and run it again. A deadlock (SQLSTATE `40P01`) is possible for the same reason, with the same
   outcome: nothing changes; stop the old instance and run `migrate` again.
@@ -548,7 +556,8 @@ With several instances ([replicas guide](replicas.md), [ADR 0079](../adr/0079-re
    refuses, changing nothing, while something is left ([Before v1.0.0](#before-v100)). Migration `0047`, of the same version,
    rolls from schema 46 ([database guide](database.md#38-migration-0047-the-claim-of-the-event-relay-in-turn)), `0048` from
    schema 47 ([database guide](database.md#39-migration-0048-the-authorities-of-the-issuers-for-the-worker)), and `0049` to
-   `0056` from schema 48 ([database guide](database.md#40-migration-0049-whom-a-changed-issuer-or-identity-is-told-to) and the sections after it).
+   `0055` from schema 48 ([database guide](database.md#40-migration-0049-whom-a-changed-issuer-or-identity-is-told-to) and the sections after it).
+   `0056` and `0057` of that version do not roll.
 
 5. **Migrations `0019` and `0020` (sprints 8.3 and 8.4) do not roll.** `0020` drops what `0019` created and declares
    `compatible-from 20`, so only binaries that embed it run on that schema; v0.3.0 is stopped, the schema is migrated
