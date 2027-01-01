@@ -71,7 +71,7 @@ func (m *memStore) AppliedPolicy(_ context.Context, _ tenant.ID, account string)
 		return psstore.Applied{Source: psstore.SourceNone}, nil
 	}
 	return psstore.Applied{Source: "binding", ID: "sdk", Version: 1, Policy: &policy.Policy{Name: "sdk",
-		Kinds: []canon.Kind{canon.Email, "person"}, OrdinaryWords: "second_sign", Unreadable: "refuse", Analyse: "all",
+		Kinds: []canon.Kind{canon.Email, "person"}, Unreadable: "refuse", Analyse: "all",
 		ScopeRequired: true}}, nil
 }
 
