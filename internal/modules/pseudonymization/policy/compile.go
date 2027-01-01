@@ -37,7 +37,7 @@ type Term struct{ Label, Written string }
 func Compile(p *Policy) (*Compiled, error) {
 	c := &Compiled{
 		Kinds:   slices.Clone(p.Kinds),
-		Names:   slices.Contains(p.Kinds, "person"),
+		Names:   slices.Contains(p.Kinds, "person") || slices.Contains(p.Kinds, canon.Name), // stored before 1.0
 		Address: slices.Contains(p.Kinds, canon.Address),
 		Allow:   slices.Clone(p.Content.Allow),
 		Labels:  token.English,
