@@ -19,7 +19,6 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/queries"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
 
 // maxPolicies is the number of policies a tenant may hold.
@@ -160,7 +159,7 @@ func policyRow(r queries.ListPoliciesRow) PolicyRow {
 	return PolicyRow{
 		ID: r.ID.String(),
 		Policy: policy.Policy{Name: r.Name, Description: r.Description, Default: r.IsDefault, Kinds: kinds,
-			OrdinaryWords: "second_sign", Labels: token.English, Unreadable: r.Unreadable,
+			Unreadable:   r.Unreadable,
 			ExemptModels: append([]string{}, r.ExemptModels...), Analyse: r.Analyse, ScopeRequired: r.ScopeRequired},
 		Counts:      Counts{Patterns: int(r.Patterns), Terms: int(r.Terms), Allow: int(r.Allowed)},
 		ContentLost: r.ContentLost, Version: r.Version, BoundAccounts: int(r.BoundAccounts),
