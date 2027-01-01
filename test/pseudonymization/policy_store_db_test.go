@@ -17,9 +17,9 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/testutil"
@@ -119,7 +119,7 @@ func (p *policyStore) weakening(t testing.TB, what string, change func(record ps
 }
 
 func named(name string, mutate ...func(*policy.Policy)) policy.Policy {
-	p := policy.Policy{Name: name, Kinds: []canon.Kind{}, ScopeRequired: true}
+	p := policy.Policy{Name: name, Kinds: []scope.Kind{}, ScopeRequired: true}
 	for _, m := range mutate {
 		m(&p)
 	}
@@ -128,8 +128,8 @@ func named(name string, mutate ...func(*policy.Policy)) policy.Policy {
 
 func asDefault(p *policy.Policy) { p.Default = true }
 
-func only(kinds ...canon.Kind) func(*policy.Policy) {
-	return func(p *policy.Policy) { p.Kinds = append([]canon.Kind{}, kinds...) }
+func only(kinds ...scope.Kind) func(*policy.Policy) {
+	return func(p *policy.Policy) { p.Kinds = append([]scope.Kind{}, kinds...) }
 }
 
 func withTerms(values ...string) func(*policy.Policy) {
@@ -252,12 +252,12 @@ func TestPolicyDefaultMoves(t *testing.T) {
 			return err
 		}
 	}
-	strict := only(canon.Email, "person")
+	strict := only(scope.KindEmail, "person")
 	p.put(t, named("strict", asDefault, strict), false)
-	p.weakening(t, "a weaker default", put(named("mail", asDefault, only(canon.Email))), "kinds")
+	p.weakening(t, "a weaker default", put(named("mail", asDefault, only(scope.KindEmail))), "kinds")
 	// Not a default: it protects nobody, and is written with no other permission.
-	p.put(t, named("mail", only(canon.Email)), false)
-	p.weakening(t, "an existing weaker policy made the default", put(named("mail", asDefault, only(canon.Email))), "kinds")
+	p.put(t, named("mail", only(scope.KindEmail)), false)
+	p.weakening(t, "an existing weaker policy made the default", put(named("mail", asDefault, only(scope.KindEmail))), "kinds")
 	p.weakening(t, "the default taken away", put(named("strict", strict)), "removed", "kinds")
 	p.weakening(t, "the default deleted", func(record psstore.Record) error {
 		_, err := p.s.DeletePolicy(p.ctx, p.id, "strict", false, record)
@@ -266,7 +266,7 @@ func TestPolicyDefaultMoves(t *testing.T) {
 
 	var got psstore.Change
 	strictID := p.row(t, "strict").ID
-	c, err := p.s.PutPolicy(p.ctx, p.id, named("mail", asDefault, only(canon.Email)), true,
+	c, err := p.s.PutPolicy(p.ctx, p.id, named("mail", asDefault, only(scope.KindEmail)), true,
 		func(_ context.Context, _ store.Tx, c psstore.Change) error { got = c; return nil })
 	if err != nil || !slices.Equal(c.Weakened, []string{"kinds"}) || c.DefaultMovedFrom != "strict" || got.DefaultMovedFromID != strictID {
 		t.Fatalf("move the default: %v, weakened %v, from %q", err, c.Weakened, c.DefaultMovedFrom)
@@ -405,7 +405,7 @@ func TestPolicyChangesDoNotCross(t *testing.T) {
 	inside, release := make(chan struct{}), make(chan struct{})
 	moved := make(chan error, 1)
 	go func() {
-		_, err := p.s.PutPolicy(p.ctx, p.id, named("mail", asDefault, only(canon.Email), allowing), true,
+		_, err := p.s.PutPolicy(p.ctx, p.id, named("mail", asDefault, only(scope.KindEmail), allowing), true,
 			func(context.Context, store.Tx, psstore.Change) error { close(inside); <-release; return nil })
 		moved <- err
 	}()
@@ -553,7 +553,7 @@ func TestPolicyReadIsOfOneVersion(t *testing.T) {
 	t.Parallel()
 	p := newPolicyStore(t)
 	// The two versions differ in the kinds, which are in clear, and in the terms, which are sealed: they go together.
-	wide := named("standard", asDefault, only(canon.Email, "person"), withTerms("Aurora"))
+	wide := named("standard", asDefault, only(scope.KindEmail, "person"), withTerms("Aurora"))
 	narrow := named("standard", asDefault, only("person"))
 	p.put(t, wide, true)
 	stop := make(chan struct{})

@@ -275,13 +275,10 @@ func TestKeysOfTheProduct(t *testing.T) {
 	t.Parallel()
 	set := personal.For("t", "keys")
 	phone, address := set.Value(personal.Phone), set.Value(personal.Address)
-	for _, c := range []struct {
-		kind  canon.Kind
-		value personal.Value
-	}{{canon.Phone, phone}, {canon.Address, address}} {
-		key := canon.Key(c.kind, canon.Normalized, c.value.Text)
-		if len(personal.Search([]byte("key="+key), []personal.Value{c.value})) == 0 {
-			t.Errorf("the key of the %s is not found", c.value.Kind)
+	for _, value := range []personal.Value{phone, address} {
+		key := canon.Form(value.Text)
+		if len(personal.Search([]byte("key="+key), []personal.Value{value})) == 0 {
+			t.Errorf("the key of the %s is not found", value.Kind)
 		}
 	}
 }
