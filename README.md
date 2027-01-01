@@ -164,7 +164,7 @@ A security claim without a test is an opinion. These are the claims, and what fa
 | **A backup brings you back** | A [restore drill](docs/operations/restore-drill-2026-12d.md) of 31 cases in CI, the loss of the encryption key included |
 | **Within 1.x an upgrade does not stop you** | A rolling upgrade, run under traffic on every change. [From v0.7 to v1.0.0](docs/operations/upgrade.md#the-upgrade-to-v100-step-by-step) you stop, migrate and start |
 | **What you build on stays** | Within 1.x, a minor version removes and renames nothing that [what 1.x keeps stable](docs/reference/stability.md) lists. A test holds the names. The same page says how long each version gets corrections |
-| **We know what can go wrong** | A [threat model](docs/architecture/security-model.md) of 158 threats, each with its control and its proof, [reviewed for every release](docs/architecture/threat-model-review-2026-12e.md) |
+| **We know what can go wrong** | A [threat model](docs/architecture/security-model.md) of 159 threats, each with its control and its proof, [reviewed for every release](docs/architecture/threat-model-review-2026-12e.md) |
 | **What you run is what we built** | Images and chart are signed, with provenance, and the images with an SBOM ([verify a release](docs/operations/container.md#verifying-a-release)) |
 
 The reviews are ours. The assessment before 1.0 was made by an automated reviewer that wrote none of the code, not by an
