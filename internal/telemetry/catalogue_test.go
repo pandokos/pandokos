@@ -63,7 +63,7 @@ func exercise(t *testing.T, r *rig) {
 	// M98: the entries removed by the retention of pseudonymization (sprint 16.2).
 	r.m.PseudonymizationRetention(1)
 	// M99: the findings of the stages of protect (sprint 16.3).
-	r.m.PseudonymizationFindings(map[string]int{"known": 1}, 1, 1)
+	r.m.PseudonymizationFindings(map[string]int{"known": 1}, 1)
 	// M100 to M108: the protected calls of the gateway (sprint 16.4).
 	r.m.ObservePseudonymizationCall(telemetry.PseudonymizationCall{State: "refused", Code: "protection_limit", Reason: "text"})
 	r.m.ObservePseudonymizationCall(telemetry.PseudonymizationCall{State: "protected", Stream: true, ValuesProtected: 1, Restored: 1,

@@ -4,9 +4,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/telemetry"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
@@ -111,7 +113,10 @@ func TestPseudonymizationPoliciesInTheReferences(t *testing.T) {
 			passage = line
 		}
 	}
-	for _, v := range []string{"known", "pattern", "custom", "term", "recognizer", "allowed", "ordinary_left"} {
+	if slices.Contains(telemetry.PseudonymizationStages, "ordinary_left") {
+		t.Error("no stage counts the ordinary words left: nothing leaves a known word for being ordinary")
+	}
+	for _, v := range []string{"known", "custom", "term", "recognizer", "allowed"} {
 		if !strings.Contains(passage, "`"+v+"`") {
 			t.Errorf("docs/reference/metrics.md does not list %q as a stage", v)
 		}

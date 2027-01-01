@@ -465,7 +465,7 @@ func TestRecognizerDocuments(t *testing.T) {
 	}
 	reference := read(t, "docs/operations/configuration.md")
 	for _, key := range []string{"address", "local_networks", "tls.ca_file", "tls.client_cert_file", "tls.client_key_file",
-		"request_timeout", "max_request_bytes", "model_digest"} {
+		"request_timeout", "max_request_bytes", "digest"} {
 		if !strings.Contains(reference, "`pseudonymization.recognizer."+key+"`") {
 			t.Errorf("docs/operations/configuration.md has no key pseudonymization.recognizer.%s", key)
 		}

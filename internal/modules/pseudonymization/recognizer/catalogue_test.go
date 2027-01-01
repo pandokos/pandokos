@@ -14,18 +14,18 @@ import (
 // TestPinnedDigest is T-2748: another digest than the pinned one gives digest_mismatch and no result.
 func TestPinnedDigest(t *testing.T) {
 	ctx := context.Background()
-	pin := func(o *recognizer.Options) { o.ModelDigest = digestA }
+	pin := func(o *recognizer.Options) { o.Digest = digestA }
 	f := newRecognizer2(t)
 	f.set(func(r *recognizer2) { r.info, r.answer = catalogueOf("2.0", digestB), replyOf(digestB, found()) })
 	c, _, seen := client(t, f.URL, pin)
 	got, err := c.Ask(ctx, question(nil, "ok"))
-	if !errors.Is(err, recognizer.ErrModel) || recognizer.Outcome(err) != "digest_mismatch" || got.Results != nil {
+	if !errors.Is(err, recognizer.ErrDigest) || recognizer.Outcome(err) != "digest_mismatch" || got.Results != nil {
 		t.Errorf("Ask: %v with %+v", err, got.Results)
 	}
 	if o := seen.all(); len(o) != 1 || o[0] != "digest_mismatch" {
 		t.Errorf("observed %v", o)
 	}
-	if _, err := c.Info(ctx); !errors.Is(err, recognizer.ErrModel) || recognizer.Outcome(err) != "digest_mismatch" {
+	if _, err := c.Info(ctx); !errors.Is(err, recognizer.ErrDigest) || recognizer.Outcome(err) != "digest_mismatch" {
 		t.Errorf("Info: %v", err)
 	}
 	if _, ok := c.Catalogue(); ok || c.Digest() != "" {

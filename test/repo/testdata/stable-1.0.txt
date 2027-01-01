@@ -544,9 +544,9 @@ config pseudonymization.gateway.protect_timeout
 config pseudonymization.gateway.recognizer_cache
 config pseudonymization.gateway.recognizer_concurrency
 config pseudonymization.recognizer.address
+config pseudonymization.recognizer.digest
 config pseudonymization.recognizer.local_networks
 config pseudonymization.recognizer.max_request_bytes
-config pseudonymization.recognizer.model_digest
 config pseudonymization.recognizer.request_timeout
 config pseudonymization.recognizer.tls.ca_file
 config pseudonymization.recognizer.tls.client_cert_file
@@ -713,7 +713,7 @@ log pseudonymization retention failing
 log pseudonymization write repeated
 log purge failed
 log readiness check failed
-log recognizer model changed
+log recognizer changed
 log recognizer request failed
 log recognizer unavailable
 log restoration failed
@@ -1605,9 +1605,9 @@ variable PANDOKOS_PSEUDONYMIZATION_GATEWAY_PROTECT_TIMEOUT
 variable PANDOKOS_PSEUDONYMIZATION_GATEWAY_RECOGNIZER_CACHE
 variable PANDOKOS_PSEUDONYMIZATION_GATEWAY_RECOGNIZER_CONCURRENCY
 variable PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_ADDRESS
+variable PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_DIGEST
 variable PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_LOCAL_NETWORKS
 variable PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_MAX_REQUEST_BYTES
-variable PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_MODEL_DIGEST
 variable PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_REQUEST_TIMEOUT
 variable PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_TLS_CA_FILE
 variable PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_TLS_CLIENT_CERT_FILE

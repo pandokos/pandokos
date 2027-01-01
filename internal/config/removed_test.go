@@ -80,3 +80,33 @@ func TestRemovedKeys(t *testing.T) {
 		}
 	})
 }
+
+// TestRemovedModelDigest: the pin of the model is gone. A file or an environment that still sets it is refused with
+// the name of the key that pins the recognizer, whatever the value.
+func TestRemovedModelDigest(t *testing.T) {
+	const key = "pseudonymization.recognizer.model_digest"
+	const want = "removed in v1.0.0: set pseudonymization.recognizer.digest to the digest of the recognizer, not of its model"
+	const env = "PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_MODEL_DIGEST"
+	pin := "sha256:" + strings.Repeat("0a", 32)
+	for name, set := range map[string]func(*Source){
+		"in the file": func(s *Source) {
+			s.File = writeFile(t, "pseudonymization:\n  recognizer:\n    model_digest: "+pin+"\n")
+		},
+		"in the environment":       func(s *Source) { s.Environ = append(s.Environ, env+"="+pin) },
+		"empty in the environment": func(s *Source) { s.Environ = append(s.Environ, env+"=") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			src := validSource(t)
+			set(&src)
+			_, _, err := Load(src)
+			if got, ok := problemMessage(err, key); !ok || got != want {
+				t.Errorf("problem under %s is %q (%v), want %q", key, got, err, want)
+			}
+		})
+	}
+	for _, k := range Keys() {
+		if k.Name == key {
+			t.Errorf("Keys() still lists %s", key)
+		}
+	}
+}

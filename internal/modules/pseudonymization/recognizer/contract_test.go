@@ -18,7 +18,7 @@ func TestContractAndModel(t *testing.T) {
 
 	t.Run("info", func(t *testing.T) {
 		f := answering(t, http.StatusOK, infoOf("1.7", digestA))
-		c, _, _ := client(t, f.URL, func(o *recognizer.Options) { o.ModelDigest = digestA })
+		c, _, _ := client(t, f.URL, func(o *recognizer.Options) { o.Digest = digestA })
 		got, err := c.SpanInfo(ctx)
 		if err != nil {
 			t.Fatalf("Info: %v", err)
@@ -49,17 +49,17 @@ func TestContractAndModel(t *testing.T) {
 	}
 
 	t.Run("the pinned digest, in Info and in Analyze", func(t *testing.T) {
-		pin := func(o *recognizer.Options) { o.ModelDigest = digestA }
+		pin := func(o *recognizer.Options) { o.Digest = digestA }
 		c, _, _ := client(t, answering(t, http.StatusOK, infoOf("1.0", digestB)).URL, pin)
-		if _, err := c.SpanInfo(ctx); !errors.Is(err, recognizer.ErrModel) || recognizer.Outcome(err) != "model_mismatch" {
-			t.Errorf("Info: %v, want ErrModel", err)
+		if _, err := c.SpanInfo(ctx); !errors.Is(err, recognizer.ErrDigest) || recognizer.Outcome(err) != "digest_mismatch" {
+			t.Errorf("Info: %v, want ErrDigest", err)
 		}
 		c, _, seen := client(t, answering(t, http.StatusOK, answerOf(digestB, "")).URL, pin)
 		got, err := c.Analyze(ctx, []string{"ok"})
-		if !errors.Is(err, recognizer.ErrModel) || got.Results != nil {
-			t.Errorf("Analyze: %v with %+v, want ErrModel and nothing", err, got.Results)
+		if !errors.Is(err, recognizer.ErrDigest) || got.Results != nil {
+			t.Errorf("Analyze: %v with %+v, want ErrDigest and nothing", err, got.Results)
 		}
-		if o := seen.all(); len(o) != 1 || o[0] != "model_mismatch" {
+		if o := seen.all(); len(o) != 1 || o[0] != "digest_mismatch" {
 			t.Errorf("observed %v", o)
 		}
 	})
