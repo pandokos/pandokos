@@ -47,7 +47,7 @@ func newTables(t *testing.T, content policy.Content) *tables {
 	b := &tables{t: t, ctx: ctx, d: d, id: d.SeedTenant(t, "acme"), admin: over(store.RoleAdmin),
 		gateway: psgateway.Database(over(store.RoleGateway))}
 	if _, err := b.admin.PutPolicy(ctx, b.id, policy.Policy{Name: "standard", Default: true,
-		Kinds: []canon.Kind{canon.Email}, OrdinaryWords: "second_sign", Unreadable: "refuse", Analyse: "all",
+		Kinds: []canon.Kind{canon.Email}, Unreadable: "refuse", Analyse: "all",
 		Content: content, ExemptModels: []string{"openai/m-free"}}, true, nil); err != nil {
 		t.Fatal(err)
 	}
