@@ -224,5 +224,5 @@ func (g *Gateway) recordExempt(ctx context.Context, c Call) error {
 
 // pipeline is what finds the values of the calls of a tenant.
 func (g *Gateway) pipeline(t tenant.ID) *detect.Pipeline {
-	return &detect.Pipeline{Recognizer: g.recognizer.Of(t), Lists: g.lists()}
+	return &detect.Pipeline{Recognizer: g.recognizer.Of(t)}
 }

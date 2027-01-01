@@ -93,9 +93,6 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 			if mode == detect.ModeKnown {
 				return nil, invalid("detect", "cannot be known: a policy applies to this account")
 			}
-			if !rules.Names {
-				mode = detect.ModeKnown
-			}
 		}
 		var spans detect.Spans
 		var scanned detect.Scanned
@@ -118,7 +115,7 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 				if scanned, err = pipeline.Scan(views, rules); err != nil {
 					return err
 				}
-				spans, err = pipeline.Recognize(ctx, mode, views,
+				spans, err = pipeline.Recognize(ctx, mode, views, detect.Request{Kinds: rules.Kinds, Known: state.Known()},
 					recognizer.WithRequestID(admin.RequestID(ctx)))
 				if err != nil {
 					return err

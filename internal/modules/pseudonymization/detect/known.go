@@ -23,6 +23,7 @@ const (
 	lowered                    // no capitals: e-mail addresses, and the letters of an identifier
 	nameWord                   // no capitals, no accents, one apostrophe and no space after it
 	addressText                // no capitals; spaces, the + of a query and , . ; are one space
+	spaced                     // no capitals; a run of spaces is one space
 	foldings
 )
 
@@ -39,12 +40,12 @@ type search struct {
 	cut map[canon.Kind]map[string]piece
 	// spelled are the values found by their characters, sorted by key in each folding.
 	spelled [foldings][]wanted
-	// addresses are the known e-mail addresses by key.
-	addresses map[string]piece
+	// names are the name words as they are looked for.
+	names map[string]bool
 }
 
 func newSearch(known scope.Known) *search {
-	s := &search{mode: known.Mode, cut: map[canon.Kind]map[string]piece{}, addresses: map[string]piece{}}
+	s := &search{mode: known.Mode, cut: map[canon.Kind]map[string]piece{}, names: map[string]bool{}}
 	exact := known.Mode == canon.Exact
 	spell := func(how folding, key string, what piece) {
 		if key = fold(how, key).s; key != "" {
@@ -53,13 +54,10 @@ func newSearch(known scope.Known) *search {
 	}
 	for i, v := range known.Values {
 		what := piece{kind: v.Ref.Kind, label: v.Ref.Label, rank: i + 1}
-		if v.Ref.Kind == canon.Email {
-			s.addresses[v.Key] = what
-		}
 		switch v.Ref.Kind {
 		case canon.Text:
 			// It has the shape of a token, and those are taken first.
-		case canon.Phone, canon.Email, canon.TaxCode, canon.IBAN, canon.Card, canon.VAT:
+		case canon.Phone, canon.Email, canon.TaxCode, canon.IBAN, canon.BankAccount, canon.Card, canon.VAT:
 			// The key as it stands is looked for too: it finds what no cut of the text gives.
 			switch {
 			case exact || what.kind == canon.Phone:
@@ -83,6 +81,13 @@ func newSearch(known scope.Known) *search {
 			} else {
 				spell(addressText, v.Key, what)
 			}
+		case canon.Place, canon.IdentityDocument, canon.IDCode, canon.Date, canon.Organization, canon.Account,
+			canon.Secret, canon.NetworkAddress, canon.URL, canon.Coordinates, canon.Vehicle:
+			if exact {
+				spell(asWritten, v.Key, what)
+			} else {
+				spell(spaced, v.Key, what)
+			}
 		default:
 			spell(asWritten, v.Key, what)
 		}
@@ -93,6 +98,7 @@ func newSearch(known scope.Known) *search {
 			how = composed
 		}
 		spell(how, key, piece{kind: canon.Name})
+		s.names[fold(how, key).s] = true
 	}
 	for how := range s.spelled {
 		list := s.spelled[how]
@@ -134,6 +140,15 @@ func (s *search) in(f *finding) (out []piece) {
 			})
 		}
 	}
+	return out
+}
+
+// matches are the places of a text, read as it stands, that are a known value.
+func (s *search) matches(text string) (out []piece) {
+	s.read(text, func(what piece, start, end int) {
+		what.start, what.end, what.value = start, end, text[start:end]
+		out = append(out, what)
+	})
 	return out
 }
 
@@ -226,7 +241,7 @@ func foldCharacter(how folding, part string) string {
 		return canon.NFC(part)
 	case nameWord:
 		return canon.Plain(part)
-	case lowered, addressText:
+	case lowered, addressText, spaced:
 		return canon.Lower(part)
 	}
 	return part
@@ -273,6 +288,11 @@ func fold(how folding, text string) folded {
 				}
 				r = ' '
 			case how == addressText && (unicode.IsSpace(r) || r == '+' || r == ',' || r == '.' || r == ';'):
+				if last := len(out) - 1; last >= 0 && out[last] == ' ' {
+					continue
+				}
+				r = ' '
+			case how == spaced && unicode.IsSpace(r):
 				if last := len(out) - 1; last >= 0 && out[last] == ' ' {
 					continue
 				}
