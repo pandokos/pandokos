@@ -396,9 +396,8 @@ func (f *finding) tokens(near func(string) bool) {
 
 // claimAll gives the bytes to what the stages found, and says how many values the allow list left and how many
 // known words were left as no names. A finding that contains another takes it whole, but for a known value that is
-// no name word, which the recognizer takes nothing from, unless what it found is that value, of the same kind, with
-// signs around it. Of two that overlap, the earlier keeps its span and what
-// is left of the other is a part: the known values that are no name words come first, the longest first, then the
+// no name word, which the recognizer takes nothing from. Of two that overlap, the earlier keeps its span and what is
+// left of the other is a part: the known values that are no name words come first, the longest first, then the
 // expressions, the terms, the recognized and the known name words. judged says that a known name word is no name
 // where it stands.
 func (f *finding) claimAll(matches []piece, scanned hits, recognized []piece,
@@ -435,18 +434,19 @@ func (f *finding) claimAll(matches []piece, scanned hits, recognized []piece,
 	outermost(lists)
 	// A known value is taken by a longer value, an expression, a term or a known word, never by what was recognized.
 	inner := innerSpans([][]piece{values, lists[1], lists[2], lists[4]})
-	signed := f.bare(lists[3])
-	// A known value that is also what was found takes the canonical form given for it, so that its writings are one.
+	// A known value that is also what was found, whatever signs it was found with around it, takes the canonical form
+	// given for it, so that its writings are one.
 	canonical := map[piece]string{}
 	for _, p := range lists[3] {
-		canonical[piece{start: p.start, end: p.end, kind: p.kind}] = p.canonical
+		text, sign := f.text[p.start:p.end], func(r rune) bool { return !matters(p.kind)(r) }
+		bare := piece{start: p.end - len(strings.TrimLeftFunc(text, sign)),
+			end: p.start + len(strings.TrimRightFunc(text, sign)), kind: p.kind}
+		canonical[bare], canonical[piece{start: p.start, end: p.end, kind: p.kind}] = p.canonical, p.canonical
 	}
 	for i, p := range values {
 		values[i].canonical = canonical[piece{start: p.start, end: p.end, kind: p.kind}]
 	}
-	lists[0] = slices.DeleteFunc(values, func(p piece) bool {
-		return inner[[2]int{p.start, p.end}] || signed[piece{start: p.start, end: p.end, kind: p.kind}]
-	})
+	lists[0] = slices.DeleteFunc(values, func(p piece) bool { return inner[[2]int{p.start, p.end}] })
 	var permitted []value
 	if len(scanned.allowed) > 0 {
 		permitted = f.permit(lists, words, scanned.allowed)
@@ -462,21 +462,6 @@ func (f *finding) claimAll(matches []piece, scanned hits, recognized []piece,
 		}
 	}
 	return f.count(permitted), ordinaryLeft
-}
-
-// bare gives, for each recognized piece that has signs at its ends, its kind and where it is without them.
-func (f *finding) bare(list []piece) map[piece]bool {
-	out := map[piece]bool{}
-	for _, p := range list {
-		text := f.text[p.start:p.end]
-		drop := func(r rune) bool { return !matters(p.kind)(r) }
-		start := p.end - len(strings.TrimLeftFunc(text, drop))
-		end := p.start + len(strings.TrimRightFunc(text, drop))
-		if start < end && (start > p.start || end < p.end) {
-			out[piece{start: start, end: end, kind: p.kind}] = true
-		}
-	}
-	return out
 }
 
 // innerSpans are the spans of the pieces of the lists that lie wholly inside a longer one of any of them.
