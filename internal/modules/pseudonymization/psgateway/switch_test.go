@@ -284,6 +284,7 @@ func TestNamesFromParts(t *testing.T) {
 func TestNamesThatTheScopeKnows(t *testing.T) {
 	part := func(text, role string) personal.Part { return personal.Part{Text: text, Role: role} }
 	w := asking(t, []string{"person"})
+	w.store.applied.Language = "en" // without a language with lists of names every part is of the role name
 	w.declare(t, scope.Person{ID: "p1", Names: []scope.Name{{Given: "Zelda", Family: "Quor"}}},
 		scope.Person{ID: "p2", Names: []scope.Name{{Text: "Anna Brandt"}}})
 	w.recognizer.Person("Zelda Quor", part("Zelda", "family"), part("Quor", "given"))
@@ -324,6 +325,7 @@ func TestVerdictsWithNoKind(t *testing.T) {
 func TestAWordLearntInTheCall(t *testing.T) {
 	for _, not := range []bool{false, true} {
 		w := asking(t, []string{"person"})
+		w.store.applied.Language = "en" // a title and a surname are known in a language
 		w.recognizer.Person("Ms Zelda Quor", personal.Part{Text: "Ms", Role: "title"},
 			personal.Part{Text: "Zelda", Role: "given"}, personal.Part{Text: "Quor", Role: "family"})
 		want := "then <NAME_1> left"

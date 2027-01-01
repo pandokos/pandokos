@@ -8,7 +8,6 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 )
 
@@ -23,7 +22,6 @@ const (
 // Options configure a Gateway.
 type Options struct {
 	Store      Store
-	Lists      *names.Lists       // nil: the built-in ones, loaded by the first call that needs them
 	Recognizer *recognizer.Client // nil: none is configured
 	// MaxCharacters bounds the analysed characters of one call, MaxNewValues the values that one call adds to a
 	// scope, and ProtectTimeout the time of Begin.
@@ -39,9 +37,10 @@ type Options struct {
 // Gateway protects the calls of the inference gateway. A process has one. It holds no text of a call.
 type Gateway struct {
 	store      Store
-	builtIn    *names.Lists
 	recognizer *Recognizer
-	policies   policies
+	// catalogue is what the recognizer in use finds, false when none is held; nil when none is configured.
+	catalogue func() (recognizer.Catalogue, bool)
+	policies  policies
 
 	maxCharacters, maxNewValues int
 	protectTimeout              time.Duration
@@ -70,8 +69,12 @@ func New(o Options) *Gateway {
 	if o.PolicyTTL <= 0 {
 		o.PolicyTTL = defaultPolicyTTL
 	}
+	var catalogue func() (recognizer.Catalogue, bool)
+	if o.Recognizer != nil {
+		catalogue = o.Recognizer.Catalogue
+	}
 	return &Gateway{
-		store: o.Store, builtIn: o.Lists,
+		store: o.Store, catalogue: catalogue,
 		// The options are not kept: the client holds, in the buffers of its connections, the texts last sent.
 		recognizer: NewRecognizer(RecognizerOptions{Client: o.Recognizer, Concurrency: o.Concurrency,
 			CacheBytes: o.CacheBytes, MaxAge: o.CacheAge, Counted: o.Counted}),
@@ -81,14 +84,6 @@ func New(o Options) *Gateway {
 		protectTimeout: o.ProtectTimeout,
 		exempt:         map[exemptKey]bool{},
 	}
-}
-
-// lists are the name lists. A process whose calls no policy protects never loads them.
-func (g *Gateway) lists() *names.Lists {
-	if g.builtIn != nil {
-		return g.builtIn
-	}
-	return names.Load()
 }
 
 // Input is one text of a request.
@@ -175,6 +170,11 @@ func (g *Gateway) Begin(ctx context.Context, c Call) (s *Session, err error) {
 		return nil, refuse(codeNotProtectable, "unreadable")
 	case c.Scope != "" && !scopeName.MatchString(c.Scope):
 		return nil, refuse(codeInvalidRequest, "scope_name")
+	}
+	if err := g.headers(c); err != nil {
+		return nil, err
+	}
+	switch {
 	case c.Scope == "" && (p.ScopeRequired || c.Operation == operationEmbeddings || c.Reasoning):
 		return nil, refuse(codeScopeRequired, "scope_required")
 	}

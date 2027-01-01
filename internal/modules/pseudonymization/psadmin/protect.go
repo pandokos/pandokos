@@ -1,6 +1,7 @@
 package psadmin
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -87,12 +88,9 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 		if err != nil {
 			return nil, err
 		}
-		mode := detect.Mode(in.Body.Detect)
-		if p := applied.Policy; p != nil {
-			// A policy says what is looked for: a caller cannot ask for less.
-			if mode == detect.ModeKnown {
-				return nil, invalid("detect", "cannot be known: a policy applies to this account")
-			}
+		pair, err := s.placed(ctx, applied, rules, in.Body.Language, in.Body.Country)
+		if err != nil {
+			return nil, err
 		}
 		var spans detect.Spans
 		var scanned detect.Scanned
@@ -115,7 +113,8 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 				if scanned, err = pipeline.Scan(views, rules); err != nil {
 					return err
 				}
-				spans, err = pipeline.Recognize(ctx, mode, views, detect.Request{Kinds: rules.Kinds, Known: state.Known()},
+				spans, err = pipeline.Recognize(ctx, "all", views, detect.Request{Kinds: rules.Kinds,
+					Of: slices.Repeat([]detect.Pair{pair}, len(views)), Known: state.Known()},
 					recognizer.WithRequestID(admin.RequestID(ctx)))
 				if err != nil {
 					return err
@@ -126,7 +125,7 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 				if err := meta.Retired(); err != nil {
 					return scope.Plan{}, err
 				}
-				out, err = s.protect(state, rules.Labels, texts, spans, scanned)
+				out, err = s.protect(state, token.Language(pair.Language), texts, spans, scanned)
 				return out.plan, err
 			}
 			p, err := compute(state, meta)
@@ -191,6 +190,33 @@ func (s *Server) rulesOfTheCaller(ctx context.Context, t tenant.ID) (psstore.App
 	return applied, rules, nil
 }
 
+// placed gives the language and the country of the texts, those of the request, else those of the tenant, when the
+// recognizer lists what the request gives and the policy can be applied with them.
+func (s *Server) placed(ctx context.Context, applied psstore.Applied, rules *policy.Compiled, language,
+	country string) (detect.Pair, error) {
+	for _, m := range [][2]string{{"language", language}, {"country", country}} {
+		if m[1] == "" {
+			continue
+		}
+		if err := s.listed(m[0], m[1]); err != nil {
+			return detect.Pair{}, err
+		}
+	}
+	pair := detect.Pair{Language: cmp.Or(language, applied.Language), Country: cmp.Or(country, applied.Country)}
+	inst, _ := s.installation()
+	switch reason := policy.Usable(rules, inst, pair.Country); reason {
+	case "":
+		return pair, nil
+	case "recognizer_not_configured":
+		return pair, refusal(http.StatusConflict, adminapi.ProblemCodeRecognizerNotConfigured)
+	case "recognizer_unavailable":
+		return pair, refusal(http.StatusServiceUnavailable, adminapi.ProblemCodeRecognizerUnavailable)
+	default:
+		s.o.Logger.ErrorContext(ctx, "pseudonymization policy unusable", "request_id", admin.RequestID(ctx), "cause", reason)
+		return pair, unusable()
+	}
+}
+
 // protect computes one call on one state of its scope, whose tokens are written in the language of the labels.
 func (s *Server) protect(state *scope.State, labels token.Language, texts []scope.Text, spans detect.Spans,
 	scanned detect.Scanned) (protection, error) {
@@ -208,8 +234,9 @@ func (s *Server) protect(state *scope.State, labels token.Language, texts []scop
 }
 
 // kinds is the order of the counts of an answer.
-var kinds = []canon.Kind{canon.Name, canon.Address, canon.Email, canon.Phone, canon.TaxCode, canon.IBAN, canon.Card,
-	canon.VAT, canon.Text, canon.Other}
+var kinds = []canon.Kind{canon.Name, canon.Address, canon.Place, canon.Email, canon.Phone, canon.Card, canon.BankAccount,
+	canon.TaxCode, canon.VAT, canon.IdentityDocument, canon.IDCode, canon.Date, canon.Organization, canon.Account,
+	canon.Secret, canon.NetworkAddress, canon.URL, canon.Coordinates, canon.Vehicle, canon.IBAN, canon.Text, canon.Other}
 
 // counts says for each kind how many distinct values the answer holds that the scope knew, and how many it made.
 func counts(p scope.Plan) []adminapi.ValueCount {

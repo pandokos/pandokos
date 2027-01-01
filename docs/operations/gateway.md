@@ -307,7 +307,7 @@ and a body in the family's shape:
 A response with `X-Pandokos-Error` comes from Pandokos. A provider's error passes unchanged and never
 carries that header. The message of `invalid_request` is:
 
-> Pandokos: the request body is not accepted: it must be a JSON object with one string member "model", and must not ask for background processing or let another model answer.
+> Pandokos: the request is not accepted: its body must be a JSON object with one string member "model" and must not ask for background processing or let another model answer, and each header must have a value that is accepted.
 
 A refusal of a member that names another model adds `The member is <member>.`, with the member as section 3
 writes it. Messages are constants; none holds a model name, a provider name, an address or

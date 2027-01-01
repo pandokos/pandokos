@@ -12,8 +12,8 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 )
 
-// Catalogues gives the catalogue of the recognizer in use, false when none was read. Its maps and lists are only
-// read. The client of the recognizer is one.
+// Catalogues gives the catalogue of the recognizer in use, false when none was read. Its maps and lists are only read.
+// *recognizer.Client is one.
 type Catalogues interface {
 	Catalogue() (recognizer.Catalogue, bool)
 }
@@ -37,16 +37,13 @@ func findable(kind string, in policy.Installation, country string) string {
 	return policy.Usable(&policy.Compiled{Kinds: []canon.Kind{canon.Kind(kind)}}, in, country)
 }
 
-// languages are those of the catalogue, sorted.
-func languages(c recognizer.Catalogue) []string { return slices.Sorted(maps.Keys(c.Languages)) }
-
 // GetPseudonymizationKinds serves getPseudonymizationKinds.
 func (s *Server) GetPseudonymizationKinds(ctx context.Context, in adminapi.GetPseudonymizationKindsInput) (*adminapi.PseudonymizationCatalogue, error) {
 	noGate := func(context.Context) error { return nil }
 	return serve(ctx, s, "get_kinds", in.Tenant, noGate, func(ctx context.Context, t tenant.ID) (*adminapi.PseudonymizationCatalogue, error) {
 		inst, c := s.installation()
 		out := &adminapi.PseudonymizationCatalogue{Recognizer: adminapi.PseudonymizationRecognizerStateNotConfigured,
-			Digest: c.Digest, Languages: nonNil(languages(c)), Countries: nonNil(c.Countries),
+			Digest: c.Digest, Languages: nonNil(slices.Sorted(maps.Keys(c.Languages))), Countries: nonNil(c.Countries),
 			Kinds: []adminapi.PseudonymizationCatalogueKind{}}
 		switch {
 		case !inst.Configured:

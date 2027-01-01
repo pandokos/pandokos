@@ -7647,9 +7647,8 @@ func (v ProblemCode) Valid() bool {
 
 // ProtectRequest is a schema of the administration API.
 type ProtectRequest struct {
-	Scope  string                 `json:"scope"`
-	Texts  []ProtectText          `json:"texts"`
-	Detect PseudonymizationDetect `json:"detect,omitempty"`
+	Scope string        `json:"scope"`
+	Texts []ProtectText `json:"texts"`
 	// The language of the texts; left out, that of the tenant.
 	Language string `json:"language,omitempty"`
 	// The country of the texts; left out, that of the tenant.
@@ -7676,9 +7675,6 @@ func (v *ProtectRequest) Validate() []FieldError {
 		for _, e := range v.Texts[i].Validate() {
 			errs = append(errs, FieldError{Field: "texts[" + strconv.Itoa(i) + "]." + e.Field, Message: e.Message})
 		}
-	}
-	if v.Detect != "" && !v.Detect.Valid() {
-		errs = append(errs, FieldError{Field: "detect", Message: "must be one of all, known"})
 	}
 	if v.Language != "" && !re31.MatchString(v.Language) {
 		errs = append(errs, FieldError{Field: "language", Message: "must match ^[a-z]{2}$"})
@@ -8053,24 +8049,6 @@ func (v *PseudonymizationCatalogueKind) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "level", Message: "must be one of measured, declared"})
 	}
 	return errs
-}
-
-// PseudonymizationDetect is an enumeration of the administration API.
-type PseudonymizationDetect string
-
-// Values of PseudonymizationDetect.
-const (
-	PseudonymizationDetectAll   PseudonymizationDetect = "all"
-	PseudonymizationDetectKnown PseudonymizationDetect = "known"
-)
-
-// Valid reports whether v is a value of the enumeration.
-func (v PseudonymizationDetect) Valid() bool {
-	switch v {
-	case PseudonymizationDetectAll, PseudonymizationDetectKnown:
-		return true
-	}
-	return false
 }
 
 // PseudonymizationKind is an enumeration of the administration API.

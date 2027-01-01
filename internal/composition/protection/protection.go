@@ -23,7 +23,8 @@ type port struct{ gw *psgateway.Gateway }
 func (a port) Begin(ctx context.Context, c gateway.ProtectedCall) (gateway.Protection, error) {
 	call := psgateway.Call{
 		Tenant: c.Principal.TenantID, RequestID: c.RequestID, Provider: c.Provider, Model: c.Model,
-		Operation: c.Operation, Scope: c.Scope, Marker: c.Marker, Unreadable: c.Unreadable,
+		Operation: c.Operation, Scope: c.Scope, Marker: c.Marker, Language: c.Language, Country: c.Country,
+		Unreadable:     c.Unreadable,
 		KeptAtProvider: c.KeptAtProvider, Reasoning: c.Reasoning, Searched: c.Searched, Metadata: c.Metadata,
 		Fallbacks: c.Fallbacks, Unprotectable: c.Unprotectable,
 		Texts: make([]psgateway.Input, len(c.Texts)), Identifiers: make([]psgateway.Identifier, len(c.Identifiers)),
