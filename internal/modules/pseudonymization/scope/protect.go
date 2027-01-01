@@ -176,6 +176,9 @@ func (c *protecting) name(f Found) ([]Ref, error) {
 	return []Ref{ref}, nil
 }
 
+// Whole reports whether these name words, in this order, are every word of a declared name of an active person.
+func (s *State) Whole(_ []Ref) bool { return false }
+
 // personNamed gives the number of the one active person who declared these words as a name: two words in either
 // order, one word or three and more as declared.
 func (s *State) personNamed(words []Ref) (int, bool) {

@@ -78,7 +78,8 @@ type State struct {
 	holders  map[Ref]map[string]struct{}    // the people linked to an entry
 	forms    map[string]map[string]struct{} // the active people who declared a name that is these words
 	counters map[string]int
-	texts    int // the entries of token-shaped input
+	texts    int        // the entries of token-shaped input
+	slips    *slipIndex // the name words, to find those one slip from another; nil until asked
 }
 
 type entry struct {
@@ -117,7 +118,9 @@ type Text struct {
 // Found is a part of a view to be replaced. Written is the value it is, by which it is known and shown: the part of
 // the view, what that part reads as with its escapes decoded once more, or a term as a policy writes it. NameRun
 // numbers the runs of name words of a text from 1, and is 0 for
-// what is no name word; a token-shaped part has the kind "text".
+// what is no name word; a token-shaped part has the kind "text". Given says that somebody gave the value it is: it was
+// found by a declared value or a term, or has a canonical form. Misspelled says that it is a name word judged to be a
+// known one written wrong.
 type Found struct {
 	Start, End int
 	Kind       canon.Kind
@@ -128,22 +131,25 @@ type Found struct {
 	NameRun    int
 	Canonical  string
 	Family     bool
+	Given      bool
+	Misspelled bool
 }
 
 // NewEntry is an entry a call creates, and the form in which a State is given the ones it holds. AliasOf is the
 // number of the word it is taken for, 0 for none. LastUsed is the day a stored entry was last used; it is zero in
-// what a call creates.
+// what a call creates. AsWritten says that the value is compared as it is written, with every character of it.
 type NewEntry struct {
-	Kind     canon.Kind
-	Label    string
-	Number   int
-	Role     Role
-	AsNumber bool
-	Part     bool
-	AliasOf  int
-	Key      string
-	Shown    string
-	LastUsed time.Time
+	Kind      canon.Kind
+	Label     string
+	Number    int
+	Role      Role
+	AsNumber  bool
+	Part      bool
+	AliasOf   int
+	Key       string
+	Shown     string
+	LastUsed  time.Time
+	AsWritten bool
 }
 
 // NewPerson is a person a call creates. Removed is set only for a stored person whose declaration has ended.
@@ -195,8 +201,14 @@ func (p Plan) Changes() bool {
 		len(p.Deleted.Entries)+len(p.Deleted.People)+len(p.Deleted.Links) > 0
 }
 
+// SimilarWord is a word given the token of another: the token of its own number, and the one written for it.
+type SimilarWord struct{ Given, TakenFor string }
+
 // ProtectReport is what protecting reports.
-type ProtectReport struct{ Unknown []string }
+type ProtectReport struct {
+	SimilarWords []SimilarWord
+	Unknown      []string
+}
 
 // Name is a declared name: Text, or Given and Family.
 type Name struct{ Text, Given, Family string }
@@ -283,11 +295,13 @@ type Known struct {
 	Names  []string // the keys of the name words
 }
 
-// KnownValue is one stored value that is looked for.
+// KnownValue is one stored value that is looked for, under one of its keys. AsWritten says that every character of
+// the key counts.
 type KnownValue struct {
-	Ref      Ref
-	Key      string
-	AsNumber bool
+	Ref       Ref
+	Key       string
+	AsNumber  bool
+	AsWritten bool
 }
 
 // kindOrder is the order of the kinds between two values that answer for one span.
@@ -420,6 +434,9 @@ func (s *State) delete(d Deleted) {
 		}
 		delete(s.entries, ref)
 		delete(s.holders, ref)
+		if ref.Kind == canon.Name {
+			s.slips = nil
+		}
 		if ref.Kind == canon.Text {
 			s.texts--
 		}
@@ -446,6 +463,9 @@ func (s *State) add(p Plan) {
 			s.texts++
 		}
 		s.entries[ref], s.index[identityOf(ref, e)] = e, ref
+		if ref.Kind == canon.Name {
+			s.slips = nil
+		}
 		s.counters[series(n.Kind, n.Label)] = max(s.counters[series(n.Kind, n.Label)], n.Number)
 		if written, other := s.writtenKey(ref, e); other {
 			id := identityOf(ref, e)
