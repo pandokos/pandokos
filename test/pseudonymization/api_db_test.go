@@ -649,8 +649,7 @@ func TestIdempotencyKeyIsIgnored(t *testing.T) {
 	}
 }
 
-// T-1950: the audit rows with their details; 450 tokens give three; protect writes none but for a similar word and
-// the first data key; the reason is empty.
+// T-1950: the audit rows with their details; 450 tokens give three; protect writes none but for the first data key; the reason is empty.
 func TestAuditRows(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -709,22 +708,15 @@ func TestAuditRows(t *testing.T) {
 	row := step("register", "pseudonymization.register")[0]
 	details(row, id, "people", "entries_created")
 
+	// The setting stays and is accepted; no new word is taken for a known one.
 	w.must(t, "/scopes/configure", obj{"scope": "c", "similar_words": true}, nil)
 	step("configure", "pseudonymization_scope.configure")
-	if got := w.protect(t, "c", slip); len(got.SimilarWords) != 1 {
-		t.Fatalf("%d similar words reported, want 1", len(got.SimilarWords))
+	if got := w.protect(t, "c", slip); len(got.SimilarWords) != 0 {
+		t.Fatalf("%d similar words reported, want none", len(got.SimilarWords))
 	}
-	row = step("a similar word", "pseudonymization.similar_word")[0]
-	details(row, id, "word", "taken_for", "cause")
-	if row.Detail["cause"] != "one_slip" {
-		t.Errorf("cause %v", row.Detail["cause"])
-	}
+	step("a word one letter away")
 	w.register(t, "c", person("person-2", slip))
-	for _, r := range step("a declaration that ends it", "pseudonymization.register", "pseudonymization.similar_word") {
-		if r.Action == "pseudonymization.similar_word" && r.Detail["cause"] != "declared" {
-			t.Errorf("cause %v", r.Detail["cause"])
-		}
-	}
+	step("a declaration of it", "pseudonymization.register")
 
 	w.restore(t, "c", text+" "+text+" <NAME_99>")
 	row = step("restore", "pseudonymization.restore")[0]
