@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
@@ -42,8 +43,8 @@ func (f *unopened) Settings(context.Context, tenant.ID) (psstore.Settings, error
 	return psstore.Settings{}, nil
 }
 
-// A policy whose content cannot be opened is listed and read as one that cannot be used, with no reason; a request
-// that ends while the content is read is an error.
+// A policy whose content cannot be opened is listed and read as one that cannot be used, with no reason, and each time
+// one line says so without the error; a request that ends while the content is read is an error, and no line.
 func TestPolicyThatCannotBeOpened(t *testing.T) {
 	t.Parallel()
 	var logs bytes.Buffer
@@ -62,10 +63,20 @@ func TestPolicyThatCannotBeOpened(t *testing.T) {
 			t.Errorf("%s: usable %v, reason %q", p.Name, p.Usable, p.UnusableReason)
 		}
 	}
+	// Two listed and one read.
+	const line = `"msg":"pseudonymization policy unusable"`
+	if n := strings.Count(logs.String(), line); n != 3 || strings.Count(logs.String(), `"level":"ERROR"`) != 3 ||
+		strings.Count(logs.String(), `"cause":"read"`) != 3 || strings.Contains(logs.String(), "unwrap") {
+		t.Errorf("%d lines: %s", n, logs.String())
+	}
+	logs.Reset()
 	ctx, cancel := context.WithCancel(caller())
 	defer cancel()
 	f.gone = cancel
 	if _, err := s.GetPolicy(ctx, adminapi.GetPolicyInput{Tenant: aTenant, Policy: "a"}); err == nil {
 		t.Error("a request that ended is answered")
+	}
+	if strings.Contains(logs.String(), line) {
+		t.Errorf("a request that ended: %s", logs.String())
 	}
 }
