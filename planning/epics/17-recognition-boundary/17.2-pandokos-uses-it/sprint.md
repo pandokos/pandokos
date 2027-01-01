@@ -218,7 +218,9 @@ limits of the new contract, and no new mechanism is added.
   `protect_timeout`. T-2776 publishes the figure; there is no bar.
 - **Joining the parts** (`cut.go:95-129`, same rule, findings instead of spans). A finding at a cut is taken from
   the part that holds it whole with something around it. Two findings of two parts that still overlap become one:
-  the ends of both, the kind, canonical form and parts of the longer. A candidate is sent in every part that holds
+  the ends of both, and the kind and parts of the longer; the canonical form only when it still covers the whole.
+  Two persons keep the words of both. A person and another kind become that other kind, whose whole span is
+  replaced: of a person only the parts are. *Corrected on 2027-01-01, while building.* A candidate is sent in every part that holds
   it whole; of two verdicts on one word, `name` wins: the one that protects.
 - **What is remembered** is the answer to one question about one part: the key is an HMAC, under a key made when
   the process starts, of tenant, `digest`, language, country, the kinds sorted, the candidates and the text
@@ -312,8 +314,12 @@ Order in a text: what the scope knows that is no name word; the tenant's express
 the recognizer; the known name words the recognizer judged. Containment between stages and the allow list are
 those of v0.7 (ADR 0104, D-14 and D-15).
 
-- **A known value wins.** A finding that overlaps a known value that is no name is discarded (step 6, "who
-  decides").
+- **A known value wins, on its own span.** Where a finding overlaps a known value that is no name, the known value
+  keeps its token and the finding gives way there (step 6, "who decides"); what is left of the finding outside that
+  span is still replaced, as a part, as v0.7 does with a partial overlap. So "Via Roma 3", known, inside "Via Roma
+  3, 20100 Milano", found, leaves no "20100 Milano" in the text. *Corrected on 2027-01-01, while building: the first
+  text discarded the whole finding.* A known value is therefore not taken by a finding that contains it, which is
+  the one exception to D-14 of ADR 0104.
 - **A finding becomes a value of its kind.** Its key is computed as today from the canonical form when the
   recognizer gave one, else from the text: `scope.Found` gets a member `Canonical` (`scope/scope.go:116-124`). So
   a phone written in two ways is one token when the recognizer read both. What is restored is the text as written,
@@ -647,7 +653,7 @@ IDs continue from T-2744 and T-R276. Tests first: plan, rule 2.
 | T-2755 | `Weaker`: no policy is no kinds; the two renamed kinds are not a weakening; a kind less is |
 | T-2756 | Labels: the 105 cells of §5.7; every label of every language is read to its kind; `IBAN`, `TEXT`, `TESTO` read; no language and an unknown one write English; no word for two kinds; a list of tokens written by v0.7, each read to the value it named |
 | T-2757 | Language and country: tenant, request, marker, the nearest wins; each malformed marker of §5.3 refused; parts grouped by pair, one question each; the labels are those of the call |
-| T-2758 | Findings: each of the nineteen kinds gives a token with its label; two writings with one canonical form give one token; a finding over a known value is discarded; what is restored is what was written |
+| T-2758 | Findings: each of the nineteen kinds gives a token with its label; two writings with one canonical form give one token; a finding over a known value gives way on that span and the rest of it is replaced; what is restored is what was written |
 | T-2759 | Names: parts to one token, `NAME` and `SURNAME` by role; `name` is `NAME`; a title and initials in clear; initials end a run; a part made of known words takes them; the role of the first time stays |
 | T-2760 | Verdicts: `name` replaces with the word's token; `not_a_name` leaves the word and keeps the finding there; a word inside an address; a word learnt in the call is asked once more with no kinds, and never a third time |
 | T-2761 | No recognizer configured: every occurrence of a known name word replaced, nothing asked. Configured and down: a call with a candidate refused; a call with no candidate and no kinds passes |
