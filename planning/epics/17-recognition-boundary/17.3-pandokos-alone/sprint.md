@@ -3,7 +3,7 @@ id: SPRINT-17.3
 title: Pandokos alone
 epic: EPIC-17
 release: v1.0
-status: in-progress
+status: done
 design: accepted 2027-01-01
 ---
 
