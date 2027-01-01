@@ -310,7 +310,7 @@ type KnownValue struct {
 
 // kindOrder is the order of the kinds between two values that answer for one span.
 var kindOrder = map[Kind]int{
-	KindName: 0, KindAddress: 1, KindEmail: 2, KindPhone: 3, KindTaxCode: 4, KindIBAN: 5, KindCard: 6,
+	KindName: 0, KindAddress: 1, KindEmail: 2, KindPhone: 3, KindTaxCode: 4, KindCard: 6,
 	KindVAT: 7, KindPlace: 8, KindBankAccount: 9, KindIdentityDocument: 10, KindIDCode: 11, KindDate: 12,
 	KindOrganization: 13, KindAccount: 14, KindSecret: 15, KindNetworkAddress: 16, KindURL: 17,
 	KindCoordinates: 18, KindVehicle: 19, KindText: 20, KindOther: 21,

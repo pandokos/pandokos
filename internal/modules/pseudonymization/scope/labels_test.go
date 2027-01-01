@@ -77,7 +77,7 @@ func TestLanguageOfTheLabels(t *testing.T) {
 func TestItalianLabelsOfTheKinds(t *testing.T) {
 	b := newBox(t, options(token.Italian))
 	for kind, label := range map[scope.Kind]string{
-		scope.KindAddress: "INDIRIZZO", scope.KindPhone: "TELEFONO", scope.KindTaxCode: "CODICEFISCALE", scope.KindIBAN: "IBAN",
+		scope.KindAddress: "INDIRIZZO", scope.KindPhone: "TELEFONO", scope.KindTaxCode: "CODICEFISCALE", scope.KindBankAccount: "CONTO",
 		scope.KindCard: "CARTA", scope.KindVAT: "PARTITAIVA", scope.KindEmail: "EMAIL",
 	} {
 		const text = "valore 1234567"

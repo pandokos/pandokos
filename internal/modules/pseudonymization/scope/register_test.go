@@ -127,20 +127,6 @@ func TestDeclaredWithAPercentEscape(t *testing.T) {
 	expect(t, "found", b.one(page, find), "<PAGE_1>")
 }
 
-// TestDeclaredAccountOfV07: an account the vault holds under the kind v0.7 wrote is that entry, so that erasing the
-// person erases it.
-func TestDeclaredAccountOfV07(t *testing.T) {
-	const account = "IT60 X054 2811 1010"
-	b := newBox(t, scope.Options{})
-	b.apply(scope.Plan{Entries: []scope.NewEntry{{Kind: scope.KindIBAN, Number: 1, Key: "it60x05428111010", Shown: account}}})
-	if got := b.entries(scope.Person{ID: "a", IBAN: []string{"it60.x054.2811.1010"}}); len(got) != 0 {
-		t.Errorf("entries %q beside the stored one", got)
-	}
-	if rep := b.erase(scope.Selector{People: []string{"a"}}); rep.Entries != 1 {
-		t.Errorf("%d entries erased with the person", rep.Entries)
-	}
-}
-
 // TestDeclaredOverAValueAsWritten: a value held as written and now declared is the person's; the declaration makes
 // the given value beside it when the two are not compared alike. An address is declared as written: no second entry.
 func TestDeclaredOverAValueAsWritten(t *testing.T) {

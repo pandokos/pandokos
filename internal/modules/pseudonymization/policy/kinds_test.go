@@ -52,7 +52,7 @@ func TestKindsOfAPolicy(t *testing.T) {
 
 // TestReservedLabelsAreRefused is T-2753: no custom label of a policy is one of the words of the kinds.
 func TestReservedLabelsAreRefused(t *testing.T) {
-	words := map[string]bool{"IBAN": true, "TEXT": true, "TESTO": true}
+	words := map[string]bool{"TEXT": true, "TESTO": true}
 	for _, kind := range append(token.Kinds(), "person") {
 		for _, language := range token.Languages() {
 			for _, family := range []bool{false, true} {
@@ -62,8 +62,8 @@ func TestReservedLabelsAreRefused(t *testing.T) {
 			}
 		}
 	}
-	if len(words) != 90 {
-		t.Fatalf("%d reserved words, want 90", len(words))
+	if len(words) != 89 {
+		t.Fatalf("%d reserved words, want 89", len(words))
 	}
 	for word := range words {
 		p := withKinds()

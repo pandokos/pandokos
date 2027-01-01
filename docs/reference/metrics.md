@@ -205,7 +205,7 @@ The duration of the HTTP server uses the boundaries of the GenAI durations, not 
 | `pandokos.recognizer.outcome` | `ok`, `too_large`, `timeout`, `unavailable`, `overloaded`, `blocked`, `invalid_response`, `contract_mismatch`, `digest_mismatch`, `refused` |
 | `pandokos.pseudonymization.operation` | `protect`, `restore`, `check`, `register`, `remove`, `erase`, `retire` |
 | `pandokos.pseudonymization.outcome` | `ok`, `invalid` (`invalid_request`, `json_not_preserved`), `refused` (`not_found`, `invalid_state`, `scope_retired`, `tokens_not_restored`, `upgrade_pending`, `recognizer_not_configured`), `busy` (`scope_busy`), `limit` (`scope_limit_reached`, `tenant_scope_limit_reached`, `recognizer_too_large`), `error` (`unavailable`, `recognizer_unavailable`, `recognizer_timeout`, an internal error) |
-| `pandokos.pseudonymization.kind` | `name`, `address`, `place`, `email`, `phone`, `card`, `bank_account`, `tax_code`, `vat`, `identity_document`, `id_code`, `date`, `organization`, `account`, `secret`, `network_address`, `url`, `coordinates`, `vehicle`, `iban`, `text`, `other` |
+| `pandokos.pseudonymization.kind` | `name`, `address`, `place`, `email`, `phone`, `card`, `bank_account`, `tax_code`, `vat`, `identity_document`, `id_code`, `date`, `organization`, `account`, `secret`, `network_address`, `url`, `coordinates`, `vehicle`, `text`, `other` |
 | `pandokos.pseudonymization.value` | `known`, `new` |
 | `pandokos.pseudonymization.token` | `restored`, `unknown`, `incomplete`, `near`, `nested` |
 | `pandokos.pseudonymization.stage` | `known`, `custom`, `term`, `recognizer`, `allowed` |

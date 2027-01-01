@@ -84,7 +84,6 @@ var table = []struct {
 	{"coordinates", false, [...]string{"COORDINATES", "COORDINATE", "COORDONNEES", "KOORDINATEN", "COORDENADAS"}},
 	{"vehicle", false, [...]string{"VEHICLE", "VEICOLO", "VEHICULE", "FAHRZEUG", "VEHICULO"}}, //nolint:misspell // words of other languages
 	// Kinds of stored values that no finding creates; a language without a word of its own writes the English one.
-	{"iban", false, [...]string{"IBAN", "IBAN", "IBAN", "IBAN", "IBAN"}},
 	{"text", false, [...]string{"TEXT", "TESTO", "TEXT", "TEXT", "TEXT"}},
 }
 

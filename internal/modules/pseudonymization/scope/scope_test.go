@@ -240,7 +240,7 @@ func TestNumbers(t *testing.T) {
 		{"via Roma 12", "address", "", false, true, "<ADDRESS_3>"}, // a remainder is not the value
 		{"via Roma 12", "address", "", false, true, "<ADDRESS_3>"},
 		{"VRDGLI85M41F205X", "tax_code", "", false, false, "<TAXCODE_1>"},
-		{"IT60X0542811101000000123456", "iban", "", false, false, "<IBAN_1>"},
+		{"IT60X0542811101000000123456", "bank_account", "", false, false, "<BANKACCOUNT_1>"},
 		{"4111 1111 1111 1111", "card", "", false, false, "<CARD_1>"},
 		{"IT01234567890", "vat", "", false, false, "<VAT_1>"},
 	} {

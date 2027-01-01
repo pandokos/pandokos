@@ -26,7 +26,7 @@ var fuzzKnown = []struct {
 	{scope.KindName, "", "Qw\u00ebrtj\u00f2"},
 	{scope.KindEmail, "", "zed.quokka@example.org"},
 	{scope.KindPhone, "", "+39 347 765 4321"},
-	{scope.KindIBAN, "", "IT60 X054 2811 1010 0000 0123 456"},
+	{scope.KindBankAccount, "", "IT60 X054 2811 1010 0000 0123 456"},
 	{scope.KindAddress, "", "via delle Zzyzx, 12"},
 	{scope.KindOther, "TICKET", "PR-998877"},
 	{scope.KindOther, "PROJECT", "\u5317\u6597 zefiro"},

@@ -1929,7 +1929,7 @@ func (v *ErasedValue) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "text", Message: "length must be at most 512"})
 	}
 	if v.Kind != "" && !v.Kind.Valid() {
-		errs = append(errs, FieldError{Field: "kind", Message: "must be one of name, address, place, email, phone, card, bank_account, tax_code, vat, identity_document, id_code, date, organization, account, secret, network_address, url, coordinates, vehicle, iban, text, other"})
+		errs = append(errs, FieldError{Field: "kind", Message: "must be one of name, address, place, email, phone, card, bank_account, tax_code, vat, identity_document, id_code, date, organization, account, secret, network_address, url, coordinates, vehicle, text, other"})
 	}
 	return errs
 }
@@ -8081,7 +8081,6 @@ const (
 	PseudonymizationKindURL              PseudonymizationKind = "url"
 	PseudonymizationKindCoordinates      PseudonymizationKind = "coordinates"
 	PseudonymizationKindVehicle          PseudonymizationKind = "vehicle"
-	PseudonymizationKindIban             PseudonymizationKind = "iban"
 	PseudonymizationKindText             PseudonymizationKind = "text"
 	PseudonymizationKindOther            PseudonymizationKind = "other"
 )
@@ -8089,7 +8088,7 @@ const (
 // Valid reports whether v is a value of the enumeration.
 func (v PseudonymizationKind) Valid() bool {
 	switch v {
-	case PseudonymizationKindName, PseudonymizationKindAddress, PseudonymizationKindPlace, PseudonymizationKindEmail, PseudonymizationKindPhone, PseudonymizationKindCard, PseudonymizationKindBankAccount, PseudonymizationKindTaxCode, PseudonymizationKindVat, PseudonymizationKindIdentityDocument, PseudonymizationKindIdCode, PseudonymizationKindDate, PseudonymizationKindOrganization, PseudonymizationKindAccount, PseudonymizationKindSecret, PseudonymizationKindNetworkAddress, PseudonymizationKindURL, PseudonymizationKindCoordinates, PseudonymizationKindVehicle, PseudonymizationKindIban, PseudonymizationKindText, PseudonymizationKindOther:
+	case PseudonymizationKindName, PseudonymizationKindAddress, PseudonymizationKindPlace, PseudonymizationKindEmail, PseudonymizationKindPhone, PseudonymizationKindCard, PseudonymizationKindBankAccount, PseudonymizationKindTaxCode, PseudonymizationKindVat, PseudonymizationKindIdentityDocument, PseudonymizationKindIdCode, PseudonymizationKindDate, PseudonymizationKindOrganization, PseudonymizationKindAccount, PseudonymizationKindSecret, PseudonymizationKindNetworkAddress, PseudonymizationKindURL, PseudonymizationKindCoordinates, PseudonymizationKindVehicle, PseudonymizationKindText, PseudonymizationKindOther:
 		return true
 	}
 	return false
@@ -11125,7 +11124,7 @@ var nestedValueCount []nestedSpec
 func (v *ValueCount) Validate() []FieldError {
 	var errs []FieldError
 	if !v.Kind.Valid() {
-		errs = append(errs, FieldError{Field: "kind", Message: "must be one of name, address, place, email, phone, card, bank_account, tax_code, vat, identity_document, id_code, date, organization, account, secret, network_address, url, coordinates, vehicle, iban, text, other"})
+		errs = append(errs, FieldError{Field: "kind", Message: "must be one of name, address, place, email, phone, card, bank_account, tax_code, vat, identity_document, id_code, date, organization, account, secret, network_address, url, coordinates, vehicle, text, other"})
 	}
 	return errs
 }

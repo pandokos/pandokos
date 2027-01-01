@@ -62,7 +62,6 @@ func TestBesideAnything(t *testing.T) {
 		{"phone", "", "061234567", "06/1234567"},
 		{"email", "", "anna.o'neil@example.com", "Anna.O'Neil@example.com"},
 		{"tax_code", "", "VRDGLI85M41F205X", "vrdgli85m41f205x"},
-		{"iban", "", "IT60X0542811101000000123456", "IT60 X054 2811 1010 0000 0123 456"},
 		{"bank_account", "", "IT60X0542811101000000123456", "IT60 X054 2811 1010 0000 0123 456"},
 		{"place", "", "borgo zzyzx", "Borgo  Zzyzx"},
 		{"organization", "", "alfa zzyzx spa", "Alfa Zzyzx SpA"},

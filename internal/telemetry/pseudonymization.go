@@ -33,7 +33,9 @@ const (
 var (
 	PseudonymizationOperations = []string{"protect", "restore", "check", "register", "remove", "erase", "retire", "export"}
 	PseudonymizationOutcomes   = []string{"ok", "invalid", "refused", "busy", "limit", "error"}
-	PseudonymizationKinds      = []string{"name", "address", "email", "phone", "tax_code", "iban", "card", "vat", "text", "other"}
+	PseudonymizationKinds      = []string{"name", "address", "place", "email", "phone", "card", "bank_account", "tax_code", "vat",
+		"identity_document", "id_code", "date", "organization", "account", "secret", "network_address", "url", "coordinates",
+		"vehicle", "text", "other"}
 	PseudonymizationValueKinds = []string{"known", "new"}
 	PseudonymizationTokenKinds = []string{"restored", "unknown", "incomplete", "near", "nested"}
 	PseudonymizationStages     = []string{"known", "custom", "term", "recognizer", "allowed"}

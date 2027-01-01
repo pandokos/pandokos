@@ -244,7 +244,7 @@ func (s *Server) protect(pipeline finder, state *scope.State, labels token.Langu
 // kinds is the order of the counts of an answer.
 var kinds = []scope.Kind{scope.KindName, scope.KindAddress, scope.KindPlace, scope.KindEmail, scope.KindPhone, scope.KindCard, scope.KindBankAccount,
 	scope.KindTaxCode, scope.KindVAT, scope.KindIdentityDocument, scope.KindIDCode, scope.KindDate, scope.KindOrganization, scope.KindAccount,
-	scope.KindSecret, scope.KindNetworkAddress, scope.KindURL, scope.KindCoordinates, scope.KindVehicle, scope.KindIBAN, scope.KindText, scope.KindOther}
+	scope.KindSecret, scope.KindNetworkAddress, scope.KindURL, scope.KindCoordinates, scope.KindVehicle, scope.KindText, scope.KindOther}
 
 // counts says for each kind how many distinct values the answer holds that the scope knew, and how many it made.
 func counts(p scope.Plan) []adminapi.ValueCount {

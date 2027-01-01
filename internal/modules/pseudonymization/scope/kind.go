@@ -9,7 +9,6 @@ const (
 	KindPhone            Kind = "phone"
 	KindEmail            Kind = "email"
 	KindTaxCode          Kind = "tax_code"
-	KindIBAN             Kind = "iban"
 	KindCard             Kind = "card"
 	KindVAT              Kind = "vat"
 	KindAddress          Kind = "address"

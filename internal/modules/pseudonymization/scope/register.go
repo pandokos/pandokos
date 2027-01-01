@@ -250,12 +250,6 @@ func (d *draft) declaredValue(kind Kind, label, written string, asWritten bool, 
 	id := identity{kind: kind, label: label, asWritten: !given, key: key}
 	var refs []Ref
 	ref, ok := d.find(id)
-	// An account stored by v0.7 has the kind iban: a second entry would outlive the erasure of the person.
-	if !ok && kind == KindBankAccount {
-		old := id
-		old.kind = KindIBAN
-		ref, ok = d.find(old)
-	}
 	if given {
 		same := id
 		same.asWritten, same.key = true, KeyAs(mode, true, written)

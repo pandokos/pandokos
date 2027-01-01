@@ -48,7 +48,7 @@ var kinds = func() []scope.Kind {
 	out := []scope.Kind{"person"}
 	for _, k := range token.Kinds() {
 		switch scope.Kind(k) {
-		case scope.KindName, scope.KindIBAN, scope.KindText, scope.KindOther:
+		case scope.KindName, scope.KindText, scope.KindOther:
 		default:
 			out = append(out, scope.Kind(k))
 		}

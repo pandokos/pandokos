@@ -11139,7 +11139,7 @@ components:
         replayed: {type: integer, format: int64}
     PseudonymizationName: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$', description: 'Name of a scope or identifier of a person. It must hold no personal data.'}
     PseudonymizationRestoreMode: {type: string, enum: [normalized, exact]}
-    PseudonymizationKind: {type: string, enum: [name, address, place, email, phone, card, bank_account, tax_code, vat, identity_document, id_code, date, organization, account, secret, network_address, url, coordinates, vehicle, iban, text, other]}
+    PseudonymizationKind: {type: string, enum: [name, address, place, email, phone, card, bank_account, tax_code, vat, identity_document, id_code, date, organization, account, secret, network_address, url, coordinates, vehicle, text, other]}
     PseudonymizationPolicyKind: {type: string, enum: [person, address, place, email, phone, card, bank_account, tax_code, vat, identity_document, id_code, date, organization, account, secret, network_address, url, coordinates, vehicle]}
     PseudonymizationUnreadable: {type: string, enum: [refuse, allow]}
     PseudonymizationRecognizerState: {type: string, enum: [not_configured, unavailable, available]}
