@@ -18,20 +18,6 @@ func expect(t *testing.T, what, got, want string) {
 	}
 }
 
-// single gives the number of the token of a text that is one token of one word.
-func single(t *testing.T, out string) int {
-	t.Helper()
-	m := reToken.FindStringSubmatch(out)
-	if m == nil || m[0] != out || m[1] != "" || strings.Contains(m[3], " ") {
-		t.Fatalf("not one token of one word: %v in %d bytes", reToken.FindAllString(out, -1), len(out))
-	}
-	var n int
-	if _, err := fmt.Sscanf(tokenWords(m[3])[0][1], "%d", &n); err != nil {
-		t.Fatal(err)
-	}
-	return n
-}
-
 // TestProtectedTexts is T-1918: a text declared protected keeps the tokens the scope knows; the others and the near
 // misses become TEXT tokens and are listed. A text is restored once.
 func TestProtectedTexts(t *testing.T) {

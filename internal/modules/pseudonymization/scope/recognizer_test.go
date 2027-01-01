@@ -1,6 +1,7 @@
 package scope_test
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -134,14 +135,42 @@ func TestDeclaredNamesWithoutARole(t *testing.T) {
 	expect(t, "text", first(b.restore("<NAME_5> <NAME_6> <NAME_7>")), "Zeno Dal Bo")
 }
 
-// TestStoredSimilarWord: no new word is taken for a known one, and a link a scope already holds goes on restoring.
-func TestStoredSimilarWord(t *testing.T) {
-	b := newBox(t, scope.Options{SimilarWords: true})
-	b.declare("a", "Elisabetta")
-	expect(t, "one slip", b.found("Elisabeta", scope.Found{Start: 0, End: 9, Kind: canon.Name, NameRun: 1}), "<NAME_3>")
-	b.apply(scope.Plan{Entries: []scope.NewEntry{{
-		Kind: canon.Name, Number: 4, AliasOf: 2, Key: "elisabettaa", Shown: "Elisabettaa",
-	}}})
-	expect(t, "stored link", b.found("Elisabettaa", scope.Found{Start: 0, End: 11, Kind: canon.Name, NameRun: 1}),
-		"<NAME_2>")
+// TestSimilarWords: no new word is taken for a known one, and the links a scope already holds go on: the word takes
+// the token of the other, is freed by a declaration, is never written as part of a person and is erased with it.
+func TestSimilarWords(t *testing.T) {
+	one := func(b *box, word string) string {
+		return b.found(word, scope.Found{Start: 0, End: len(word), Kind: canon.Name, NameRun: 1})
+	}
+	linked := func() *box {
+		b := newBox(t, scope.Options{SimilarWords: true})
+		expect(t, "the target", one(b, "Enrico"), "<NAME_1>")
+		b.apply(scope.Plan{Entries: []scope.NewEntry{{Kind: canon.Name, Number: 2, AliasOf: 1, Key: "enrcio", Shown: "Enrcio"}}})
+		return b
+	}
+
+	b := linked()
+	expect(t, "stored link", one(b, "Enrcio"), "<NAME_1>")
+	expect(t, "one slip", one(b, "Enrcoi"), "<NAME_3>")
+
+	plan, _, err := b.s.Register([]scope.Person{{ID: "c1", Names: []scope.Name{{Text: "Enrcio Kelti"}}}})
+	if err != nil || !slices.Equal(plan.Cleared, []int{2}) {
+		t.Errorf("declaring a similar word: %v, cleared %v, want [2]", err, plan.Cleared)
+	}
+	b.apply(plan)
+	expect(t, "the declared word", one(b, "Enrcio"), "<NAME_2>")
+
+	b = linked()
+	b.declare("c1", "Enrico Rossi")
+	expect(t, "the person through a link", b.found("Enrcio Rossi",
+		scope.Found{Start: 0, End: 6, Kind: canon.Name, NameRun: 1},
+		scope.Found{Start: 7, End: 12, Kind: canon.Name, Family: true, NameRun: 1}), "<NAME_1> <SURNAME_4>")
+
+	for i, erased := range []struct{ value, want string }{
+		{"Enrico", "<NAME_1> <NAME_2>"}, {"Enrcio", "Enrico <NAME_2>"},
+	} {
+		b = linked()
+		b.erase(scope.Selector{Values: []scope.Value{{Text: erased.value}}})
+		got, _ := b.restore("<NAME_1> <NAME_2>")
+		expect(t, fmt.Sprintf("erasure %d", i), got, erased.want)
+	}
 }
