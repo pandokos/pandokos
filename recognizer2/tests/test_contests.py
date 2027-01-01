@@ -56,11 +56,6 @@ class Contests(unittest.TestCase):
         got = settle("uno due tre quattro cinque", [("uno due tre", ADDRESS), ("tre quattro cinque", VEHICLE)])
         self.assertEqual(got, [("uno due tre", "address", None), ("quattro cinque", "vehicle", None)])
 
-    def test_a_code_no_rule_verified_is_id_code_or_nothing(self):
-        wrong = CF[:-1] + "X"
-        self.assertEqual(settle(wrong, [(wrong, TAX)]), [(wrong, "id_code", None)])
-        self.assertEqual(settle(wrong, [(wrong, TAX)], asked={"tax_code"}), [])
-
     def test_the_kind_returned_is_one_asked(self):
         self.assertEqual(settle(CF, [(CF, TAX)]), [(CF, "tax_code", CF)])
         self.assertEqual(settle(CF, [(CF, TAX)], asked={"id_code"}), [(CF, "id_code", CF)])

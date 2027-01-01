@@ -1,7 +1,6 @@
 """The rules of the modules on one text: the shapes of each, one after the other, and `phonenumbers` for the phone.
 
-`find` returns [(start, end, rule)] and gives back what the model said as it is. What cannot be done is an exception,
-never an empty answer.
+`find` returns [(start, end, rule)]. What cannot be done is an exception, never an empty answer.
 """
 import phonenumbers
 import regex
@@ -28,14 +27,14 @@ def _compiled(shape, file):
 
 
 class Engine:
-    def __init__(self, modules, leave_out=lambda rule: False):
-        self.shapes = {r: [_compiled(s, r.file) for s in r.shapes] for r in modules.every if not leave_out(r)}
+    def __init__(self, modules):
+        self.shapes = {r: [_compiled(s, r.file) for s in r.shapes] for r in modules.every}
 
-    def find(self, text, rules, country, spans):
+    def find(self, text, rules, country):
         found = []
         for rule in rules:
             if rule.kind == "phone":
                 found += phones(text, country, rule)
-            for shape in self.shapes.get(rule, ()):  # one that takes too long raises TimeoutError
+            for shape in self.shapes[rule]:  # one that takes too long raises TimeoutError
                 found += [(*m.span(), rule) for m in shape.finditer(text, timeout=SHAPE_SECONDS) if rule.accepts(m[0])]
-        return found, spans
+        return found

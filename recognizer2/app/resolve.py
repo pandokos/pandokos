@@ -7,7 +7,6 @@ import bisect
 import dataclasses
 
 from model import KNOWN_BAR, SIMILAR_BAR, SIMILAR_NAME_BAR, runs
-from modules import NATIONAL
 from names import divide, people
 
 # Who wins when two rules find the same words.
@@ -46,12 +45,8 @@ def settle(text, words, rules, spans, asked, country):
         a, b = touched(words, start, end)
         if a == b:
             continue
-        canonical, kind = rule.canonical(text[start:end], country), asked_as(rule.kind, asked)
-        if rule.kind in NATIONAL and canonical is None:
-            if "id_code" not in asked:
-                continue
-            kind = "id_code"
-        values.append((Found(a, b, kind, (start, end), canonical), rule.kind))
+        canonical = rule.canonical(text[start:end], country)
+        values.append((Found(a, b, asked_as(rule.kind, asked), (start, end), canonical), rule.kind))
     values.sort(key=lambda v: (v[0].first - v[0].end, v[0].canonical is None, ORDER.index(v[1]) if v[1] in ORDER else len(ORDER), v[0].span[0] - v[0].span[1], v[0].first))
     owner, out = [None] * len(words), []
 

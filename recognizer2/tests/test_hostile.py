@@ -62,7 +62,7 @@ class Hostile(unittest.TestCase):
     def test_settle_on_as_many_values_as_a_text_holds(self):
         text = ("1/1/11 " * limits.MAX_TEXT_CHARS)[:limits.MAX_TEXT_CHARS]
         modules = Modules(MODULES)
-        found, _ = engine.Engine(modules).find(text, modules.rules("IT", {"date"}), "IT", [])
+        found = engine.Engine(modules).find(text, modules.rules("IT", {"date"}), "IT")
         words = words_of(text)
         began = time.monotonic()
         resolve.settle(text, words, found, [], {"date"}, "IT")
