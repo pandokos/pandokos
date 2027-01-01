@@ -241,7 +241,8 @@ func TestReadIsOfOneMoment(t *testing.T) {
 	}
 	asked := w.rec.count.Load()
 	w.writeBetween(t, 1)
-	if got := w.protected(t, "contact-1", "Mario."); got != mario {
+	// A text not asked about before: the answer for one that was is remembered.
+	if got := w.protected(t, "contact-1", "Ancora Mario."); got != "Ancora "+mario {
 		t.Error("after a repeated read the answer is another")
 	}
 	if n := w.count(t, `SELECT last_value::int FROM public.test_writes`); n < 2 {

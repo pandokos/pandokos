@@ -311,7 +311,7 @@ func TestEraseAgainstWrites(t *testing.T) {
 		w.retire(t, "from", "into")
 		after = w.api.SnapshotTenant(t, w.tid)
 	})
-	r := w.post(t, "/protect", obj{"scope": "from", "texts": []obj{{"text": "Giulia."}}})
+	r := w.post(t, "/protect", obj{"scope": "from", "texts": []obj{{"text": "Ancora Giulia."}}})
 	refused(t, "a scope retired while the call runs", r, http.StatusConflict, "scope_retired")
 	if successor(r) != "into" {
 		t.Errorf("successor %q", successor(r))

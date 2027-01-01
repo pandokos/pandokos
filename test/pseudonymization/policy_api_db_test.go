@@ -740,7 +740,8 @@ func TestTheDirectAPIUnderAPolicy(t *testing.T) {
 	check := func(what string, c *apitest.Caller, scope, detect string, policy string, asked bool, gone, stays []string) {
 		t.Helper()
 		calls := w.rec.count.Load()
-		out, r := w.policied(t, c, scope, detect, text)
+		// A text of its own for each cell: the answer of the recognizer for one already asked about is remembered.
+		out, r := w.policied(t, c, scope, detect, text+" "+scope)
 		if r.Status != 200 {
 			t.Fatalf("%s: %d %q (fields %v)", what, r.Status, r.Problem(), fields(r))
 		}
