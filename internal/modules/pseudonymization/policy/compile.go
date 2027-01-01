@@ -65,5 +65,6 @@ func Compile(p *Policy) (*Compiled, error) {
 	return c, nil
 }
 
-// Baseline is the policy of a call that has none: no kind, so what the scope knows and nothing else.
-func Baseline() *Compiled { return &Compiled{Labels: token.English} }
+// Baseline is the policy of a call that has none: it lists no kind. Names and Address are still set, for the direct
+// API that reads them and not the kinds.
+func Baseline() *Compiled { return &Compiled{Names: true, Address: true, Labels: token.English} }

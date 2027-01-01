@@ -400,7 +400,7 @@ func TestCompile(t *testing.T) {
 	}
 
 	b := policy.Baseline()
-	if len(b.Kinds) != 0 || b.Names || b.Address || b.OrdinaryAlways || b.Labels != token.English ||
+	if len(b.Kinds) != 0 || !b.Names || !b.Address || b.OrdinaryAlways || b.Labels != token.English ||
 		len(b.Patterns) != 0 || len(b.Terms) != 0 || len(b.Allow) != 0 || b.Instructions != 0 {
 		t.Errorf("the baseline is %+v", b)
 	}
