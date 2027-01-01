@@ -1282,6 +1282,13 @@ of the trial contract.
 
 *Confirmed by the maintainer on 2026-12-31. The design is complete.*
 
+> **Superseded in part on 2027-01-01.** The maintainer decided that 1.0 is a breaking change with no backward compatibility
+> with 0.x for pseudonymization. What this step says about stored values, policies and tokens of v0.7 was not built: nothing
+> is converted, translated or read as Italian, `it` and `IT` are not written for old tenants, no old token is restored, and
+> there is no command to run before the upgrade. Instead a migration stops while the database holds a policy or a stored
+> value of 0.x, which are removed with v0.7 first ([upgrade guide](../../docs/operations/upgrade.md#pseudonymization-data-of-0x),
+> [sprint 17.4](../epics/17-recognition-boundary/17.4-upgrade-and-proof/sprint.md)). The text below is the one confirmed.
+
 ### The rule
 
 **Nobody loses protection without knowing it. What the upgrade cannot give by itself, it says first.**

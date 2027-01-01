@@ -151,11 +151,11 @@ flowchart LR
 | 10.5 | Known security gaps | What the reviews left open is closed: pending passwords, a role for metrics only, link-local addresses, the transit key of a move, strict key files, reload of certificates, the model a request names, a default retention | done |
 | 10.2 | Security assessment | An assessment by a reviewer that wrote none of the code, with its limitation stated, covering the organization scope and the two new modules, and fixes | done |
 | 10.3 | Documentation and 1.0 | The restore drill and the upgrade test repeated, the two new modules included; complete documentation; the presentation of Pandokos rewritten for 1.0; what 1.0 promises; release | done |
-| **17** | **[Recognition boundary](epics/17-recognition-boundary/epic.md)** | The recognizer finds every kind of data, in five languages and six countries; Pandokos replaces, and alone replaces only what a scope already knows | todo |
-| 17.1 | The new recognizer | Contract version 2 with final answers, rules as data for six countries and five languages, lists of names; kinds, time and memory measured, Italian within one point of v0.7 | todo |
-| 17.2 | Pandokos uses it | The new contract, language and country, policies that list their kinds, and everything that finds data out of the binary | todo |
-| 17.3 | Pandokos alone | Known and declared values without a recognizer, similar words, the tenant's terms | todo |
-| 17.4 | Upgrade, proof and 1.0 | The upgrade from v0.7 with its check to run first, the figures and the load repeated, the changed parts reviewed, the documents of 1.0 aligned | todo |
+| **17** | **[Recognition boundary](epics/17-recognition-boundary/epic.md)** | The recognizer finds every kind of data, in five languages and six countries; Pandokos replaces, and alone replaces only what a scope already knows | in-progress |
+| 17.1 | The new recognizer | Contract version 2 with final answers, rules as data for six countries and five languages, lists of names; kinds, time and memory measured, Italian within one point of v0.7 | done |
+| 17.2 | Pandokos uses it | The new contract, language and country, policies that list their kinds, and everything that finds data out of the binary | done |
+| 17.3 | Pandokos alone | Known and declared values without a recognizer, similar words, the tenant's terms | done |
+| 17.4 | Upgrade, proof and 1.0 | The upgrade from v0.7 stops on pseudonymization data of 0.x; the figures and the load repeated, the changed parts reviewed, the documents of 1.0 aligned | in-progress |
 
 **Next.** Epic 10 is closed. Epic 17 starts, and v1.0.0 is released when it is done, with its tag, which the maintainer pushes
 ([maintainer actions](../docs/releases/v1.0.0.md#maintainer-actions-outside-the-repository)). What comes after 1.0 is

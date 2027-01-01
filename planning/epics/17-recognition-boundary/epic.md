@@ -91,14 +91,19 @@ chat message at the 95th percentile; 1,000 MB. If it is missed, the maintainer d
 
 ### 17.4 Upgrade, proof and 1.0
 
-- The upgrade from v0.7 (step 7): `it` and `IT` written for the tenants that use pseudonymization; renamed kinds translated in stored
-  policies; the command, to run before the upgrade, that lists the policies asking for a kind the installation will not find; tokens
-  and values of v0.7 restored and found again, with the two rules for values that become one and for old phones.
+*Rewritten on 2027-01-01: the maintainer decided that 1.0 is a breaking change with no backward compatibility with 0.x for
+pseudonymization. Nothing of 0.x is translated, converted or read, and there is no command to run before the upgrade. The
+design of the [sprint](17.4-upgrade-and-proof/sprint.md) says the rest.*
+
+- The upgrade from v0.7: a migration stops on a database that holds a pseudonymization policy or a stored value, and changes
+  no row. They are removed with v0.7 first; the upgrade guide has the steps and one query to run before the window. The
+  columns and the kind names that only 0.x used leave the schema.
 - The published figures measured again, by kind, language and country, on the final image: the value replaced, and the value with
   the right label. Time and load of protected calls repeated.
 - A review of the changed module and of the recognizer by a reviewer that wrote none of it, as in sprint 10.2.
-- Requirements, guides, contract, stability page, decision records, README and the page of v1.0.0 aligned. ADR 0112 names version 2.
-  The guide says what all kinds together cost in harmless words.
+- What epic 10 proved of the parts that changed, proved again: the restore drill, what the assessment said of this module, and
+  the load of ordinary calls.
+- Requirements, guides, stability page, decision records, README and the page of v1.0.0 aligned. ADR 0112 names version 2.
 - The checklist of the release, for the maintainer.
 
 ## Decisions it records
@@ -128,7 +133,7 @@ PSN-03 say that every kind is found by the recognizer. The sprint that builds a 
 |---|---|
 | The new recognizer is too slow or too large on the reference server | Measured first, in 17.1 |
 | Italian gets worse for who uses it today | A gate in 17.1, and the figures go to the maintainer |
-| Who protects data without a recognizer is stopped by the upgrade | The command to run before it, first in the checklist; said in the page of the release |
+| Who protects data without a recognizer loses that protection at the upgrade | The policies are removed by hand before it; the page of the release and the upgrade guide say that every kind needs the recognizer |
 | The corpora are invented and written inside the project | Said beside every figure, as in v0.7; native speakers are asked for a review (issues 265 to 269) |
 | The shapes copied from Presidio are ours to maintain | They are data with tests; the contract hides the engine, so the choice can be reversed |
 | `python-stdnum` is LGPL | Used unmodified in the recognizer's image, with its notice; Pandokos does not include it |
