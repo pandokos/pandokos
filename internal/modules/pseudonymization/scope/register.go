@@ -1,9 +1,9 @@
 package scope
 
 import (
+	"encoding/hex"
 	"errors"
 	"maps"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -265,8 +265,16 @@ func (d *draft) declaredWord(written string, declared *Role) (Ref, error) {
 	return ref, nil
 }
 
-// percentEscape is a character of a URL written as an escape, such as "%20".
-var percentEscape = regexp.MustCompile(`%[0-9A-Fa-f]{2}`)
+// holdsEscape reports whether a text holds a character of a URL written as an escape, such as "%20".
+func holdsEscape(s string) bool {
+	for i := strings.IndexByte(s, '%'); i >= 0 && i+3 <= len(s); i = strings.IndexByte(s, '%') {
+		if _, err := hex.DecodeString(s[i+1 : i+3]); err == nil {
+			return true
+		}
+		s = s[i+1:]
+	}
+	return false
+}
 
 // declaredValue gives the entries of a declared value: the one it is, and one held as written with the same
 // writing, which is the person's too. A value that holds a percent escape is as written whatever member it is in: the
@@ -276,7 +284,7 @@ func (d *draft) declaredValue(kind canon.Kind, label, written string, asWritten 
 		return nil, &Error{Code: codeInvalid}
 	}
 	mode := d.s.Options.Restore
-	key, given := keyOf(mode, !asWritten && !percentEscape.MatchString(written), "", written)
+	key, given := keyOf(mode, !asWritten && !holdsEscape(written), "", written)
 	id := identity{kind: kind, label: label, asWritten: !given, key: key}
 	var refs []Ref
 	ref, ok := d.find(id)
