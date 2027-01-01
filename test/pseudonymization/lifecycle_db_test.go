@@ -189,8 +189,9 @@ func TestMoveCarriesTheVault(t *testing.T) {
 		t.Errorf("the columns of the entry are %v, the catalogue's %v", part.Columns["pseudonymization_entry"], catalogue)
 	}
 
-	w := worldOn(t, d, newServer(t, d, newRecognizer(t))).detecting(t)
+	w := worldOn(t, d, newServer(t, d, newRecognizer(t)))
 	d.CompleteUpgrade(t)
+	w.detecting(t)
 	w.rec.people("Mario", "Giulia")
 	text := w.protected(t, "contact-1", "Mario e Giulia")
 	w.register(t, "contact-1", person("person-1", "Mario"))

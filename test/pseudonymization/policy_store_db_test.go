@@ -606,6 +606,7 @@ func TestPolicyReplacedWhileCallersProtect(t *testing.T) {
 	w := newWorld(t)
 	address, term := invented("u")+"@example.com", invented("Zq")
 	text := "Scrivi a " + address + " per " + term + "."
+	w.rec.emails(address)
 	both := obj{"default": true, "kinds": []string{"email"}, "terms": []obj{{"label": "PROJECT", "values": []string{term}}}}
 	neither := obj{"default": true, "kinds": []string{}}
 	put := func(body obj) {

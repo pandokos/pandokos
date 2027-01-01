@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/test/apitest"
+	"github.com/pandokos/pandokos/test/personal"
 )
 
 // T-1939: protect, then restore much later, normalized and exact; the counts.
@@ -530,6 +531,16 @@ func TestLimits(t *testing.T) {
 	refused(t, "a full series", w.post(t, "/protect", obj{"scope": "c", "texts": []obj{{"text": "Giulia"}}}), 409, "scope_limit_reached")
 }
 
+// A call of the direct API holds 60,000 characters, which one request to the recognizer does not: it is divided.
+func TestDirectAPILongCall(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t).detecting(t)
+	text := strings.Repeat("a ", 10000)
+	if out := w.protect(t, "c", text, text, text); out.Texts[0] != text {
+		t.Error("a text with no value is changed")
+	}
+}
+
 // nested is the value inside n documents, each a string of the next.
 func nested(value string, n int) string {
 	s := value
@@ -642,12 +653,14 @@ func TestIdempotencyKeyIsIgnored(t *testing.T) {
 // the first data key; the reason is empty.
 func TestAuditRows(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t).detecting(t)
+	w := newWorld(t)
+	// The policy is written by another process: writing one opens the data key, which the test removes below.
+	w.with(newServer(t, w.d, w.rec)).detecting(t)
 	declared := "Ferrari"
 	slip := "Ferrrai"
 	w.rec.people("Mario", declared, slip)
 	w.exec(t, `DELETE FROM pandokos.tenant_data_key WHERE tenant_id = $1::uuid`, w.tid)
-	seen := 0
+	seen := len(w.audit(t)) // the row of the policy that the calls are under
 	step := func(what string, want ...string) []auditRow {
 		t.Helper()
 		all := w.audit(t)
@@ -759,7 +772,8 @@ func TestAuditRows(t *testing.T) {
 func TestJSONDocuments(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t).detecting(t)
-	w.rec.people("Mario Rossi", "Nicol\u00f2", "3331234567")
+	w.rec.people("Mario Rossi", "Nicol\u00f2")
+	w.rec.Value("phone", "3331234567")
 	for i, doc := range []string{
 		`{"Mario Rossi": {"notes": "ciao\nMario Rossi", "active": true}, "n": [1, 2.50, null]}`,
 		`{"a":"Nicol\u00f2","phone":3331234567,"b":"\u003c x \u003e"}`,
@@ -785,11 +799,15 @@ func TestJSONDocuments(t *testing.T) {
 }
 
 // T-1954: the names and the addresses the recognizer finds become tokens, the address one; the texts are sent in
-// one request; detect known sends none.
+// one request. With no policy only what the scope knows is replaced, and no kind is asked.
 func TestWithARecognizer(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t).detecting(t)
-	w.rec.people("Mario Rossi")
+	// A language with lists of names tells the given from the family name.
+	if r := w.send(t, http.MethodPatch, "/settings", obj{"language": "en"}); r.Status != http.StatusOK {
+		t.Fatalf("settings: %d %q", r.Status, r.Problem())
+	}
+	w.rec.Person("Mario Rossi", personal.Part{Text: "Mario", Role: "given"}, personal.Part{Text: "Rossi", Role: "family"})
 	w.rec.addresses("via Roma 12")
 	asked := w.rec.count.Load()
 	out := w.protect(t, "c", "Sono Mario Rossi", "abito in via Roma 12.")
@@ -805,15 +823,9 @@ func TestWithARecognizer(t *testing.T) {
 	if len(tokensIn(out.Texts[0])) != 2 || out.Texts[1] != "abito in <ADDRESS_1>." {
 		t.Errorf("%d tokens in the first; the second is %q", len(tokensIn(out.Texts[0])), out.Texts[1])
 	}
-	var known protectOut
-	w.must(t, "/protect", obj{"scope": "c", "texts": []obj{{"text": "via  Roma, 12 di Rossi"}}, "detect": "known"}, &known)
-	if w.rec.count.Load()-asked != 1 || !strings.HasPrefix(known.Texts[0], "<ADDRESS_1> di <SURNAME_") {
-		t.Errorf("detect known: %q", known.Texts[0])
-	}
 	none := newServer(t, w.d, nil)
 	r := w.with(none).post(t, "/protect", obj{"scope": "c", "texts": []obj{{"text": "Sono Mario"}}})
 	refused(t, "no recognizer", r, 409, "recognizer_not_configured")
-	w.with(none).must(t, "/protect", obj{"scope": "c", "texts": []obj{{"text": "Sono Mario"}}, "detect": "known"}, nil)
 	for status, want := range map[int]struct {
 		status int
 		code   string
@@ -832,6 +844,24 @@ func TestWithARecognizer(t *testing.T) {
 		}
 	})
 	refused(t, "a late recognizer", w.post(t, "/protect", obj{"scope": "c", "texts": []obj{{"text": "Sono Mario"}}}), 504, "recognizer_timeout")
+
+	// With the policy gone only the known values are replaced: the words of names are asked about, and no kind.
+	if r := w.send(t, http.MethodDelete, "/policies/standard", nil); r.Status != http.StatusNoContent {
+		t.Fatalf("delete: %d %q", r.Status, r.Problem())
+	}
+	asked = w.rec.count.Load()
+	var known protectOut
+	w.must(t, "/protect", obj{"scope": "c", "texts": []obj{{"text": "via  Roma, 12 di Rossi"}}}, &known)
+	if !strings.HasPrefix(known.Texts[0], "<ADDRESS_1> di <SURNAME_") {
+		t.Errorf("no policy: %q", known.Texts[0])
+	}
+	if last := w.rec.Asked(); w.rec.count.Load()-asked != 1 || len(last[len(last)-1].Kinds) != 0 {
+		t.Errorf("no policy: %d requests, the last for %v", w.rec.count.Load()-asked, last[len(last)-1].Kinds)
+	}
+	w.with(none).must(t, "/protect", obj{"scope": "c", "texts": []obj{{"text": "Sono Mario"}}}, &known)
+	if strings.Contains(known.Texts[0], "Mario") {
+		t.Error("with no recognizer a known name word is left in clear")
+	}
 }
 
 func counts(out eraseOut) map[string][2]int {

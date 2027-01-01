@@ -263,7 +263,9 @@ func TestReadIsOfOneMoment(t *testing.T) {
 // tenant's limit of scopes; a deleted scope lowers the count.
 func TestRefusedCallsWriteNothing(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t).detecting(t)
+	w := newWorld(t)
+	// The policy is written by another process: writing one opens the data key, which the test removes below.
+	w.with(newServer(t, w.d, w.rec)).detecting(t)
 	w.rec.people("Mario")
 	w.protect(t, "contact-probe", "Ciao.")
 	w.exec(t, `DELETE FROM pandokos.tenant_data_key WHERE tenant_id = $1::uuid`, w.tid)
