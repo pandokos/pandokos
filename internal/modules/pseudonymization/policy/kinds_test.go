@@ -156,3 +156,15 @@ func TestWeakerKinds(t *testing.T) {
 		}
 	}
 }
+
+// A policy stored before release 1.0 lists its people as name: the names are still looked for until it is refused.
+func TestStoredNamesAreStillLookedFor(t *testing.T) {
+	p := withKinds(canon.Name)
+	c, err := policy.Compile(&p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Names {
+		t.Error("the names of a stored policy are not looked for")
+	}
+}
