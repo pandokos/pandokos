@@ -1,6 +1,8 @@
 package psgateway
 
 import (
+	"cmp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -88,9 +90,17 @@ func holds(text string, parts []textPart, i, from, to int) bool {
 		(i == len(parts)-1 || strings.TrimRightFunc(text[to:p.end], unicode.IsSpace) != "")
 }
 
+// inside reports whether a part holds a candidate whole.
+func inside(p textPart, c recognizer.Candidate) bool { return c.Start >= p.start && c.End <= p.end }
+
 // within are the candidates of a text that a part holds whole, as offsets of the part.
-func within(p textPart, candidates []recognizer.Candidate) []recognizer.Candidate {
-	return nil // to be written
+func within(p textPart, candidates []recognizer.Candidate) (out []recognizer.Candidate) {
+	for _, c := range candidates {
+		if inside(p, c) {
+			out = append(out, recognizer.Candidate{Start: c.Start - p.start, End: c.End - p.start})
+		}
+	}
+	return out
 }
 
 // join gives the result of a text from those of its parts, whose verdicts are on the candidates that within gives
@@ -98,5 +108,97 @@ func within(p textPart, candidates []recognizer.Candidate) []recognizer.Candidat
 // candidate of the text.
 func join(text string, parts []textPart, candidates []recognizer.Candidate,
 	results []recognizer.Result) recognizer.Result {
-	return recognizer.Result{} // to be written
+	return recognizer.Result{Findings: joinFindings(text, parts, results),
+		Verdicts: joinVerdicts(parts, candidates, results)}
+}
+
+// joinFindings leaves out a finding at a cut when the part beside it holds its place whole, and so has seen what is
+// there. Findings of two parts that still overlap become one that has the ends of both and the kind, canonical form
+// and parts of the longer; of two persons it has the words of both, so that no name stays in the text.
+func joinFindings(text string, parts []textPart, results []recognizer.Result) []recognizer.Finding {
+	var all []recognizer.Finding
+	for i, p := range parts {
+		for _, f := range results[i].Findings {
+			from, to := p.start+f.Start, p.start+f.End
+			if !holds(text, parts, i, from, to) &&
+				(i > 0 && holds(text, parts, i-1, from, to) || i < len(parts)-1 && holds(text, parts, i+1, from, to)) {
+				continue
+			}
+			f.Start, f.End, f.Parts = from, to, slices.Clone(f.Parts)
+			for k := range f.Parts {
+				f.Parts[k].Start += p.start
+				f.Parts[k].End += p.start
+			}
+			all = append(all, f)
+		}
+	}
+	slices.SortFunc(all, func(a, b recognizer.Finding) int {
+		return cmp.Or(cmp.Compare(a.Start, b.Start), cmp.Compare(b.End, a.End))
+	})
+	var out []recognizer.Finding
+	for _, f := range all {
+		n := len(out)
+		if n == 0 || f.Start >= out[n-1].End {
+			out = append(out, f)
+			continue
+		}
+		last := &out[n-1]
+		longer, shorter := *last, f
+		if f.End-f.Start > last.End-last.Start {
+			longer, shorter = f, *last
+		}
+		longer.Start, longer.End = last.Start, max(last.End, f.End)
+		if longer.Parts != nil { // a person: no other kind has parts
+			longer.Parts = joinWords(longer.Parts, shorter.Parts)
+		}
+		*last = longer
+	}
+	return out
+}
+
+// joinWords gives the words of two persons, in order and apart. Words that overlap become one, which is a title
+// only when both say so, and keeps a canonical form only when that form is of all of it.
+func joinWords(longer, shorter []recognizer.Part) []recognizer.Part {
+	all := slices.Concat(longer, shorter)
+	slices.SortStableFunc(all, func(a, b recognizer.Part) int { return cmp.Compare(a.Start, b.Start) })
+	out := all[:0]
+	for _, p := range all {
+		n := len(out)
+		if n == 0 || p.Start >= out[n-1].End {
+			out = append(out, p)
+			continue
+		}
+		last := &out[n-1]
+		if p.End > last.End {
+			last.End, last.Canonical = p.End, ""
+		}
+		if last.Role == recognizer.Title {
+			last.Role = p.Role
+		}
+	}
+	return out
+}
+
+// joinVerdicts takes for each candidate, of the verdicts of the parts that hold it, the one that protects most:
+// verdicts are ordered from the one that protects. A candidate that no part holds is a name.
+func joinVerdicts(parts []textPart, candidates []recognizer.Candidate,
+	results []recognizer.Result) []recognizer.Verdict {
+	if len(candidates) == 0 {
+		return nil
+	}
+	out := make([]recognizer.Verdict, len(candidates))
+	judged := make([]bool, len(candidates))
+	for i, p := range parts {
+		k := 0 // of the verdicts of the part, which are on the candidates inside it, in order
+		for n, c := range candidates {
+			if !inside(p, c) {
+				continue
+			}
+			if v := results[i].Verdicts[k]; !judged[n] || v < out[n] {
+				out[n], judged[n] = v, true
+			}
+			k++
+		}
+	}
+	return out
 }
