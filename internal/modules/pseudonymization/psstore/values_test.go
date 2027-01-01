@@ -118,3 +118,14 @@ func TestUnreadableForms(t *testing.T) {
 		t.Error("a good row is not read")
 	}
 }
+
+// TestNumberRows: a number of v0.7 whose digits hold a sign is not the number without it.
+func TestNumberRows(t *testing.T) {
+	for shown, asWritten := range map[string]bool{"3420001234": false, "12.5": true, "-125": true} {
+		tok := rowToken{kind: "phone", number: 1, asNumber: true}
+		key, _, got, ok := bound(tok, canon.Normalized, byV07(tok, "", shown))
+		if !ok || key != shown || got != asWritten {
+			t.Errorf("%q: %q %v %v", shown, key, got, ok)
+		}
+	}
+}

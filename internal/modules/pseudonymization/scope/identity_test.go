@@ -195,3 +195,36 @@ func TestEraseByEveryKey(t *testing.T) {
 		t.Errorf("the other scope: %d erased, want 1", rep.Entries)
 	}
 }
+
+// TestNumbersAsTheyStand: a JSON number is known by its digits as they stand, so that a sign in it makes it
+// another number, whatever was declared.
+func TestNumbersAsTheyStand(t *testing.T) {
+	number := func(text string) scope.Found {
+		return scope.Found{Start: 0, End: len(text), Kind: canon.Other, Label: "BADGE", AsNumber: true, Given: true}
+	}
+	for _, two := range [][2]string{{"125", "12.5"}, {"125", "-125"}, {"1e5", "1E+5"}} {
+		for _, order := range [][2]string{two, {two[1], two[0]}} {
+			b := newBox(t, scope.Options{})
+			if _, err := b.register(scope.Person{ID: "a", Others: []scope.Value{{Label: "BADGE", Text: two[0]}}}); err != nil {
+				t.Fatal(err)
+			}
+			one, other := b.one(order[0], number), b.one(order[1], number)
+			if one == other {
+				t.Errorf("%q: one token for two numbers", order)
+			}
+			b.restoresTo(one, order[0])
+			b.restoresTo(other, order[1])
+			expect(t, "again", b.one(order[0], number), one)
+		}
+	}
+	// A recognizer's form is not what a number is known by.
+	b := newBox(t, scope.Options{})
+	form := func(text string) scope.Found {
+		f := number(text)
+		f.Canonical = "+39125"
+		return f
+	}
+	if one, other := b.one("125", form), b.one("12.5", form); one == other {
+		t.Error("two numbers with one canonical form are one token")
+	}
+}
