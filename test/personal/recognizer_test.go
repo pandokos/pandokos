@@ -334,8 +334,8 @@ func TestRecognizerFindings(t *testing.T) {
 	check("a name is found of no other kind, and a word of an address stays in it", got, person,
 		found("via Rosa 3", "address", ""), found("06 123", "phone", "+3906123"))
 
-	// A person told without parts has one for each word.
-	r.Person("Anna, Conti")
+	// A person told without parts has one for each word, however it was told.
+	r.Value("person", "Anna, Conti")
 	status, data := post(t, r, request([]string{"Anna, Conti"}, []string{"person"}, it))
 	if status != 200 || !bytes.Contains(data, []byte(`"parts":[{"start":0,"end":4,"role":"name"},{"start":6,"end":11,"role":"name"}]`)) {
 		t.Errorf("%d %s", status, data)
