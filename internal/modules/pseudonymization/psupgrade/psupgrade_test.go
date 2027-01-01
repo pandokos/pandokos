@@ -94,6 +94,10 @@ func TestNoAnswer(t *testing.T) {
 	}
 }
 
+// directNote is the loss that the database cannot show: who calls protect naming no policy.
+const directNote = "note: a call of protect that names no policy replaced names and addresses in v0.7 where a recognizer was " +
+	"configured; this release replaces there only the values the scope knows\n"
+
 // T-2808: the notes, and that after the upgrade those that no longer apply are left out.
 func TestNotesAndText(t *testing.T) {
 	t.Parallel()
@@ -106,7 +110,7 @@ func TestNotesAndText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := encode(t, r.Notes); got != `{"translated":1,"tenants_language":2,"tenants_labels":1}` {
+	if got := encode(t, r.Notes); got != `{"translated":1,"tenants_language":2,"tenants_labels":1,"direct_protect_known_only":true}` {
 		t.Errorf("notes %s", got)
 	}
 	want := "less ordinary_words_always tenant=a tenant_id=id-a policy=b\n" +
@@ -116,6 +120,7 @@ func TestNotesAndText(t *testing.T) {
 		"note: policies whose kinds the upgrade renames: 1\n" +
 		"note: tenants that the upgrade gives Italian and Italy: 2\n" +
 		"note: tenants whose new tokens change from English to Italian labels: 1\n" +
+		directNote +
 		"refused: 1  less: 1\n"
 	if got := r.Text(); got != want {
 		t.Errorf("text\n%s\nwant\n%s", got, want)
@@ -130,13 +135,19 @@ func TestNotesAndText(t *testing.T) {
 	if r, err = psupgrade.Check(in); err != nil {
 		t.Fatal(err)
 	}
-	if got := encode(t, r.Notes); got != "{}" {
+	if got := encode(t, r.Notes); got != `{"direct_protect_known_only":true}` {
 		t.Errorf("notes after the upgrade %s", got)
 	}
 	text := r.Text()
 	if !strings.Contains(text, "note: recognizer: not configured\n") ||
 		!strings.Contains(text, "note: the database is upgraded: what is protected less can no longer be told\n") {
 		t.Errorf("text after the upgrade\n%s", text)
+	}
+	if !strings.Contains(text, directNote) || r.ExitCode() != 3 {
+		t.Errorf("the note on protect is printed for every installation and is no item\n%s", text)
+	}
+	if clean, err := psupgrade.Check(input(false, nil)); err != nil || clean.ExitCode() != 0 || !strings.Contains(clean.Text(), directNote) {
+		t.Errorf("an installation with nothing stored: %v %s", err, clean.Text())
 	}
 	if encode(t, r.Recognizer) != `{"state":"not_configured"}` {
 		t.Errorf("recognizer %s", encode(t, r.Recognizer))
