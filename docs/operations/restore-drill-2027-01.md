@@ -11,7 +11,7 @@ prove, what must be entered again after each loss and what was not drilled are i
 ## What was drilled
 
 - **Tree:** `860aa3c5`, with nothing uncommitted, a commit of the branch of sprint 17.4, which reached `main` as one commit. After it the branch changed
-  documents only. Run on 2027-01-01. The schema is 57. **Command:** `PANDOKOS_DRILL_REPORT=<absolute path> make test-drill` with the default sizes.
+  documents, and one rule of the recognizer, which takes no part in the drill. Run on 2027-01-01. The schema is 57. **Command:** `PANDOKOS_DRILL_REPORT=<absolute path> make test-drill` with the default sizes.
 - **Versions:** the binary of the tree (`dev`, built with Go 1.27.5); PostgreSQL 16.16 for the source and the targets, 19.0 for the later major;
   OpenBao 2.7.4 for the key service. Every image is pinned by digest.
 - **How:** as in the fourth record. Each case makes an installation, its backups, a rotation and a deletion, loses the source, and restores into an empty

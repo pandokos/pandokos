@@ -586,8 +586,8 @@ Run on a shared virtual machine that is not the reference server, during the spr
   | 500, nine limits in the process | 1.05 / 6.41 | 0.68 / 5.75 |
   | 500, nine limits in the shared store | 3.56 / 33.10 | 2.20 / 19.86 |
 
-  Some cases are a little slower and others faster, and the calls made directly moved too (2.38 in place of 1.41 at 100 a second): it is the
-  difference between two days of a virtual machine, and no cost of this epic shows. The CPU of a call is the same at 500 and 1,000 a second (0.63 and 0.52
+  Up to 1,000 calls a second the two differ as two days of a virtual machine do: the calls made directly moved too. At 2,000 the two CPUs are nearly
+  full and the runs are far apart (35, 23 and 50 ms now; one of 10.1 had 44): that case is slower, and its cause was not looked for. The CPU of a call is the same at 500 and 1,000 a second (0.63 and 0.52
   seconds for 1,000 calls). The [performance guide](../../../operations/performance.md) keeps the figures of 10.1.
 
 TODO-FIGURES
