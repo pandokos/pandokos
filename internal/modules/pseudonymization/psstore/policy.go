@@ -16,9 +16,9 @@ import (
 	kqueries "github.com/pandokos/pandokos/internal/kernel/store/queries"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/queries"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
 // maxPolicies is the number of policies a tenant may hold.
@@ -152,9 +152,9 @@ func union(a, b []string) (out []string) {
 
 // policyRow is a row without its content.
 func policyRow(r queries.ListPoliciesRow) PolicyRow {
-	kinds := make([]canon.Kind, len(r.Kinds)) // never nil: a policy with no kind is not one with all of them
+	kinds := make([]scope.Kind, len(r.Kinds)) // never nil: a policy with no kind is not one with all of them
 	for i, k := range r.Kinds {
-		kinds[i] = canon.Kind(k)
+		kinds[i] = scope.Kind(k)
 	}
 	return PolicyRow{
 		ID: r.ID.String(),

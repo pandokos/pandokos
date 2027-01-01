@@ -50,7 +50,7 @@ func findTokens(ctx context.Context, q *queries.Queries, k nameKey, refs []scope
 			return f, errTwoScopes
 		}
 		if r.ID.Valid {
-			f.entries[scope.Ref{Kind: canon.Kind(r.Kind), Label: r.Label, Number: int(r.Number)}] = r
+			f.entries[scope.Ref{Kind: scope.Kind(r.Kind), Label: r.Label, Number: int(r.Number)}] = r
 		}
 	}
 	f.today = &list[0]
@@ -131,7 +131,7 @@ func (s *Store) openTokens(ctx context.Context, t tenant.ID, f found, used []sco
 			continue
 		}
 		// The mode changes a key, never the text to restore.
-		_, text, err := s.open(ctx, t, e.ID.String(), e.KeyVersion, e.Sealed, tokenOf(ref, e.AsNumber, e.Part), canon.Normalized)
+		_, text, _, err := s.open(ctx, t, e.ID.String(), e.KeyVersion, e.Sealed, tokenOf(ref, e.AsNumber, e.Part), canon.Normalized)
 		if err != nil {
 			return nil, err
 		}

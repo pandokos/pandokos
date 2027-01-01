@@ -99,7 +99,7 @@ func (s *Store) ExportPiece(ctx context.Context, t tenant.ID, scopeID string, af
 		}
 		out = make([]Value, len(list))
 		for i, e := range list {
-			out[i] = Value{Ref: scope.Ref{Kind: canon.Kind(e.Kind), Label: e.Label, Number: int(e.Number)},
+			out[i] = Value{Ref: scope.Ref{Kind: scope.Kind(e.Kind), Label: e.Label, Number: int(e.Number)},
 				Family: e.Role != nil && roleOf(*e.Role) == scope.Family, People: people[e.ID],
 				CreatedAt: e.CreatedAt, LastUsed: e.LastUsedOn}
 		}
@@ -119,7 +119,7 @@ func (s *Store) ExportPiece(ctx context.Context, t tenant.ID, scopeID string, af
 	}
 	for i, e := range list {
 		// The mode changes a key, never the text to restore.
-		_, text, err := s.open(ctx, t, e.ID.String(), e.KeyVersion, e.Sealed, tokenOf(out[i].Ref, e.AsNumber, e.Part), canon.Normalized)
+		_, text, _, err := s.open(ctx, t, e.ID.String(), e.KeyVersion, e.Sealed, tokenOf(out[i].Ref, e.AsNumber, e.Part), canon.Normalized)
 		if err != nil {
 			return nil, after, err
 		}

@@ -12,9 +12,20 @@ type Question struct {
 	Candidates [][]Candidate // nil, or as long as Texts
 }
 
-// Candidate is a word of a text that the caller knows as part of a name and asks about. Those of a text are sorted
-// and do not overlap.
-type Candidate struct{ Start, End int }
+// Candidate is a word of a text that the caller asks about. Those of a text are sorted and do not overlap.
+type Candidate struct {
+	Start, End int
+	Mark       Mark
+}
+
+// Mark says why a word is asked about.
+type Mark uint8
+
+// The marks of the contract.
+const (
+	Known   Mark = iota // the word is one that the caller knows as part of a name
+	Similar             // the word is one slip from such a word
+)
 
 // Finding is personal data found in a text.
 type Finding struct {

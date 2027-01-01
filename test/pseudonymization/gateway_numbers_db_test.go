@@ -84,20 +84,20 @@ func TestGatewayNumbers(t *testing.T) {
 	}
 }
 
-// A phone that is declared with other words is refused, and nothing of it is stored. One of digits and signs comes back
-// as it was declared, whatever way the caller writes it.
+// No declared value is refused for its form: a phone written with other words is accepted. One of digits and signs
+// comes back as it was declared, whatever way the caller writes it.
 func TestGatewayDeclaredPhone(t *testing.T) {
 	t.Parallel()
 	g := newGateway(t)
 	a := g.bound(t, obj{"kinds": []string{"phone"}})
 	const digits, written = "3951234567", "395 123 4567"
-	declare := func(phone string) *apitest.Response {
-		return g.post(t, "/people/register", obj{"scope": "contact-1", "people": []obj{{"id": "p1", "phones": []string{phone}}}})
+	declare := func(scope, phone string) *apitest.Response {
+		return g.post(t, "/people/register", obj{"scope": scope, "people": []obj{{"id": "p1", "phones": []string{phone}}}})
 	}
-	if r := declare(written + " (moglie, oncologia)"); r.Status != http.StatusBadRequest || !strings.Contains(string(r.Body), "people[0].phones[0]") {
+	if r := declare("contact-2", written+" (moglie, oncologia)"); r.Status != http.StatusOK {
 		t.Errorf("a phone with other words: %d %s", r.Status, r.Body)
 	}
-	if r := declare(written); r.Status != http.StatusOK {
+	if r := declare("contact-1", written); r.Status != http.StatusOK {
 		t.Fatalf("a phone: %d", r.Status)
 	}
 	r := g.call(t, a, chatPath, bodyFor(chatPath, "Ripeti: "+digits, false), scopeHeader, "contact-1")

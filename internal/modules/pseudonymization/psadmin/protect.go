@@ -13,7 +13,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
@@ -113,8 +112,10 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 				if scanned, err = pipeline.Scan(views, rules); err != nil {
 					return err
 				}
+				_, catalogue := s.installation()
 				spans, err = pipeline.Recognize(ctx, "all", views, detect.Request{Kinds: rules.Kinds,
-					Of: slices.Repeat([]detect.Pair{pair}, len(views)), Known: state.Known()},
+					Of: slices.Repeat([]detect.Pair{pair}, len(views)), Known: state.Known(), State: state,
+					Languages: catalogue.Languages, Scanned: scanned},
 					recognizer.WithRequestID(admin.RequestID(ctx)))
 				if err != nil {
 					return err
@@ -241,13 +242,13 @@ func (s *Server) protect(pipeline finder, state *scope.State, labels token.Langu
 }
 
 // kinds is the order of the counts of an answer.
-var kinds = []canon.Kind{canon.Name, canon.Address, canon.Place, canon.Email, canon.Phone, canon.Card, canon.BankAccount,
-	canon.TaxCode, canon.VAT, canon.IdentityDocument, canon.IDCode, canon.Date, canon.Organization, canon.Account,
-	canon.Secret, canon.NetworkAddress, canon.URL, canon.Coordinates, canon.Vehicle, canon.IBAN, canon.Text, canon.Other}
+var kinds = []scope.Kind{scope.KindName, scope.KindAddress, scope.KindPlace, scope.KindEmail, scope.KindPhone, scope.KindCard, scope.KindBankAccount,
+	scope.KindTaxCode, scope.KindVAT, scope.KindIdentityDocument, scope.KindIDCode, scope.KindDate, scope.KindOrganization, scope.KindAccount,
+	scope.KindSecret, scope.KindNetworkAddress, scope.KindURL, scope.KindCoordinates, scope.KindVehicle, scope.KindText, scope.KindOther}
 
 // counts says for each kind how many distinct values the answer holds that the scope knew, and how many it made.
 func counts(p scope.Plan) []adminapi.ValueCount {
-	known, created := map[canon.Kind]map[scope.Ref]bool{}, map[canon.Kind]int{}
+	known, created := map[scope.Kind]map[scope.Ref]bool{}, map[scope.Kind]int{}
 	for _, ref := range p.Used {
 		if known[ref.Kind] == nil {
 			known[ref.Kind] = map[scope.Ref]bool{}
@@ -273,6 +274,9 @@ func protectAnswer(name string, p protection) *adminapi.ProtectResponse {
 		OrdinaryLeft: p.found.OrdinaryLeft, Allowed: p.found.Allowed}
 	for _, t := range p.texts {
 		out.Texts = append(out.Texts, adminapi.ProtectedText{Text: t})
+	}
+	for _, w := range p.report.SimilarWords {
+		out.SimilarWords = append(out.SimilarWords, adminapi.SimilarWord{Given: w.Given, TakenFor: w.TakenFor})
 	}
 	return out
 }

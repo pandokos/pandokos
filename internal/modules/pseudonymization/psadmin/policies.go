@@ -13,10 +13,10 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/perm"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
 // The operations on the policies of a tenant. No error, line or audit row holds an expression, a term or an allow
@@ -256,9 +256,9 @@ func requested(name string, b adminapi.PseudonymizationPolicyRequest) policy.Pol
 	p := policy.Policy{Name: name, Description: b.Description, Default: b.Default, Unreadable: string(b.Unreadable), ExemptModels: b.ExemptModels,
 		Analyse: string(b.Analyse), ScopeRequired: b.ScopeRequired, Content: policy.Content{Allow: b.Allow}}
 	if b.Kinds != nil {
-		p.Kinds = make([]canon.Kind, len(b.Kinds))
+		p.Kinds = make([]scope.Kind, len(b.Kinds))
 		for i, k := range b.Kinds {
-			p.Kinds[i] = canon.Kind(k)
+			p.Kinds[i] = scope.Kind(k)
 		}
 	}
 	for _, x := range b.Patterns {

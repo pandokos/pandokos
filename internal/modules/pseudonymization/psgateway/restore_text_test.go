@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psgateway"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 	"github.com/pandokos/pandokos/test/wire"
 )
 
@@ -111,7 +111,7 @@ func TestDocumentThatStopsBeingOne(t *testing.T) {
 // TestDocument is T-2019: values with a quote, a backslash and a new line.
 func TestDocument(t *testing.T) {
 	w := recognizing(t, map[string]string{"Via Roma\n5": "address"})
-	g := gatewayOf(t, with(func(p *policy.Policy) { p.Kinds = []canon.Kind{canon.Address} }),
+	g := gatewayOf(t, with(func(p *policy.Policy) { p.Kinds = []scope.Kind{scope.KindAddress} }),
 		func(o *psgateway.Options) { o.Recognizer = w.client(t) })
 	s, tokens := issued(t, g, `O"Brien \ Co`, "Via Roma\n5")
 	document := `{"who":"` + tokens[0] + `","where":["` + tokens[1] + `"]}`

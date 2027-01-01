@@ -48,7 +48,7 @@ func client(t *testing.T, address string, change func(*recognizer.Options)) *rec
 // and numbers; the longest wins, then the kind, then the label.
 func TestKnownValues(t *testing.T) {
 	v := holding(key("name", "mario"), key("name", "nicol\u00f2"), key("name", "d'angelo"), key("name", "de luca"),
-		key("phone", "3331234567"), key("email", "mario@example.com"), key("iban", "IT60X0542811101000000123456"),
+		key("phone", "3331234567"), key("email", "mario@example.com"), key("bank_account", "IT60X0542811101000000123456"),
 		key("address", "via roma 12"), other("TICKET", "X-77"))
 	for i, c := range []struct {
 		text  string
@@ -58,17 +58,17 @@ func TestKnownValues(t *testing.T) {
 		{"ciao MARIO!", []want{name("MARIO")}},
 		{"Mariolino e marionetta", nil},
 		{"ecco Nicolo", []want{name("Nicolo")}},
-		{"D\u2019Angelo e D' Angelo", []want{name("D\u2019Angelo"), name("D' Angelo")}},
+		{"D\u2019Angelo e D' Angelo", []want{name("D\u2019Angelo")}},
 		{"arriva De Luca", []want{name("De Luca")}},
-		{"al +39 333 123 4567 ore 9", []want{{part: "+39 333 123 4567", kind: "phone"}}},
+		{"al +39 333 123 4567 ore 9", []want{{part: "333 123 4567", kind: "phone"}}},
 		{"al 333.123.4567", []want{{part: "333.123.4567", kind: "phone"}}},
 		{"codice 13331234567890", nil},
 		{"mail MARIO@Example.com ok", []want{{part: "MARIO@Example.com", kind: "email"}}},
-		{"iban: it60 x054 2811 1010 0000 0123 456.", []want{{part: "it60 x054 2811 1010 0000 0123 456", kind: "iban"}}},
+		{"iban: it60 x054 2811 1010 0000 0123 456.", []want{{part: "it60 x054 2811 1010 0000 0123 456", kind: "bank_account"}}},
 		{"in Via Roma, 12 domani", []want{address("Via Roma, 12")}},
 		{"in via Roma 120", nil},
 		{"pratica X-77.", []want{{part: "X-77", kind: "other", label: "TICKET"}}},
-		{"pratica X-778 o AX-77 o x-77", nil},
+		{"pratica X-778 o AX-77 o x-77", []want{{part: "x-77", kind: "other", label: "TICKET"}}},
 	} {
 		one(t, fmt.Sprintf("case %d", i), v, c.text, nil, c.wants...)
 	}
@@ -142,7 +142,7 @@ func TestParts(t *testing.T) {
 // TestRuns is T-1923: name words one space apart are a run, which a declared name can make a person.
 func TestRuns(t *testing.T) {
 	v := newVault()
-	plan, _, err := v.state.Register([]scope.Person{{ID: "c1", Names: []scope.Name{{Text: "Mario Barbieri"}}}})
+	plan, _, err := v.state.Register([]scope.Person{{ID: "c1", Names: []scope.Name{{Given: "Mario", Family: "Barbieri"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}

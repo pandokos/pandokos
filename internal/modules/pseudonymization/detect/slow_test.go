@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
 // slowest is the slowest policy that validation accepts.
@@ -21,7 +21,7 @@ func slowest(t *testing.T) *policy.Compiled {
 	// Each of two slow shapes at the largest size that is accepted alone: at most 200 instructions each.
 	largest := func(shape func(int) string) string {
 		accepted := func(n int) bool {
-			p := policy.Policy{Name: "main", Kinds: []canon.Kind{}, Content: policy.Content{Patterns: []policy.Pattern{{Label: "CASE", Expression: shape(n)}}}}
+			p := policy.Policy{Name: "main", Kinds: []scope.Kind{}, Content: policy.Content{Patterns: []policy.Pattern{{Label: "CASE", Expression: shape(n)}}}}
 			return len(policy.Validate(policy.Normalize(p))) == 0
 		}
 		n := 1

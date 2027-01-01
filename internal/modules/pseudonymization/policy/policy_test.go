@@ -12,13 +12,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
 // valid is a policy that breaks no rule.
 func valid() policy.Policy {
-	return policy.Policy{Name: "main", Kinds: []canon.Kind{canon.Email, "person"}}
+	return policy.Policy{Name: "main", Kinds: []scope.Kind{scope.KindEmail, "person"}}
 }
 
 // faults are those of the normalized policy, as "field: message".
@@ -68,7 +68,7 @@ func TestValidation(t *testing.T) {
 		want []string
 	}{
 		{"valid", func(*policy.Policy) {}, nil},
-		{"nothing looked for", func(p *policy.Policy) { p.Kinds = []canon.Kind{} }, nil},
+		{"nothing looked for", func(p *policy.Policy) { p.Kinds = []scope.Kind{} }, nil},
 		{"name", func(p *policy.Policy) { p.Name = "Main" }, []string{"name: must be 1 to 63 lower-case letters, digits and hyphens, with no hyphen at either end"}},
 		{"name too long", func(p *policy.Policy) { p.Name = strings.Repeat("a", 64) }, []string{"name: must be 1 to 63 lower-case letters, digits and hyphens, with no hyphen at either end"}},
 		{"description", func(p *policy.Policy) { p.Description = strings.Repeat("\u00e8", 500) }, nil},
@@ -366,7 +366,7 @@ func TestSlowShapesAreBounded(t *testing.T) {
 
 // T-1981: a compiled policy has what a call needs.
 func TestCompile(t *testing.T) {
-	p := policy.Normalize(policy.Policy{Name: "main", Kinds: []canon.Kind{canon.VAT, canon.Email, "person"},
+	p := policy.Normalize(policy.Policy{Name: "main", Kinds: []scope.Kind{scope.KindVAT, scope.KindEmail, "person"},
 		Content: policy.Content{
 			Patterns: []policy.Pattern{{Label: "CASE", Expression: `(?i)n\. ?(x)?(?P<value>[0-9]{4})`}, {Label: "FILE", Expression: "[0-9]{3}"}},
 			Terms:    []policy.Terms{{Label: "PROJECT", Values: []string{"Aurora", "Boreale"}}, {Label: "PRODUCT", Values: []string{"Delta"}}},
@@ -376,7 +376,7 @@ func TestCompile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(c.Kinds, []canon.Kind{canon.Email, "person", canon.VAT}) {
+	if !slices.Equal(c.Kinds, []scope.Kind{scope.KindEmail, "person", scope.KindVAT}) {
 		t.Errorf("kinds %v", c.Kinds)
 	}
 	if len(c.Patterns) != 2 || c.Patterns[0].Label != "CASE" || c.Patterns[0].Value != 2 || c.Patterns[1].Value != 0 ||

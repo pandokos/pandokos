@@ -45,7 +45,7 @@ func TestLabelsOfEveryLanguage(t *testing.T) {
 	if !slices.Equal(token.Languages(), languages) {
 		t.Errorf("Languages() = %v, want %v", token.Languages(), languages)
 	}
-	kinds := map[string]string{"IBAN": "iban", "TEXT": "text", "TESTO": "text"}
+	kinds := map[string]string{"TEXT": "text", "TESTO": "text"}
 	for _, c := range cells {
 		for i, language := range languages {
 			label := c.labels[i]
@@ -58,8 +58,8 @@ func TestLabelsOfEveryLanguage(t *testing.T) {
 			}
 		}
 	}
-	if len(kinds) != 90 {
-		t.Errorf("%d reserved words in the table, want 90", len(kinds))
+	if len(kinds) != 89 {
+		t.Errorf("%d reserved words in the table, want 89", len(kinds))
 	}
 	near := token.NearOf(nil)
 	for label, kind := range kinds {
@@ -127,9 +127,6 @@ func TestLabelFallback(t *testing.T) {
 		if language == "it" {
 			text = "TESTO"
 		}
-		if got := token.Label("iban", false, language); got != "IBAN" {
-			t.Errorf("Label(iban, %s) = %q", language, got)
-		}
 		if got := token.Label("text", false, language); got != text {
 			t.Errorf("Label(text, %s) = %q, want %q", language, got, text)
 		}
@@ -141,7 +138,7 @@ func TestLabelFallback(t *testing.T) {
 
 // TestKinds is T-2756: the kinds of a stored value, sorted; a person is no stored kind.
 func TestKinds(t *testing.T) {
-	want := []string{"account", "address", "bank_account", "card", "coordinates", "date", "email", "iban",
+	want := []string{"account", "address", "bank_account", "card", "coordinates", "date", "email",
 		"id_code", "identity_document", "name", "network_address", "organization", "other", "phone", "place",
 		"secret", "tax_code", "text", "url", "vat", "vehicle"}
 	if got := token.Kinds(); !slices.Equal(got, want) {
@@ -149,8 +146,8 @@ func TestKinds(t *testing.T) {
 	}
 }
 
-// TestTokensOfEarlierRelease is T-2756: tokens as release 0.7 wrote them are read to the values they named.
-func TestTokensOfEarlierRelease(t *testing.T) {
+// TestTokensAreRead is T-2756: a token of every label is read to the value it names.
+func TestTokensAreRead(t *testing.T) {
 	for _, c := range []struct {
 		text   string
 		person int
@@ -172,7 +169,6 @@ func TestTokensOfEarlierRelease(t *testing.T) {
 		{"<TELEFONO_2>", 0, []string{"phone"}, []int{2}},
 		{"<TAXCODE_1>", 0, []string{"tax_code"}, []int{1}},
 		{"<CODICEFISCALE_2>", 0, []string{"tax_code"}, []int{2}},
-		{"<IBAN_1>", 0, []string{"iban"}, []int{1}},
 		{"<CARD_1>", 0, []string{"card"}, []int{1}},
 		{"<CARTA_2>", 0, []string{"card"}, []int{2}},
 		{"<VAT_1>", 0, []string{"vat"}, []int{1}},

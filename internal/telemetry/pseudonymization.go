@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -18,6 +19,9 @@ const (
 	AttrPseudonymizationToken     = "pandokos.pseudonymization.token" //nolint:gosec // the name of an attribute
 	AttrPseudonymizationStage     = "pandokos.pseudonymization.stage"
 
+	AttrPseudonymizationMark    = "pandokos.pseudonymization.mark"
+	AttrPseudonymizationVerdict = "pandokos.pseudonymization.verdict"
+
 	AttrPseudonymizationState  = "pandokos.pseudonymization.gateway.state"
 	AttrPseudonymizationCode   = "pandokos.pseudonymization.gateway.code"
 	AttrPseudonymizationReason = "pandokos.pseudonymization.gateway.reason"
@@ -29,10 +33,14 @@ const (
 var (
 	PseudonymizationOperations = []string{"protect", "restore", "check", "register", "remove", "erase", "retire", "export"}
 	PseudonymizationOutcomes   = []string{"ok", "invalid", "refused", "busy", "limit", "error"}
-	PseudonymizationKinds      = []string{"name", "address", "email", "phone", "tax_code", "iban", "card", "vat", "text", "other"}
+	PseudonymizationKinds      = []string{"name", "address", "place", "email", "phone", "card", "bank_account", "tax_code", "vat",
+		"identity_document", "id_code", "date", "organization", "account", "secret", "network_address", "url", "coordinates",
+		"vehicle", "text", "other"}
 	PseudonymizationValueKinds = []string{"known", "new"}
 	PseudonymizationTokenKinds = []string{"restored", "unknown", "incomplete", "near", "nested"}
 	PseudonymizationStages     = []string{"known", "custom", "term", "recognizer", "allowed"}
+	PseudonymizationMarks      = []string{"known", "similar"}
+	PseudonymizationVerdicts   = []string{"name", "misspelled", "not_a_name"}
 
 	// Of the calls of the gateway. The reasons are those of a refusal of the module, and "port" for one that gave
 	// none.
@@ -113,6 +121,17 @@ func (m *Metrics) PseudonymizationFindings(stages map[string]int, allowed int) {
 			m.inst.pseudonymizationFindings.Add(context.Background(), int64(n), metric.WithAttributes(attribute.String(AttrPseudonymizationStage, stage)))
 		}
 	}
+}
+
+// PseudonymizationVerdict counts a word that the recognizer was asked about, by why it was asked and what it was
+// judged (M115).
+func (m *Metrics) PseudonymizationVerdict(mark, verdict string) {
+	if m == nil || m.inst == nil || !slices.Contains(PseudonymizationMarks, mark) ||
+		!slices.Contains(PseudonymizationVerdicts, verdict) {
+		return
+	}
+	m.inst.pseudonymizationVerdicts.Add(context.Background(), 1, metric.WithAttributes(
+		attribute.String(AttrPseudonymizationMark, mark), attribute.String(AttrPseudonymizationVerdict, verdict)))
 }
 
 // PseudonymizationCall is what is measured of one call of the gateway that reached protection. It holds counts and

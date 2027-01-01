@@ -10,7 +10,6 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
@@ -43,11 +42,14 @@ func title(s string) word                { return word{s, recognizer.Title} }
 func verified(m marked, c string) marked { m.canonical = c; return m }
 
 // double is a recognizer of version 2 that finds what it is told to, of the kinds asked, and says of every
-// candidate that it is a name, but of the words it is told are none.
+// candidate that it is a name, but of the words it is told are none, and of the similar words it is told are written
+// wrong. With noVerdicts it gives no verdict at all.
 type double struct {
-	marks    []marked
-	notNames []string
-	fail     func(n int) error // of the request n, counted from 1
+	marks      []marked
+	notNames   []string
+	misspelled []string
+	noVerdicts bool
+	fail       func(n int) error // of the request n, counted from 1
 
 	mu        sync.Mutex
 	questions []recognizer.Question
@@ -93,9 +95,12 @@ func (d *double) Ask(_ context.Context, q recognizer.Question, _ ...recognizer.A
 			}
 		}
 		slices.SortFunc(r.Findings, func(a, b recognizer.Finding) int { return cmp.Compare(a.Start, b.Start) })
-		if i < len(q.Candidates) {
+		if i < len(q.Candidates) && !d.noVerdicts {
 			for _, c := range q.Candidates[i] {
 				v := recognizer.VerdictName
+				if c.Mark == recognizer.Similar && slices.Contains(d.misspelled, text[c.Start:c.End]) {
+					v = recognizer.VerdictMisspelled
+				}
 				if slices.Contains(d.notNames, text[c.Start:c.End]) {
 					v = recognizer.VerdictNotAName
 				}
@@ -133,7 +138,7 @@ func parts(m marked, start int) (out []recognizer.Part) {
 }
 
 func near(label string) bool {
-	return slices.Contains([]string{"PERSON", "NAME", "SURNAME", "ADDRESS", "EMAIL", "PHONE", "TAXCODE", "IBAN", "CARD", "VAT", "TEXT"}, label)
+	return slices.Contains([]string{"PERSON", "NAME", "SURNAME", "ADDRESS", "EMAIL", "PHONE", "TAXCODE", "CARD", "VAT", "TEXT"}, label)
 }
 
 // vault is a scope with what a test put in it.
@@ -161,11 +166,15 @@ type value struct {
 }
 
 func holding(values ...value) *vault {
-	v := newVault()
+	return newVault().hold(values...)
+}
+
+// hold adds the entries to the scope, as its options say how they are compared.
+func (v *vault) hold(values ...value) *vault {
 	var p scope.Plan
 	for _, x := range values {
 		v.next++
-		e := scope.NewEntry{Kind: canon.Kind(x.kind), Label: x.label, Number: v.next, Key: x.key, Shown: x.key, Part: x.part}
+		e := scope.NewEntry{Kind: scope.Kind(x.kind), Label: x.label, Number: v.next, Key: x.key, Shown: x.key, Part: x.part}
 		p.Entries = append(p.Entries, e)
 	}
 	v.apply(p)
@@ -278,14 +287,14 @@ const (
 )
 
 var (
-	named    = []canon.Kind{"person", canon.Address}
-	sixKinds = []canon.Kind{canon.Email, canon.Phone, canon.TaxCode, canon.BankAccount, canon.Card, canon.VAT}
+	named    = []scope.Kind{"person", scope.KindAddress}
+	sixKinds = []scope.Kind{scope.KindEmail, scope.KindPhone, scope.KindTaxCode, scope.KindBankAccount, scope.KindCard, scope.KindVAT}
 )
 
 // ruled is a policy of these kinds and nothing else, compiled, after what with changes.
-func ruled(t testing.TB, kinds []canon.Kind, with ...func(*policy.Policy)) *policy.Compiled {
+func ruled(t testing.TB, kinds []scope.Kind, with ...func(*policy.Policy)) *policy.Compiled {
 	t.Helper()
-	p := policy.Policy{Name: "main", Kinds: append([]canon.Kind{}, kinds...)}
+	p := policy.Policy{Name: "main", Kinds: append([]scope.Kind{}, kinds...)}
 	for _, f := range with {
 		f(&p)
 	}
@@ -321,7 +330,7 @@ func allowed(values ...string) func(*policy.Policy) {
 
 type scene struct {
 	what  string
-	kinds []canon.Kind
+	kinds []scope.Kind
 	with  []func(*policy.Policy)
 	known []value
 	marks []marked

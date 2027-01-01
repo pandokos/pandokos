@@ -5,10 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
 
 // The limits of a declared person.
@@ -50,7 +48,7 @@ func (s *State) Register(people []Person) (Plan, RegisterReport, error) {
 			if len(s.people)+created >= maxPeople {
 				return refused(codeLimit, "")
 			}
-			n, err := d.next(string(canon.Name))
+			n, err := d.next(string(KindName))
 			if err != nil {
 				return refused(codeLimit, "")
 			}
@@ -103,13 +101,6 @@ func (x *declaration) value(ref Ref) {
 }
 
 func (x *declaration) name(words []Ref) {
-	// A name of more words than a token holds is not a name: its words are values of the person.
-	if len(words) > token.MaxWords {
-		for _, ref := range words {
-			x.value(ref)
-		}
-		return
-	}
 	if sig := signature(words); !x.forms[sig] {
 		x.forms[sig] = true
 		for j, ref := range words {
@@ -118,8 +109,8 @@ func (x *declaration) name(words []Ref) {
 	}
 }
 
-// declarations gives the links of a person as the call declares it, with the entries they need. A refusal names the
-// member of the person.
+// declarations gives the links of a person as the call declares it, with the entries they need. A refusal names
+// the member of the person.
 func (d *draft) declarations(p Person) (map[slot]Ref, error) {
 	x := &declaration{links: map[slot]Ref{}, forms: map[string]bool{}, values: map[Ref]bool{}}
 	for i, n := range p.Names {
@@ -129,48 +120,41 @@ func (d *draft) declarations(p Person) (map[slot]Ref, error) {
 		}
 		x.name(words)
 	}
+	// Each member says what its values are: an address, also of electronic mail, and a value of others, of which nothing
+	// is known, are compared with every sign.
 	for _, v := range []struct {
-		kind    canon.Kind
-		member  string
-		written []string
+		kind      Kind
+		member    string
+		asWritten bool
+		written   []string
 	}{
-		{canon.Phone, ".phones", p.Phones}, {canon.Email, ".emails", p.Emails}, {canon.Address, ".addresses", p.Addresses},
-		{canon.TaxCode, ".tax_codes", p.TaxCodes}, {canon.IBAN, ".ibans", p.IBAN},
+		{KindPhone, ".phones", false, p.Phones}, {KindEmail, ".emails", true, p.Emails},
+		{KindAddress, ".addresses", true, p.Addresses}, {KindTaxCode, ".tax_codes", false, p.TaxCodes},
+		{KindBankAccount, ".ibans", false, p.IBAN},
 	} {
 		for i, w := range v.written {
-			// A phone of too few digits would never be found in a text. One is known by its digits, so other words in it
-			// would come back to whoever writes the digits alone.
-			if v.kind == canon.Phone && (!canon.WrittenAsPhone(w) ||
-				digits(keyOf(canon.Phone, canon.Normalized, w)) < canon.MinPhoneDigits) {
-				return nil, at(&Error{Code: codeInvalid}, v.member, i)
-			}
-			ref, err := d.declaredValue(v.kind, "", w, maxValue)
+			refs, err := d.declaredValue(v.kind, "", w, v.asWritten, maxValue)
 			if err != nil {
 				return nil, at(err, v.member, i)
 			}
-			x.value(ref)
+			for _, ref := range refs {
+				x.value(ref)
+			}
 		}
 	}
 	for i, v := range p.Others {
 		if !validLabel(v.Label) {
 			return nil, at(&Error{Code: codeInvalid}, ".others", i)
 		}
-		ref, err := d.declaredValue(canon.Other, v.Label, v.Text, maxOtherValue)
+		refs, err := d.declaredValue(KindOther, v.Label, v.Text, true, maxOtherValue)
 		if err != nil {
 			return nil, at(err, ".others", i)
 		}
-		x.value(ref)
-	}
-	return x.links, nil
-}
-
-func digits(s string) (n int) {
-	for _, r := range s {
-		if unicode.IsDigit(r) {
-			n++
+		for _, ref := range refs {
+			x.value(ref)
 		}
 	}
-	return n
+	return x.links, nil
 }
 
 // at gives a refusal the member of the person it is about.
@@ -182,42 +166,39 @@ func at(err error, member string, i int) error {
 	return err
 }
 
-// declaredName gives the entries of the words of a declared name, in order. A given and a family name are each one
-// word; a name given as a text is divided, and the role of its words is not said.
+// declaredName gives the entries of the words of a declared name, in order. A given name, a family name and a name
+// given as a text are each one word, whole; the role of a text is not said.
 func (d *draft) declaredName(n Name) ([]Ref, error) {
-	words := canon.Words(n.Text)
-	var roles []Role
+	parts := []struct {
+		written string
+		role    *Role
+	}{{n.Text, nil}}
 	if n.Given != "" || n.Family != "" {
 		if n.Text != "" {
 			return nil, &Error{Code: codeInvalid}
 		}
-		words = nil
-		for _, part := range []struct {
-			written string
-			role    Role
-		}{{n.Given, Given}, {n.Family, Family}} {
-			if word := strings.Join(strings.Fields(part.written), " "); word != "" {
-				words, roles = append(words, word), append(roles, part.role)
-			}
+		given, family := Given, Family
+		parts[0].written, parts[0].role = n.Given, &given
+		parts = append(parts, parts[0])
+		parts[1].written, parts[1].role = n.Family, &family
+	}
+	var refs []Ref
+	for _, part := range parts {
+		word := strings.Join(strings.Fields(part.written), " ")
+		if word == "" {
+			continue
 		}
-	}
-	if len(words) == 0 {
-		return nil, &Error{Code: codeInvalid}
-	}
-	refs := make([]Ref, len(words))
-	for j, w := range words {
-		if len(w) > maxValue {
+		if len(word) > maxValue {
 			return nil, &Error{Code: codeInvalid}
 		}
-		var declared *Role
-		if roles != nil {
-			declared = &roles[j]
-		}
-		ref, err := d.declaredWord(w, declared)
+		ref, err := d.declaredWord(word, part.role)
 		if err != nil {
 			return nil, err
 		}
-		refs[j] = ref
+		refs = append(refs, ref)
+	}
+	if len(refs) == 0 {
+		return nil, &Error{Code: codeInvalid}
 	}
 	return refs, nil
 }
@@ -226,14 +207,15 @@ func (d *draft) declaredName(n Name) ([]Ref, error) {
 // the role the caller says.
 func (d *draft) declaredWord(written string, declared *Role) (Ref, error) {
 	mode := d.s.Options.Restore
-	id := identity{kind: canon.Name, key: keyOf(canon.Name, mode, written)}
+	key, given := keyOf(mode, true, "", canon.NFC(written))
+	id := identity{kind: KindName, asWritten: !given, key: key}
 	ref, ok := d.find(id)
 	if !ok {
 		r := Given
 		if declared != nil {
 			r = *declared
 		}
-		return d.add(id, NewEntry{Role: r, Shown: canon.Shown(canon.Name, mode, written)})
+		return d.add(id, NewEntry{Role: r, Shown: written})
 	}
 	d.use(ref)
 	if j, isNew := d.added[ref]; isNew {
@@ -257,17 +239,37 @@ func (d *draft) declaredWord(written string, declared *Role) (Ref, error) {
 	return ref, nil
 }
 
-func (d *draft) declaredValue(kind canon.Kind, label, written string, most int) (Ref, error) {
+// declaredValue gives the entries of a declared value: the one it is, and one held as written with the same
+// writing, which is the person's too.
+func (d *draft) declaredValue(kind Kind, label, written string, asWritten bool, most int) ([]Ref, error) {
 	if strings.TrimSpace(written) == "" || len(written) > most {
-		return Ref{}, &Error{Code: codeInvalid}
+		return nil, &Error{Code: codeInvalid}
 	}
 	mode := d.s.Options.Restore
-	id := identity{kind: kind, label: label, key: keyOf(kind, mode, written)}
-	if ref, ok := d.find(id); ok {
-		d.use(ref)
-		return ref, nil
+	key, given := keyOf(mode, !asWritten, "", written)
+	id := identity{kind: kind, label: label, asWritten: !given, key: key}
+	var refs []Ref
+	ref, ok := d.find(id)
+	if given {
+		same := id
+		same.asWritten, same.key = true, KeyAs(mode, true, written)
+		if held, found := d.find(same); found {
+			d.use(held)
+			refs = append(refs, held)
+			// With one key the two are looked for alike: no second entry.
+			if !ok && same.key == key {
+				return refs, nil
+			}
+		}
 	}
-	return d.add(id, NewEntry{Shown: canon.Shown(kind, mode, written)})
+	if !ok {
+		var err error
+		if ref, err = d.add(id, NewEntry{Shown: shownAs(mode, written)}); err != nil {
+			return nil, err
+		}
+	}
+	d.use(ref)
+	return append(refs, ref), nil
 }
 
 // Remove ends declarations, and says how many: the tokens still restore and the person is no longer written.

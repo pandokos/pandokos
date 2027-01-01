@@ -1531,8 +1531,11 @@ func (v *CredentialUpdate) Validate() []FieldError {
 
 // DeclaredName: A name, as text or as given and family.
 type DeclaredName struct {
-	Text   string `json:"text,omitempty"`
-	Given  string `json:"given,omitempty"`
+	// The name as one: looked for whole, and judged by the recognizer when there is one. Its words alone are not looked for.
+	Text string `json:"text,omitempty"`
+	// The given name: looked for whole, and judged by the recognizer when there is one.
+	Given string `json:"given,omitempty"`
+	// The family name: looked for whole, and judged by the recognizer when there is one.
 	Family string `json:"family,omitempty"`
 }
 
@@ -1546,7 +1549,7 @@ func (v *DeclaredName) Validate() []FieldError {
 	return errs
 }
 
-// DeclaredPerson is a schema of the administration API.
+// DeclaredPerson: A person. Every value is looked for whole, whatever the capitals. In one that holds a digit, spaces and punctuation do not count, except in an address, in an e-mail address, in a value of others and in a value that holds a percent escape, which are looked for with every sign: a value of others declared as AB-123 is not found in "AB 123", and is declared in both writings. No value is checked for its form.
 type DeclaredPerson struct {
 	ID        string          `json:"id"`
 	Names     []DeclaredName  `json:"names,omitempty"`
@@ -1926,7 +1929,7 @@ func (v *ErasedValue) Validate() []FieldError {
 		errs = append(errs, FieldError{Field: "text", Message: "length must be at most 512"})
 	}
 	if v.Kind != "" && !v.Kind.Valid() {
-		errs = append(errs, FieldError{Field: "kind", Message: "must be one of name, address, place, email, phone, card, bank_account, tax_code, vat, identity_document, id_code, date, organization, account, secret, network_address, url, coordinates, vehicle, iban, text, other"})
+		errs = append(errs, FieldError{Field: "kind", Message: "must be one of name, address, place, email, phone, card, bank_account, tax_code, vat, identity_document, id_code, date, organization, account, secret, network_address, url, coordinates, vehicle, text, other"})
 	}
 	return errs
 }
@@ -7692,7 +7695,8 @@ type ProtectResponse struct {
 	Counts        []ValueCount    `json:"counts"`
 	SimilarWords  []SimilarWord   `json:"similar_words"`
 	UnknownTokens []string        `json:"unknown_tokens"`
-	OrdinaryLeft  int             `json:"ordinary_left"`
+	// Known name words that the recognizer judged not to be a name.
+	OrdinaryLeft int `json:"ordinary_left"`
 	// Name of the policy applied; absent when none applies.
 	Policy string `json:"policy,omitempty"`
 	// Values that the allow list of the policy left in clear.
@@ -8002,13 +8006,15 @@ func (v *PseudonymizationBindingList) Validate() []FieldError {
 type PseudonymizationCatalogue struct {
 	Recognizer PseudonymizationRecognizerState `json:"recognizer"`
 	// The identity of the recognizer; absent when none was read.
-	Digest    string                          `json:"digest,omitempty"`
-	Languages []string                        `json:"languages"`
-	Countries []string                        `json:"countries"`
-	Kinds     []PseudonymizationCatalogueKind `json:"kinds"`
+	Digest    string   `json:"digest,omitempty"`
+	Languages []string `json:"languages"`
+	// The languages among those in which a scope with similar words on has words that look like a known one judged.
+	SimilarLanguages []string                        `json:"similar_languages"`
+	Countries        []string                        `json:"countries"`
+	Kinds            []PseudonymizationCatalogueKind `json:"kinds"`
 }
 
-var requiredPseudonymizationCatalogue = []string{"recognizer", "languages", "countries", "kinds"}
+var requiredPseudonymizationCatalogue = []string{"recognizer", "languages", "similar_languages", "countries", "kinds"}
 
 var nestedPseudonymizationCatalogue = []nestedSpec{{Name: "kinds", Many: true, Required: requiredPseudonymizationCatalogueKind, Nested: nestedPseudonymizationCatalogueKind}}
 
@@ -8075,7 +8081,6 @@ const (
 	PseudonymizationKindURL              PseudonymizationKind = "url"
 	PseudonymizationKindCoordinates      PseudonymizationKind = "coordinates"
 	PseudonymizationKindVehicle          PseudonymizationKind = "vehicle"
-	PseudonymizationKindIban             PseudonymizationKind = "iban"
 	PseudonymizationKindText             PseudonymizationKind = "text"
 	PseudonymizationKindOther            PseudonymizationKind = "other"
 )
@@ -8083,7 +8088,7 @@ const (
 // Valid reports whether v is a value of the enumeration.
 func (v PseudonymizationKind) Valid() bool {
 	switch v {
-	case PseudonymizationKindName, PseudonymizationKindAddress, PseudonymizationKindPlace, PseudonymizationKindEmail, PseudonymizationKindPhone, PseudonymizationKindCard, PseudonymizationKindBankAccount, PseudonymizationKindTaxCode, PseudonymizationKindVat, PseudonymizationKindIdentityDocument, PseudonymizationKindIdCode, PseudonymizationKindDate, PseudonymizationKindOrganization, PseudonymizationKindAccount, PseudonymizationKindSecret, PseudonymizationKindNetworkAddress, PseudonymizationKindURL, PseudonymizationKindCoordinates, PseudonymizationKindVehicle, PseudonymizationKindIban, PseudonymizationKindText, PseudonymizationKindOther:
+	case PseudonymizationKindName, PseudonymizationKindAddress, PseudonymizationKindPlace, PseudonymizationKindEmail, PseudonymizationKindPhone, PseudonymizationKindCard, PseudonymizationKindBankAccount, PseudonymizationKindTaxCode, PseudonymizationKindVat, PseudonymizationKindIdentityDocument, PseudonymizationKindIdCode, PseudonymizationKindDate, PseudonymizationKindOrganization, PseudonymizationKindAccount, PseudonymizationKindSecret, PseudonymizationKindNetworkAddress, PseudonymizationKindURL, PseudonymizationKindCoordinates, PseudonymizationKindVehicle, PseudonymizationKindText, PseudonymizationKindOther:
 		return true
 	}
 	return false
@@ -11119,7 +11124,7 @@ var nestedValueCount []nestedSpec
 func (v *ValueCount) Validate() []FieldError {
 	var errs []FieldError
 	if !v.Kind.Valid() {
-		errs = append(errs, FieldError{Field: "kind", Message: "must be one of name, address, place, email, phone, card, bank_account, tax_code, vat, identity_document, id_code, date, organization, account, secret, network_address, url, coordinates, vehicle, iban, text, other"})
+		errs = append(errs, FieldError{Field: "kind", Message: "must be one of name, address, place, email, phone, card, bank_account, tax_code, vat, identity_document, id_code, date, organization, account, secret, network_address, url, coordinates, vehicle, text, other"})
 	}
 	return errs
 }

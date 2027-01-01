@@ -97,7 +97,8 @@ func inside(p textPart, c recognizer.Candidate) bool { return c.Start >= p.start
 func within(p textPart, candidates []recognizer.Candidate) (out []recognizer.Candidate) {
 	for _, c := range candidates {
 		if inside(p, c) {
-			out = append(out, recognizer.Candidate{Start: c.Start - p.start, End: c.End - p.start})
+			c.Start, c.End = c.Start-p.start, c.End-p.start
+			out = append(out, c)
 		}
 	}
 	return out
@@ -188,7 +189,8 @@ func joinWords(longer, shorter []recognizer.Part) []recognizer.Part {
 }
 
 // joinVerdicts takes for each candidate, of the verdicts of the parts that hold it, the one that protects most:
-// verdicts are ordered from the one that protects. A candidate that no part holds is a name.
+// verdicts are ordered from the one that protects. A candidate that no part holds is a name when it is a known word,
+// and no word when it is a similar one.
 func joinVerdicts(parts []textPart, candidates []recognizer.Candidate,
 	results []recognizer.Result) []recognizer.Verdict {
 	if len(candidates) == 0 {
@@ -206,6 +208,11 @@ func joinVerdicts(parts []textPart, candidates []recognizer.Candidate,
 				out[n], judged[n] = v, true
 			}
 			k++
+		}
+	}
+	for n, c := range candidates {
+		if !judged[n] && c.Mark == recognizer.Similar {
+			out[n] = recognizer.VerdictNotAName
 		}
 	}
 	return out

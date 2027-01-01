@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
@@ -25,7 +24,7 @@ func TestEraseInsideTokenShapedInput(t *testing.T) {
 		{"IT60X0542811101000000123456", "<IBAN IT60 X054 2811 1010 0000 0123 456>", true}, {"AB123CD", "<PLATE_AB123CD>", true},
 	} {
 		s := &scope.State{}
-		s.Apply(scope.Plan{Entries: []scope.NewEntry{{Kind: canon.Text, Number: 1, Key: c.text, Shown: c.text}}})
+		s.Apply(scope.Plan{Entries: []scope.NewEntry{{Kind: scope.KindText, Number: 1, Key: c.text, Shown: c.text}}})
 		p, rep, err := s.Erase(scope.Selector{Values: []scope.Value{{Text: c.value}}, Holding: detect.Holding})
 		if err != nil || (len(p.Deleted.Entries) == 1) != c.held || (rep.Entries == 1) != c.held || (len(rep.Unmatched) == 0) != c.held {
 			t.Errorf("%q in %q: %d deleted, %+v, %v", c.value, c.text, len(p.Deleted.Entries), rep, err)
@@ -39,7 +38,7 @@ func BenchmarkEraseInside(b *testing.B) {
 	var fill scope.Plan
 	for i := range 1000 {
 		text := "<telefono " + strconv.Itoa(3000000000+i) + strings.Repeat(" x", 45) + ">"
-		fill.Entries = append(fill.Entries, scope.NewEntry{Kind: canon.Text, Number: i + 1, Key: text, Shown: text})
+		fill.Entries = append(fill.Entries, scope.NewEntry{Kind: scope.KindText, Number: i + 1, Key: text, Shown: text})
 	}
 	s.Apply(fill)
 	sel := scope.Selector{Holding: detect.Holding}

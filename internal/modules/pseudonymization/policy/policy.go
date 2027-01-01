@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
 
@@ -12,7 +12,7 @@ import (
 type Policy struct {
 	Name, Description string
 	Default           bool
-	Kinds             []canon.Kind
+	Kinds             []scope.Kind
 	Unreadable        string   // "refuse", "allow"
 	ExemptModels      []string // each "provider/name", as the catalogue names a model
 	Analyse           string   // "all", "marked": the whole of each text, or its marked parts
@@ -44,13 +44,13 @@ type Terms struct {
 
 // kinds are those a policy can list, sorted: the names of the recognizer's contract. They are the kinds of a stored
 // value, without the name words, which a policy lists as the person they make, and without those no finding creates.
-var kinds = func() []canon.Kind {
-	out := []canon.Kind{"person"}
+var kinds = func() []scope.Kind {
+	out := []scope.Kind{"person"}
 	for _, k := range token.Kinds() {
-		switch canon.Kind(k) {
-		case canon.Name, canon.IBAN, canon.Text, canon.Other:
+		switch scope.Kind(k) {
+		case scope.KindName, scope.KindText, scope.KindOther:
 		default:
-			out = append(out, canon.Kind(k))
+			out = append(out, scope.Kind(k))
 		}
 	}
 	slices.Sort(out)
@@ -58,7 +58,7 @@ var kinds = func() []canon.Kind {
 }()
 
 // Known reports whether a policy can list the kind: it has a label to be written with.
-func Known(k canon.Kind) bool { return slices.Contains(kinds, k) }
+func Known(k scope.Kind) bool { return slices.Contains(kinds, k) }
 
 // The values of the settings; the first of each is the default.
 const (
@@ -140,8 +140,8 @@ func (p *Policy) SetWritten(written []string) {
 	if written == nil {
 		return
 	}
-	p.Kinds = make([]canon.Kind, len(written))
+	p.Kinds = make([]scope.Kind, len(written))
 	for i, k := range written {
-		p.Kinds[i] = canon.Kind(k)
+		p.Kinds[i] = scope.Kind(k)
 	}
 }

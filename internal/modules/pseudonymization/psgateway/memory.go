@@ -90,6 +90,7 @@ func (m *recognizedMemory) hash(use byte, id tenant.ID, digest string, q partQue
 	for _, c := range q.candidates {
 		number(c.Start)
 		number(c.End)
+		number(int(c.Mark))
 	}
 	word(q.text)
 	h.Sum(out[:0])

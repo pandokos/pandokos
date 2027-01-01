@@ -18,14 +18,22 @@ import (
 type folding int
 
 const (
-	asWritten   folding = iota // the characters of the value
-	composed                   // in NFC: a name word of a scope that keeps names exact
-	lowered                    // no capitals: e-mail addresses, and the letters of an identifier
-	nameWord                   // no capitals, no accents, one apostrophe and no space after it
-	addressText                // no capitals; spaces, the + of a query and , . ; are one space
-	spaced                     // no capitals; a run of spaces is one space
+	asWritten folding = iota // the characters of the value
+	composed                 // in NFC: a name word of a scope that keeps names exact
+	words                    // no capitals, no accents, one apostrophe, each run of spaces one space
+	joined                   // the letters and digits, no capitals, no accents: see fold
+	caseless                 // as canon.Written writes: accents count
 	foldings
 )
+
+// viewOf is the folding in which a value is looked for, by its key: one that was given and is compared by its letters
+// and numbers alone is found whatever stands between them.
+func viewOf(key string, keptAsWritten bool) folding {
+	if keptAsWritten || !canon.Loose(key) {
+		return words
+	}
+	return joined
+}
 
 // wanted is a known value to look for.
 type wanted struct {
@@ -36,79 +44,62 @@ type wanted struct {
 // search is what of a scope is looked for.
 type search struct {
 	mode canon.Mode
-	// cut are the values found by the key of a part of a text that may be one, by kind and key.
-	cut map[canon.Kind]map[string]piece
-	// spelled are the values found by their characters, sorted by key in each folding.
-	spelled [foldings][]wanted
+	// spelled are the values, and apart from them the name words, sorted by key in each folding: where a value ends
+	// is not where a name does.
+	spelled [foldings][2][]wanted
 	// names are the name words as they are looked for.
 	names map[string]bool
 }
 
+// nameFolding is how a name word is compared with the start of a word of a text.
+func (s *search) nameFolding() folding {
+	if s.mode == canon.Exact {
+		return composed
+	}
+	return words
+}
+
 func newSearch(known scope.Known) *search {
-	s := &search{mode: known.Mode, cut: map[canon.Kind]map[string]piece{}, names: map[string]bool{}}
+	s := &search{mode: known.Mode, names: map[string]bool{}}
 	exact := known.Mode == canon.Exact
-	spell := func(how folding, key string, what piece) {
+	spell := func(how folding, list int, key string, what piece) {
 		if key = fold(how, key).s; key != "" {
-			s.spelled[how] = append(s.spelled[how], wanted{key: key, what: what})
+			s.spelled[how][list] = append(s.spelled[how][list], wanted{key: key, what: what})
 		}
 	}
 	for i, v := range known.Values {
-		what := piece{kind: v.Ref.Kind, label: v.Ref.Label, rank: i + 1}
-		switch v.Ref.Kind {
-		case canon.Text:
-			// It has the shape of a token, and those are taken first.
-		case canon.Phone, canon.Email, canon.TaxCode, canon.IBAN, canon.BankAccount, canon.Card, canon.VAT:
-			// The key as it stands is looked for too: it finds what no cut of the text gives.
-			switch {
-			case exact || what.kind == canon.Phone:
-				spell(asWritten, v.Key, what)
-			default:
-				spell(lowered, v.Key, what)
-			}
-			// Only the known value says where an e-mail address ends.
-			if exact || what.kind == canon.Email {
-				continue
-			}
-			if s.cut[what.kind] == nil {
-				s.cut[what.kind] = map[string]piece{}
-			}
-			if _, ok := s.cut[what.kind][v.Key]; !ok {
-				s.cut[what.kind][v.Key] = what
-			}
-		case canon.Address:
-			if exact {
-				spell(asWritten, v.Key, what)
-			} else {
-				spell(addressText, v.Key, what)
-			}
-		case canon.Place, canon.IdentityDocument, canon.IDCode, canon.Date, canon.Organization, canon.Account,
-			canon.Secret, canon.NetworkAddress, canon.URL, canon.Coordinates, canon.Vehicle:
-			if exact {
-				spell(asWritten, v.Key, what)
-			} else {
-				spell(spaced, v.Key, what)
-			}
-		default:
-			spell(asWritten, v.Key, what)
+		if v.Ref.Kind == scope.KindText {
+			continue // it has the shape of a token, and those are taken first
 		}
+		what := piece{kind: v.Ref.Kind, label: v.Ref.Label, rank: i + 1, given: !v.AsWritten}
+		// Of two values for one span, one kept as written, which has every sign of it, answers before one that was given.
+		if what.given {
+			what.rank += len(known.Values)
+		}
+		how := asWritten
+		if !exact {
+			how = viewOf(v.Key, v.AsWritten)
+		}
+		spell(how, 0, v.Key, what)
 	}
 	for _, key := range known.Names {
-		how := nameWord
-		if exact {
-			how = composed
+		how := composed
+		if !exact {
+			how = viewOf(key, false)
 		}
-		spell(how, key, piece{kind: canon.Name})
-		s.names[fold(how, key).s] = true
+		spell(how, 1, key, piece{kind: scope.KindName, given: true})
+		s.names[fold(s.nameFolding(), key).s] = true
 	}
 	for how := range s.spelled {
-		list := s.spelled[how]
-		slices.SortFunc(list, func(a, b wanted) int {
-			if c := strings.Compare(a.key, b.key); c != 0 {
-				return c
-			}
-			return a.what.rank - b.what.rank
-		})
-		s.spelled[how] = slices.CompactFunc(list, func(a, b wanted) bool { return a.key == b.key })
+		for n, list := range s.spelled[how] {
+			slices.SortFunc(list, func(a, b wanted) int {
+				if c := strings.Compare(a.key, b.key); c != 0 {
+					return c
+				}
+				return a.what.rank - b.what.rank
+			})
+			s.spelled[how][n] = slices.CompactFunc(list, func(a, b wanted) bool { return a.key == b.key })
+		}
 	}
 	return s
 }
@@ -154,16 +145,15 @@ func (s *search) matches(text string) (out []piece) {
 
 // read calls found with each place of text that is a known value.
 func (s *search) read(text string, found func(what piece, start, end int)) {
-	for kind, keys := range s.cut {
-		for _, c := range canon.Candidates(kind, s.mode, text) {
-			if what, ok := keys[c.Key]; ok {
-				found(what, c.Start, c.End)
-			}
+	for how, lists := range s.spelled {
+		if len(lists[0])+len(lists[1]) == 0 {
+			continue
 		}
-	}
-	for how, list := range s.spelled {
-		if len(list) > 0 {
-			spelled(list, text, fold(folding(how), text), found)
+		view := fold(folding(how), text)
+		for _, list := range lists {
+			if len(list) > 0 {
+				spelled(list, text, view, found)
+			}
 		}
 	}
 }
@@ -171,7 +161,7 @@ func (s *search) read(text string, found func(what piece, start, end int)) {
 // spelled finds the values written in text, on the boundaries of words and numbers. The values of a list are all
 // name words, or none is.
 func spelled(list []wanted, text string, view folded, found func(what piece, start, end int)) {
-	name := list[0].what.kind == canon.Name
+	name := list[0].what.kind == scope.KindName
 	for at := 0; at < len(view.s); at++ {
 		if !view.begins(at) {
 			continue
@@ -239,10 +229,11 @@ func foldCharacter(how folding, part string) string {
 	switch how {
 	case composed:
 		return canon.NFC(part)
-	case nameWord:
+	case words, joined:
 		return canon.Plain(part)
-	case lowered, addressText, spaced:
-		return canon.Lower(part)
+	case caseless:
+		// Composed again: some letters and marks compose only in lower case.
+		return canon.NFC(canon.Lower(part))
 	}
 	return part
 }
@@ -258,14 +249,22 @@ var foldedASCII = func() (t [foldings][utf8.RuneSelf]string) {
 	return t
 }()
 
-// fold writes text in a folding, one character with its accents at a time.
+// fold writes text in a folding, one character with its accents at a time. In the words and the caseless views a
+// run of spaces is one space, and the apostrophes of a keyboard are the plain one. The joined view keeps letters and
+// numbers, each with its marks: a run of anything else is dropped when it has at most maxBetween characters and no
+// line break, and is one space otherwise, which no key holds. A percent escape is always such a space.
 func fold(how folding, text string) folded {
 	if how == asWritten {
 		return folded{s: text}
 	}
-	out := make([]byte, 0, len(text))
-	from, to := make([]int32, 0, len(text)), make([]int32, 0, len(text))
+	out := folder{text: make([]byte, 0, len(text)), from: make([]int32, 0, len(text)), to: make([]int32, 0, len(text))}
 	for i := 0; i < len(text); {
+		if how == joined && canon.EscapeAt(text, i) {
+			out.skip(i, i+canon.EscapeLen)
+			out.parted, out.kept = true, false
+			i += canon.EscapeLen
+			continue
+		}
 		n := 1
 		if text[i] >= utf8.RuneSelf || i+1 < len(text) && text[i+1] >= utf8.RuneSelf {
 			if n = norm.NFC.NextBoundaryInString(text[i:], true); n <= 0 {
@@ -278,33 +277,91 @@ func fold(how folding, text string) folded {
 		} else {
 			part = foldCharacter(how, text[i:i+n])
 		}
+		// A mark that the view drops, and that stands alone, stays with the letter before it.
+		if part == "" {
+			out.extend(i, i+n)
+		}
 		for _, r := range part {
 			switch {
-			case how == nameWord && r == '\u2019':
+			case how == composed:
+			case how == joined:
+				out.join(r, i, i+n)
+				continue
+			case r == '’' || r == modifierApostrophe:
 				r = '\''
-			case how == nameWord && unicode.IsSpace(r):
-				if last := len(out) - 1; last >= 0 && (out[last] == ' ' || out[last] == '\'') {
-					continue
-				}
-				r = ' '
-			case how == addressText && (unicode.IsSpace(r) || r == '+' || r == ',' || r == '.' || r == ';'):
-				if last := len(out) - 1; last >= 0 && out[last] == ' ' {
-					continue
-				}
-				r = ' '
-			case how == spaced && unicode.IsSpace(r):
-				if last := len(out) - 1; last >= 0 && out[last] == ' ' {
+			case unicode.IsSpace(r):
+				if last := len(out.text) - 1; last >= 0 && out.text[last] == ' ' {
 					continue
 				}
 				r = ' '
 			}
-			size := len(out)
-			out = utf8.AppendRune(out, r)
-			for range len(out) - size {
-				from, to = append(from, int32(i)), append(to, int32(i+n)) //nolint:gosec // a text is far under 2 GiB
-			}
+			out.write(r, i, i+n)
 		}
 		i += n
 	}
-	return folded{s: string(out), from: from, to: to}
+	return folded{s: string(out.text), from: out.from, to: out.to}
+}
+
+// modifierApostrophe is an apostrophe that a keyboard writes, although Unicode calls it a letter.
+const modifierApostrophe = 'ʼ'
+
+// maxBetween is the most characters between two letters or digits of one value that is found whatever stands between
+// them.
+const maxBetween = 3
+
+// folder builds a folded text.
+type folder struct {
+	text     []byte
+	from, to []int32
+	// Of the joined view: kept says that a mark here belongs to a letter or a number; between counts the characters of
+	// the run that is being dropped, which starts and ends at start and end; parted says that the run parts two values.
+	kept, parted        bool
+	between, start, end int
+}
+
+// write adds a character that comes from the text between from and to.
+func (f *folder) write(r rune, from, to int) {
+	size := len(f.text)
+	f.text = utf8.AppendRune(f.text, r)
+	for range len(f.text) - size {
+		f.from, f.to = append(f.from, int32(from)), append(f.to, int32(to)) //nolint:gosec // a text is far under 2 GiB
+	}
+}
+
+// extend makes what ends at from end at to.
+func (f *folder) extend(from, to int) {
+	for n := len(f.to) - 1; n >= 0 && int(f.to[n]) == from; n-- {
+		f.to[n] = int32(to) //nolint:gosec // a text is far under 2 GiB
+	}
+}
+
+// skip drops a part of the text.
+func (f *folder) skip(from, to int) {
+	if f.between == 0 && !f.parted {
+		f.start = from
+	}
+	f.between, f.end = f.between+1, to
+}
+
+// join adds a character to the joined view.
+func (f *folder) join(r rune, from, to int) {
+	if !unicode.IsMark(r) {
+		f.kept = r != modifierApostrophe && (unicode.IsLetter(r) || unicode.IsNumber(r))
+	}
+	if !f.kept {
+		f.skip(from, to)
+		f.parted = f.parted || f.between > maxBetween || lineBreak(r)
+		return
+	}
+	if f.parted {
+		f.write(' ', f.start, f.end)
+	}
+	f.between, f.parted = 0, false
+	f.write(r, from, to)
+}
+
+// lineBreak reports whether r ends a line: a control character that is a space, the tab apart, or a separator of
+// lines or paragraphs.
+func lineBreak(r rune) bool {
+	return r != '\t' && unicode.IsControl(r) && unicode.IsSpace(r) || unicode.In(r, unicode.Zl, unicode.Zp)
 }

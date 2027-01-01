@@ -101,7 +101,7 @@ var _ = store.Tx(nil) // the audit of a write is given the transaction of the st
 
 // with gives a store whose account has a policy.
 func with(change func(*policy.Policy)) *memStore {
-	p := policy.Policy{Name: "p", Kinds: []canon.Kind{canon.Email}, Unreadable: "refuse",
+	p := policy.Policy{Name: "p", Kinds: []scope.Kind{scope.KindEmail}, Unreadable: "refuse",
 		Content: policy.Content{Terms: []policy.Terms{{Label: "CLIENT", Values: []string{"Zanzibar", "Quokka", `O"Brien \ Co`}}}}}
 	if change != nil {
 		change(&p)
@@ -112,7 +112,7 @@ func with(change func(*policy.Policy)) *memStore {
 func gatewayOf(t testing.TB, s *memStore, change func(*psgateway.Options)) *psgateway.Gateway {
 	t.Helper()
 	o := psgateway.Options{Store: s}
-	if lists(s.applied, canon.Email) {
+	if lists(s.applied, scope.KindEmail) {
 		o.Recognizer = recognizing(t, nil).client(t)
 	}
 	if change != nil {
@@ -122,7 +122,7 @@ func gatewayOf(t testing.TB, s *memStore, change func(*psgateway.Options)) *psga
 }
 
 // lists reports whether the policy that applies lists the kind: then there is a recognizer to find it.
-func lists(a psstore.Applied, kind canon.Kind) bool {
+func lists(a psstore.Applied, kind scope.Kind) bool {
 	return a.Policy != nil && slices.Contains(a.Policy.Kinds, kind)
 }
 

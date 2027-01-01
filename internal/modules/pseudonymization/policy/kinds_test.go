@@ -4,18 +4,18 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
 
 // contractKinds are the nineteen kinds of the recognizer's contract, sorted.
-var contractKinds = []canon.Kind{"account", "address", "bank_account", "card", "coordinates", "date", "email",
+var contractKinds = []scope.Kind{"account", "address", "bank_account", "card", "coordinates", "date", "email",
 	"id_code", "identity_document", "network_address", "organization", "person", "phone", "place", "secret", "tax_code",
 	"url", "vat", "vehicle"}
 
-func withKinds(kinds ...canon.Kind) policy.Policy {
-	return policy.Policy{Name: "main", Kinds: append([]canon.Kind{}, kinds...)}
+func withKinds(kinds ...scope.Kind) policy.Policy {
+	return policy.Policy{Name: "main", Kinds: append([]scope.Kind{}, kinds...)}
 }
 
 // TestKindsOfAPolicy is T-2753: a policy lists its kinds, by the names of the contract and each once.
@@ -37,7 +37,7 @@ func TestKindsOfAPolicy(t *testing.T) {
 	}
 	all := "kinds: is not one of account, address, bank_account, card, coordinates, date, email, id_code, " +
 		"identity_document, network_address, organization, person, phone, place, secret, tax_code, url, vat, vehicle"
-	for _, unknown := range []canon.Kind{"name", "iban", "text", "other", "Person", "nothing", ""} {
+	for _, unknown := range []scope.Kind{"name", "iban", "text", "other", "Person", "nothing", ""} {
 		if got := faults(withKinds("email", unknown)); !slices.Equal(got, []string{all}) {
 			t.Errorf("the kind %q: %q", unknown, got)
 		}
@@ -45,14 +45,14 @@ func TestKindsOfAPolicy(t *testing.T) {
 	if got := faults(withKinds("phone", "email", "phone")); !slices.Equal(got, []string{"kinds: holds a kind twice"}) {
 		t.Errorf("a kind twice: %q", got)
 	}
-	if got := policy.Normalize(withKinds("phone", "address", "email")).Kinds; !slices.Equal(got, []canon.Kind{"address", "email", "phone"}) {
+	if got := policy.Normalize(withKinds("phone", "address", "email")).Kinds; !slices.Equal(got, []scope.Kind{"address", "email", "phone"}) {
 		t.Errorf("stored as %v", got)
 	}
 }
 
 // TestReservedLabelsAreRefused is T-2753: no custom label of a policy is one of the words of the kinds.
 func TestReservedLabelsAreRefused(t *testing.T) {
-	words := map[string]bool{"IBAN": true, "TEXT": true, "TESTO": true}
+	words := map[string]bool{"TEXT": true, "TESTO": true}
 	for _, kind := range append(token.Kinds(), "person") {
 		for _, language := range token.Languages() {
 			for _, family := range []bool{false, true} {
@@ -62,8 +62,8 @@ func TestReservedLabelsAreRefused(t *testing.T) {
 			}
 		}
 	}
-	if len(words) != 90 {
-		t.Fatalf("%d reserved words, want 90", len(words))
+	if len(words) != 89 {
+		t.Fatalf("%d reserved words, want 89", len(words))
 	}
 	for word := range words {
 		p := withKinds()
@@ -80,7 +80,7 @@ func TestReservedLabelsAreRefused(t *testing.T) {
 func TestUsable(t *testing.T) {
 	held := policy.Installation{Configured: true, Held: true,
 		Kinds: map[string]bool{"person": false, "email": false, "tax_code": true, "a_kind_without_label": false}}
-	compiled := func(kinds ...canon.Kind) *policy.Compiled {
+	compiled := func(kinds ...scope.Kind) *policy.Compiled {
 		p := withKinds(kinds...)
 		c, err := policy.Compile(&p)
 		if err != nil {
@@ -109,8 +109,8 @@ func TestUsable(t *testing.T) {
 		{"kinds and no recognizer", compiled("email"), policy.Installation{}, "", "recognizer_not_configured"},
 		{"kinds and no catalogue", compiled("email"), policy.Installation{Configured: true}, "", "recognizer_unavailable"},
 		{"a kind the recognizer does not list", compiled("phone"), held, "", "kind_unknown"},
-		{"a kind of the earlier release", compiled("name"), held, "", "kind_unknown"},
-		{"the other one", compiled("iban"), held, "", "kind_unknown"},
+		{"a kind that is not one", compiled("name"), held, "", "kind_unknown"},
+		{"another", compiled("iban"), held, "", "kind_unknown"},
 		{"a kind listed with no label", compiled("a_kind_without_label"), held, "", "kind_unknown"},
 		{"a national kind and no country", compiled("tax_code"), held, "", "country_required"},
 		{"a national kind and a country", compiled("tax_code"), held, "US", ""},
@@ -127,12 +127,9 @@ func TestUsable(t *testing.T) {
 	}
 }
 
-// TestWeakerKinds is T-2755: no policy is no kinds, the two renamed kinds are no weakening and a kind less is one.
+// TestWeakerKinds is T-2755: no policy is no kinds, and a kind less is a weakening.
 func TestWeakerKinds(t *testing.T) {
-	if policy.Renamed["name"] != "person" || policy.Renamed["iban"] != "bank_account" || len(policy.Renamed) != 2 {
-		t.Errorf("renamed %v", policy.Renamed)
-	}
-	of := func(kinds ...canon.Kind) *policy.Policy {
+	of := func(kinds ...scope.Kind) *policy.Policy {
 		p := policy.Normalize(withKinds(kinds...))
 		return &p
 	}
@@ -145,10 +142,7 @@ func TestWeakerKinds(t *testing.T) {
 		{"no policy for one kind", nil, of("email"), nil},
 		{"the removal of a policy with no kind", of(), nil, []string{"removed"}},
 		{"the removal of a policy with kinds", of("person"), nil, []string{"removed", "kinds"}},
-		{"written again with the new names", of("name", "iban", "email"), of("person", "bank_account", "email"), nil},
-		{"back to the old names", of("person", "bank_account"), of("name", "iban"), nil},
 		{"a kind less", of("person", "email"), of("person"), []string{"kinds"}},
-		{"a renamed kind less", of("name", "email"), of("email"), []string{"kinds"}},
 		{"one code for another", of("tax_code"), of("id_code"), []string{"kinds"}},
 	} {
 		if got := policy.Weaker(c.prev, c.next); !slices.Equal(got, c.want) {

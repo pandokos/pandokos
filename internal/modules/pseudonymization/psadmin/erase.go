@@ -8,7 +8,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
@@ -29,7 +28,7 @@ func selection(in adminapi.EraseRequest) (sel scope.Selector, kind string, err e
 			if len(v.Text) > maxErasedValue {
 				return sel, "", invalid("values["+strconv.Itoa(i)+"].text", "length must be at most 512 bytes")
 			}
-			sel.Values = append(sel.Values, scope.Value{Kind: canon.Kind(v.Kind), Text: v.Text})
+			sel.Values = append(sel.Values, scope.Value{Kind: scope.Kind(v.Kind), Text: v.Text})
 		}
 		kind, n = "values", n+1
 	}

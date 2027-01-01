@@ -18,8 +18,8 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
 
@@ -162,7 +162,7 @@ func (s *Server) exportPiece(ctx context.Context, t tenant.ID, id string, after 
 // wordOf is the word of the token of a value, with its label in English.
 func wordOf(v psstore.Value) token.Word {
 	label := v.Ref.Label
-	if v.Ref.Kind != canon.Other {
+	if v.Ref.Kind != scope.KindOther {
 		label = token.Label(string(v.Ref.Kind), v.Family, token.English)
 	}
 	return token.Word{Label: label, Number: v.Ref.Number}

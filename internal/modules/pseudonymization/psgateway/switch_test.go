@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psgateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
@@ -35,9 +34,9 @@ func asking(t *testing.T, kinds []string, change ...func(*policy.Policy)) world 
 	t.Helper()
 	r := personal.NewRecognizer(t)
 	s := with(func(p *policy.Policy) {
-		p.Kinds = []canon.Kind{}
+		p.Kinds = []scope.Kind{}
 		for _, k := range kinds {
-			p.Kinds = append(p.Kinds, canon.Kind(k))
+			p.Kinds = append(p.Kinds, scope.Kind(k))
 		}
 		for _, c := range change {
 			c(p)
@@ -51,7 +50,7 @@ func asking(t *testing.T, kinds []string, change ...func(*policy.Policy)) world 
 // alone gives a gateway with no recognizer, whose policy lists no kind.
 func alone(t *testing.T) world {
 	t.Helper()
-	s := with(func(p *policy.Policy) { p.Kinds = []canon.Kind{} })
+	s := with(func(p *policy.Policy) { p.Kinds = []scope.Kind{} })
 	return world{gatewayOf(t, s, nil), nil, s}
 }
 
@@ -238,8 +237,8 @@ func TestEveryKindGetsAToken(t *testing.T) {
 	}
 }
 
-// T-2758: two writings that have one canonical form are one token. A sign that a writing of a value known by then
-// has around it is no part of it, and stays.
+// T-2758: two writings that have one canonical form are one token, whose place is the whole of what was
+// found, its signs too: only so does the writing that comes back stand where a writing stood.
 func TestOneCanonicalFormOneToken(t *testing.T) {
 	w := asking(t, []string{"phone", "date"})
 	w.recognizer.Canonical("phone", "012 345 678", "+4412345678")
@@ -248,11 +247,11 @@ func TestOneCanonicalFormOneToken(t *testing.T) {
 	w.recognizer.Canonical("date", "03/05/2001", "2001-05-03")
 	w.recognizer.Value("date", "4 May 2001")
 	s := begin(t, w.Gateway, call("s1", "012 345 678, (0)12-345.678", "3 May 2001, 03/05/2001, 4 May 2001"))
-	expect(t, "phones", s.Texts()[0], "<PHONE_1>, (<PHONE_1>")
+	expect(t, "phones", s.Texts()[0], "<PHONE_1>, <PHONE_1>")
 	expect(t, "dates", s.Texts()[1], "<DATE_1>, <DATE_1>, <DATE_2>")
 	expect(t, "restored", s.NewText(false).Whole("<PHONE_1>"), "012 345 678")
 	// The scope knows it from the canonical form in the next call.
-	expect(t, "again", w.one(t, "(0)12-345.678"), "(<PHONE_1>")
+	expect(t, "again", w.one(t, "(0)12-345.678"), "<PHONE_1>")
 }
 
 // T-2758: a known value that is no name keeps its token where a finding overlaps it, and what is left of the finding
@@ -287,11 +286,11 @@ func TestNamesThatTheScopeKnows(t *testing.T) {
 	w := asking(t, []string{"person"})
 	w.store.applied.Language = "en" // without a language with lists of names every part is of the role name
 	w.declare(t, scope.Person{ID: "p1", Names: []scope.Name{{Given: "Zelda", Family: "Quor"}}},
-		scope.Person{ID: "p2", Names: []scope.Name{{Text: "Anna Brandt"}}})
+		scope.Person{ID: "p2", Names: []scope.Name{{Given: "Anna", Family: "Brandt"}}})
 	w.recognizer.Person("Zelda Quor", part("Zelda", "family"), part("Quor", "given"))
 	w.recognizer.Person("Anna Brandt", part("Anna Brandt", "family"))
 	expect(t, "a declared name", w.one(t, "Zelda Quor"), "<PERSON_1:NAME_2 SURNAME_3>")
-	expect(t, "a part of known words", w.one(t, "Anna Brandt"), "<PERSON_4:NAME_5 NAME_6>")
+	expect(t, "a part of known words", w.one(t, "Anna Brandt"), "<PERSON_4:NAME_5 SURNAME_6>")
 	w.recognizer.Person("Olaf Quist", part("Olaf", "given"), part("Quist", "family"))
 	expect(t, "first time", w.one(t, "Olaf Quist"), "<NAME_7> <SURNAME_8>")
 	w.recognizer.Person("Mr Quist", part("Mr", "title"), part("Quist", "given"))
@@ -444,17 +443,17 @@ func TestKeptPartsWithNothingToAsk(t *testing.T) {
 	begin(t, marked.Gateway, c)
 }
 
-// T-2764: a given name and a family name are each one word, whole; a name given as one text is divided at white
-// space and after an apostrophe, and no role is guessed.
+// T-2764: a given name and a family name are each one word, whole, and so is a name given as one text: its words
+// alone are not known.
 func TestDeclaredNames(t *testing.T) {
 	w := alone(t)
 	w.declare(t, scope.Person{ID: "p1", Names: []scope.Name{{Text: "Paolo De Rossi"}}},
 		scope.Person{ID: "p2", Names: []scope.Name{{Text: "Anna D' Angelo"}}},
 		scope.Person{ID: "p3", Names: []scope.Name{{Given: "Anne Marie", Family: "Van Dyke"}}})
-	expect(t, "one text", w.one(t, "Rossi, Paolo"), "<NAME_4>, <NAME_2>")
-	expect(t, "a particle", w.one(t, "De"), "<NAME_3>")
-	expect(t, "after an apostrophe", w.one(t, "D' Angelo"), "<NAME_7>")
-	expect(t, "given and family", w.one(t, "Van Dyke and Anne Marie"), "<SURNAME_10> and <NAME_9>")
+	expect(t, "one text", w.one(t, "Paolo De Rossi"), "<PERSON_1:NAME_2>")
+	expect(t, "its words", w.one(t, "Rossi, Paolo De"), "Rossi, Paolo De")
+	expect(t, "with an apostrophe", w.one(t, "Anna D' Angelo, D' Angelo"), "<PERSON_3:NAME_4>, D' Angelo")
+	expect(t, "given and family", w.one(t, "Van Dyke and Anne Marie"), "<SURNAME_7> and <NAME_6>")
 }
 
 // T-2762: the name of a participant is asked about with what is kept. A person refuses it, and what a rule verified;

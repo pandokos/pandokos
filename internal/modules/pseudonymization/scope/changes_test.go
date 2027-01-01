@@ -4,7 +4,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
@@ -18,8 +17,8 @@ func TestPlanChanges(t *testing.T) {
 }
 
 func TestKnownLabels(t *testing.T) {
-	k := scope.Known{Values: []scope.KnownValue{{Ref: scope.Ref{Kind: canon.Other, Label: "CLIENT"}},
-		{Ref: scope.Ref{Kind: canon.Email}}}}
+	k := scope.Known{Values: []scope.KnownValue{{Ref: scope.Ref{Kind: scope.KindOther, Label: "CLIENT"}},
+		{Ref: scope.Ref{Kind: scope.KindEmail}}}}
 	if !slices.Equal(k.Labels(), []string{"CLIENT"}) {
 		t.Error(k.Labels())
 	}

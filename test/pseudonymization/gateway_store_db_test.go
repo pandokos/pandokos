@@ -15,10 +15,10 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	kernelvault "github.com/pandokos/pandokos/internal/kernel/vault"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psgateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/vaulttest"
 )
@@ -51,7 +51,7 @@ func overGateway(t *testing.T, over func(store.Role) *psstore.Store) *psgateway.
 
 // plainPolicy is a default policy with nothing to seal.
 func plainPolicy(name string) policy.Policy {
-	return policy.Policy{Name: name, Default: true, Kinds: []canon.Kind{canon.Email},
+	return policy.Policy{Name: name, Default: true, Kinds: []scope.Kind{scope.KindEmail},
 		Unreadable: "refuse", Analyse: "all"}
 }
 

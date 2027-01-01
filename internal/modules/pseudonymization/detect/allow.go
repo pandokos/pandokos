@@ -9,7 +9,7 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
 // occurrences are the places of a view where an allow value stands.
@@ -34,7 +34,7 @@ func (o occurrences) inside(start, end int) bool {
 func nameWords(lists [][]piece) (words []piece) {
 	for _, list := range lists {
 		for _, p := range list {
-			if p.kind == canon.Name {
+			if p.kind == scope.KindName {
 				words = append(words, p)
 			}
 		}
@@ -69,7 +69,7 @@ func (f *finding) permit(lists [][]piece, words []piece, allowed occurrences) []
 			switch {
 			case p.part:
 				return false
-			case p.kind == canon.Name:
+			case p.kind == scope.KindName:
 				return left[[2]int{p.start, p.end}]
 			case !allowed.inside(p.start, p.end):
 				return false

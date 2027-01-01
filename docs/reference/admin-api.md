@@ -558,7 +558,12 @@ clear; the body names 1 to 100 scopes in `scopes`, or is `{}` for every scope. A
 ([export guide](../operations/tenant-export.md#the-vault-on-request)).
 
 `getPseudonymizationKinds` (`pandokos pseudonymization kinds`) answers what the recognizer of the installation finds,
-and for each kind whether a policy of the tenant can list it.
+and for each kind whether a policy of the tenant can list it. Its `languages` are those the recognizer knows, and
+`similar_languages` those of them where the setting `similar_words` of a scope acts.
+
+`registerPeople` looks at no form: a declared value is refused only when it is empty or too long. A name given as
+`text` is one word, looked for whole; `given` and `family` are each looked for. With a recognizer each is judged where
+it stands; without one every occurrence is replaced ([declared people](../operations/pseudonymization.md#6-declared-people)).
 
 `listScopes`, `listPolicies` and `listPolicyBindings` take `limit` and `cursor`; the cursor is the `next_cursor`
 of the page before, and is left out for the first page.
