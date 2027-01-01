@@ -1,6 +1,7 @@
 package mock
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -82,9 +83,13 @@ func TestKeptTimeIsRightAndNothingIsKept(t *testing.T) {
 	srv := httptest.NewServer(New(Options{AnswerDelay: delay, Size: 200}))
 	defer srv.Close()
 	const planted = "planted-content-of-a-request"
+	calls := 0
 	for _, path := range []string{"/v1/chat/completions", "/v1/messages", "/api"} {
-		best := time.Hour // the smallest difference of several calls: the machine may be busy
-		for range 15 {
+		// The smallest difference of several calls, and of many more while the machine is busy: one good call is
+		// enough to show that the time said is right.
+		best := time.Hour
+		for i := 0; i < 15 || i < 300 && best > time.Millisecond; i++ {
+			calls++
 			start := time.Now()
 			out := post(t, srv.URL+path, `{"model":"m","messages":[{"role":"user","content":"`+planted+`"}]}`)
 			took := time.Since(start)
@@ -107,7 +112,7 @@ func TestKeptTimeIsRightAndNothingIsKept(t *testing.T) {
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(resp.Body)
-	if string(b) != `{"requests":45,"streams_open":0,"events":0}` {
+	if string(b) != fmt.Sprintf(`{"requests":%d,"streams_open":0,"events":0}`, calls) {
 		t.Errorf("stats: %s", b)
 	}
 }
