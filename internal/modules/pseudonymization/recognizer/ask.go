@@ -13,8 +13,8 @@ import (
 
 const pathAnalyze = "/v2/analyze"
 
-// markKnown is the mark of a candidate that is a word the caller knows.
-const markKnown = "known"
+// markWords are the marks as sent.
+var markWords = []string{Known: "known", Similar: "similar"}
 
 type askRequest struct {
 	Texts      []string          `json:"texts"`
@@ -102,7 +102,7 @@ func (c *Client) ask(ctx context.Context, q Question, call askCall) (Answer, err
 		request.Kinds = []string{}
 	}
 	var ok bool
-	if request.Candidates, ok = wireCandidates(q); !ok {
+	if request.Candidates, ok = wireCandidates(q); !ok || !c.judgesSimilar(q) {
 		return Answer{}, &Error{Err: ErrRefused, Class: "request"}
 	}
 	deadline, _ := ctx.Deadline()
@@ -131,8 +131,21 @@ func (c *Client) ask(ctx context.Context, q Question, call askCall) (Answer, err
 	return reply, nil
 }
 
+// judgesSimilar reports whether the question asks about no similar word, or the catalogue held says that those of its
+// language can be judged. With none held nothing says so.
+func (c *Client) judgesSimilar(q Question) bool {
+	asks := slices.ContainsFunc(q.Candidates, func(words []Candidate) bool {
+		return slices.ContainsFunc(words, func(w Candidate) bool { return w.Mark == Similar })
+	})
+	if !asks {
+		return true
+	}
+	held, _ := c.Catalogue()
+	return held.Languages[q.Language].Similar
+}
+
 // wireCandidates turns the candidates of a question into code points; nil when no text has one. It reports false
-// for candidates that are not sorted places of their texts.
+// for candidates that are not sorted places of their texts, or that have no mark of the contract.
 func wireCandidates(q Question) ([][]wireCandidate, bool) {
 	if len(q.Candidates) != 0 && len(q.Candidates) != len(q.Texts) {
 		return nil, false
@@ -152,11 +165,11 @@ func wireCandidates(q Question) ([][]wireCandidate, bool) {
 		}
 		for _, c := range q.Candidates[i] {
 			if c.Start < offset || c.End <= c.Start || c.End > len(text) || !utf8.RuneStart(text[c.Start]) ||
-				c.End < len(text) && !utf8.RuneStart(text[c.End]) {
+				c.End < len(text) && !utf8.RuneStart(text[c.End]) || int(c.Mark) >= len(markWords) {
 				return nil, false
 			}
 			start := to(c.Start)
-			out[i] = append(out[i], wireCandidate{Start: start, End: to(c.End), Mark: markKnown})
+			out[i] = append(out[i], wireCandidate{Start: start, End: to(c.End), Mark: markWords[c.Mark]})
 		}
 	}
 	return out, true
