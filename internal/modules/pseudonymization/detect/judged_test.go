@@ -201,6 +201,24 @@ func TestSimilarInTwoTexts(t *testing.T) {
 		"<SURNAME_3>", `{"a":"x <SURNAME_3>"}`)
 }
 
+// A similar word is judged place by place, as a known one is: where it is no name it stays, whatever it is elsewhere.
+func TestSimilarPlaceByPlace(t *testing.T) {
+	for _, c := range []struct {
+		what string
+		d    *double
+		want string
+	}{
+		{"misspelled", &double{misspelled: []string{"Barbier"}, notNames: []string{"barbier"}}, "<SURNAME_3> dal barbier"},
+		{"name", &double{notNames: []string{"barbier"}}, "<NAME_4> dal barbier"},
+	} {
+		got := judged(t, c.d, ruled(t, nil), enrico(t), "it", "Barbier dal barbier")
+		sent(t, c.what, got, c.want)
+		if got.Report.OrdinaryLeft != 1 {
+			t.Errorf("%s: %d left, want 1", c.what, got.Report.OrdinaryLeft)
+		}
+	}
+}
+
 // T-2788: each condition for a similar word, one at a time, and what is already found is never one.
 func TestNoSimilarCandidate(t *testing.T) {
 	off := enrico(t)
