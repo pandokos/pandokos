@@ -219,6 +219,15 @@ func TestSimilarJudgedANameOnce(t *testing.T) {
 	}
 }
 
+// T-2789: a word that a finding holds at one place and not at another is asked about as known at the second: the "name"
+// given there says that it is a name, not that it is another person's, and the link stays.
+func TestSimilarInAFindingAndOutsideIt(t *testing.T) {
+	d := &double{marks: []marked{person("Barbier Rossi")}, misspelled: []string{"Barbier"}}
+	got := judged(t, d, ruled(t, named), enrico(t), "it", "ecco Barbier Rossi, poi Barbier torna")
+	wereAsked(t, "both", d, "similar Barbier", "known Barbier")
+	sent(t, "both", got, "ecco <SURNAME_3> <NAME_4>, poi <SURNAME_3> torna")
+}
+
 // A similar word is judged place by place, as a known one is: where it is no name it stays, whatever it is elsewhere.
 func TestSimilarPlaceByPlace(t *testing.T) {
 	for _, c := range []struct {
