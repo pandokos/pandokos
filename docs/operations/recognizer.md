@@ -247,7 +247,7 @@ read-only root file system and needs no volume.
 
 ## Coverage and resources
 
-**The measured kinds and the two Italian sets** were measured by CI on 2027-01-01, on the image that it built from commit `68665f0f`,
+**The measured kinds and the two Italian sets** were measured by CI on 2027-01-01, on the image that it built from the pull request at commit `68665f0f`, merged with `main`,
 `sha256:5cd418dce1877647452bb04d829b76009b4fe4764c0005632cf636832be70320`.
 
 **The declared kinds, the times and the memory** are of an earlier build, the image of sprint 17.1, before the last corrections of its rules (F-130 to F-132 of the
@@ -297,7 +297,10 @@ replaced by a token costs the model some meaning and is restored in the answer.
 | 1,500 characters of codes | 2.0 to 2.2 s |
 | 20,000 characters of prose | 6.8 to 7.3 s |
 
-With every kind, 20,000 characters of prose took from 16 to 28.5 s: send less text where the time matters.
+**A slower machine takes more than twice that.** On the one of CI (AMD EPYC 7763, 2 CPUs for the recognizer), with the image named above: 101 ms, 204 ms, 1.1 s, 4.9 s and 16.6 s, in
+the order of the table. Measure on yours: `make recognizer-budget`.
+
+On the first machine, with every kind, 20,000 characters of prose took from 16 to 28.5 s: send less text where the time matters.
 
 **Memory**, limit 1,000 MB: the container was never killed; the peak of the server itself was 848 MiB with five callers
 each sending a request at the limit of text of many tokens.

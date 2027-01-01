@@ -589,7 +589,7 @@ Run on a shared virtual machine that is not the reference server, during the spr
   Up to 1,000 calls a second the two differ as two days of a virtual machine do: the calls made directly moved too. At 2,000 the two CPUs are nearly
   full and the runs are far apart (35, 23 and 50 ms now; one of 10.1 had 44): that case is slower, and its cause was not looked for. The CPU of a call is the same at 500 and 1,000 a second (0.63 and 0.52
   seconds for 1,000 calls). The [performance guide](../../../../docs/operations/performance.md) keeps the figures of 10.1.
-- The recognizer, by the CI of the pull request, on 2027-01-01 at commit `68665f0f`, image `sha256:5cd418dce1877647452bb04d829b76009b4fe4764c0005632cf636832be70320`: every floor of T-2733 and T-2734 holds, and each figure
+- The recognizer, by the CI of the pull request, on 2027-01-01 at commit `68665f0f` merged with `main`, image `sha256:5cd418dce1877647452bb04d829b76009b4fe4764c0005632cf636832be70320`: every floor of T-2733 and T-2734 holds, and each figure
   is the one of sprint 17.1 to the decimal, after the corrections of the review too. The figures are on the [release page](../../../../docs/releases/v1.0.0.md#recognition)
   and in the [recognizer guide](../../../../docs/operations/recognizer.md#coverage-and-resources).
 - Times on the machine of CI, which is not the reference server: a chat message of 85 characters 101 ms at the 95th percentile and one of 200 characters 204 ms.

@@ -130,7 +130,7 @@ The recognizer answers one request of at most 20,000 characters at a time. Pando
 smaller requests, so the limits of a call are those of [section 12](#12-limits-and-errors). The time is what a long
 call costs. With an earlier build of the recognizer on 2 CPUs, a chat message of 85 characters took 42 to 45 ms at the 95th percentile,
 1,500 characters of prose 390 to 400 ms, and 20,000 characters of prose 6.8 to 7.3 s with the measured kinds; with
-every kind, 16 to 28.5 s. Text full of codes, emoji or Chinese is several times slower
+every kind, 16 to 28.5 s. The machine of CI took more than twice that. Text full of codes, emoji or Chinese is several times slower
 ([figures and machine](recognizer.md#coverage-and-resources)).
 
 A call that takes too long gets `504 recognizer_timeout` from the direct API, or `503 protection_unavailable` for a
