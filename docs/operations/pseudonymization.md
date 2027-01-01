@@ -876,7 +876,8 @@ the names `name` and `iban`. No kind is dropped in silence.
 
 A language or a country **of the tenant** that the recognizer no longer lists refuses the call in the same way, before
 anything is asked: `503 protection_unavailable` for a model call, with the reason `language` or `country`, and
-`409 policy_unusable` in the direct API. Set the tenant's value again.
+`409 policy_unusable` in the direct API. Set the tenant's value again. This holds also for a call that would ask
+nothing, under a policy of no kinds or under none: `policy_unusable` is then about the tenant's value.
 
 When a policy is **written**, a kind the recognizer does not list, or a national kind for a tenant without a country, is
 `400 invalid_request` naming `kinds[i]`; a missing list is `400 invalid_request` naming `kinds`; with no recognizer
