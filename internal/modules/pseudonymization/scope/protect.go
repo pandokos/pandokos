@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
@@ -65,6 +66,7 @@ func (c *protecting) text(text Text, found []Found) (out []jsontext.Replacement,
 			return nil, &Error{Code: codeInvalid, Field: "texts"}
 		}
 	}
+	past := 0 // the end of the last place that was written
 	for i := 0; i < len(spots); {
 		f := spots[i]
 		j := i + 1
@@ -77,10 +79,17 @@ func (c *protecting) text(text Text, found []Found) (out []jsontext.Replacement,
 		case KindText:
 			out, err = c.typed(view, f, text.Protected, out)
 		default:
-			out, err = c.value(f, out)
+			next := len(view)
+			if j < len(spots) {
+				next = spots[j].Start
+			}
+			out, err = c.value(f, view[past:f.Start], view[f.End:next], out)
 		}
 		if err != nil {
 			return nil, err
+		}
+		if len(out) > 0 {
+			past = out[len(out)-1].End
 		}
 		i = j
 	}
@@ -234,8 +243,9 @@ func signature(words []Ref) string {
 	return string(b)
 }
 
-// value gives a value that is no name word its token.
-func (c *protecting) value(f Found, out []jsontext.Replacement) ([]jsontext.Replacement, error) {
+// value gives a value that is no name word its token. before and after are the text that stands free on the two
+// sides of its place.
+func (c *protecting) value(f Found, before, after string, out []jsontext.Replacement) ([]jsontext.Replacement, error) {
 	label := ""
 	if f.Kind == KindOther {
 		if label = f.Label; !validLabel(label) {
@@ -264,7 +274,30 @@ func (c *protecting) value(f Found, out []jsontext.Replacement) ([]jsontext.Repl
 		}
 	}
 	c.use(ref)
-	return append(out, jsontext.Replacement{Start: f.Start, End: f.End, With: c.token(ref)}), nil
+	start, end := f.Start, f.End
+	if !f.AsNumber {
+		// The token restores as the stored writing: the signs that this has at its ends and that the text has just
+		// there, but not the place, are part of the place, so that none comes back twice.
+		head, tail := endSigns(c.shownOf(ref))
+		ownHead, ownTail := endSigns(f.Written)
+		if ownHead == "" && strings.HasSuffix(before, head) {
+			start -= len(head)
+		}
+		if ownTail == "" && strings.HasPrefix(after, tail) {
+			end += len(tail)
+		}
+	}
+	return append(out, jsontext.Replacement{Start: start, End: end, With: c.token(ref)}), nil
+}
+
+// endSigns gives what stands before the first letter or number of s, and after the last; a mark belongs to its letter.
+func endSigns(s string) (head, tail string) {
+	held := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.Is(unicode.Mn, r) }
+	first := strings.IndexFunc(s, held)
+	if first < 0 {
+		return "", ""
+	}
+	return s[:first], strings.TrimLeftFunc(s[strings.LastIndexFunc(s, held):], held)
 }
 
 // stands gives the entry for a place, by its writing and then by its canonical form. An entry is taken when the key
