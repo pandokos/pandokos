@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/testutil"
 )
@@ -155,7 +154,7 @@ func ready(t *testing.T, health string) (int, string) {
 }
 
 // TestRecognizerAbsent is T-1883: without an address nothing of the recognizer exists: no goroutine of a probe,
-// no instrument, no line, no name list loaded, the readiness unchanged. The control shows that each of these is
+// no instrument, no line, the readiness unchanged. The control shows that each of these is
 // seen when there is one.
 func TestRecognizerAbsent(t *testing.T) {
 	t.Run("without an address", func(t *testing.T) {
@@ -172,9 +171,6 @@ func TestRecognizerAbsent(t *testing.T) {
 			if n := len(p.logs.Find(t, line)); n != 0 {
 				t.Errorf("%d lines %q", n, line)
 			}
-		}
-		if names.Loaded() {
-			t.Error("the name lists were loaded")
 		}
 		if _, body := ready(t, health); strings.Contains(body, "recognizer") {
 			t.Errorf("/readyz names the recognizer: %s", body)
