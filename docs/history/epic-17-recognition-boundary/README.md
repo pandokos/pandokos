@@ -84,7 +84,8 @@ ADRs 0113, 0114 and 0115 are accepted.
 | The restore drill on schema 57, the load of ordinary calls, and the figures of the release | [17.4, section 12](17.4-upgrade-and-proof/sprint.md#12-as-built) |
 | The review: fifteen findings, none critical, 1 high, 4 medium, 10 low; the five above low corrected | [record](../../architecture/threat-model-review-2027-01.md) |
 
-Nothing was measured on the reference server.
+After the sprints the maintainer chose the reference machine of 1.0, a virtual machine in the cloud (Intel Xeon at 2.30 GHz, 4 CPUs), and the figures that the
+sprints left as not measured were taken there on 2027-01-01. They are on the [release page](../../releases/v1.0.0.md#recognition): the time and the memory of PSN-12 are met.
 
 ## Decisions recorded
 
@@ -108,7 +109,6 @@ Nothing was measured on the reference server.
 - Issues [266](https://github.com/pandokos/pandokos/issues/266) to [269](https://github.com/pandokos/pandokos/issues/269): labels and
   titles read by native speakers.
 - `tokenizers` 1.0, the update that dependabot proposes.
-- The figures on the reference server.
 - `make live`.
 
 ## Maintainer actions

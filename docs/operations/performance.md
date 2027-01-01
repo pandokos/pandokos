@@ -5,7 +5,7 @@ What Pandokos adds to a call, what each feature costs, how to size an installati
 **Read the figures as orders of magnitude, not as a promise.** They were taken on 25 and 26 December 2026, on a virtual
 machine of a shared host, with Pandokos, PostgreSQL, the counter store, the provider and the program that makes the calls
 all on it. The provider is a mock that answers at once: a real model takes hundreds of milliseconds,
-which are not here. No figure comes from a dedicated machine or from a real provider.
+which are not here. The table of protected calls is of 1 January 2027, on another machine. No figure comes from a dedicated machine or from a real provider.
 
 ```
 Intel(R) Xeon(R) Processor @ 2.10GHz, 4 CPUs, 15.7 GiB, kernel 6.18.44-fc-v5705, virtualised; CPUs pinned; commit b18c7b827550f9f7feb5627ed0ae82c9df801c86
@@ -94,22 +94,23 @@ In the last case 5 administration calls a second ran beside the traffic and took
 
 | Policy | Prompt of 200 characters | CPU seconds for 1,000 calls | Prompt of 6,000 characters | CPU seconds for 1,000 calls |
 |---|---|---|---|---|
-| Direct, without Pandokos | 0.48 / 1.90 | | 0.57 / 3.20 | |
-| None | 1.22 / 3.68 | 1.4 | 1.31 / 3.30 | 1.5 |
-| Six kinds of value | 7.26 / 18.02 | 3.7 | 9.47 / 22.87 | 5.8 |
-| Six kinds, 20 expressions, 2,000 terms | 9.86 / 27.20 | 7.8 | 14.32 / 36.31 | 11.6 |
-| Names, with a stand-in recognizer that takes 40 ms | 49.41 / 114.03 | 4.3 | 56.49 / 121.90 | 10.1 |
+| Direct, without Pandokos | 0.46 / 2.17 | | 0.56 / 2.91 | |
+| None | 1.05 / 3.61 | 1.3 | 1.36 / 4.67 | 1.6 |
+| Known people, no kinds, with a stand-in recognizer that takes 40 ms | 49.15 / 115.08 | 4.3 | 53.61 / 121.90 | 7.4 |
+| Kinds, with the same stand-in | 50.20 / 118.23 | 4.7 | 53.08 / 123.47 | 7.5 |
+| Kinds, 20 expressions, 2,000 terms, with the same stand-in | 53.61 / 123.47 | 8.6 | 60.42 / 143.13 | 13.5 |
 
-**This table is from before the recognizer found every kind of value** (epic 17). Then Pandokos itself looked for the six kinds; in 1.0 the
-recognizer does, in the time its [guide](recognizer.md#coverage-and-resources) gives. The cost of the policy, of the expressions and terms and of the
-database stays in the path. The figures of 1.0 are not measured yet: `make load X=protected-call`.
+This table was measured on 2027-01-01 at commit `32ce8148c2abc45a3646e73fb82e62a2728967eb`, later than the others of this section, on a virtual machine of the same size (Intel Xeon
+at 2.30 GHz, 4 CPUs). The stand-in answers each request 40 ms after it, and that time is in the figures: it shows what Pandokos adds around a
+recognizer, and the [guide of the recognizer](recognizer.md#coverage-and-resources) says what the real one takes.
 
-- At the median a policy with six kinds added 6 to 8 ms, and one with 20 expressions and 2,000 terms 9 to 13 ms. Thirty
-  times the text adds only 2 ms to the first, so most of its cost is not the search: the call also reads its policy and
-  reads and writes its values in the database.
-- In a streamed answer the first event comes 6 to 11 ms later with those policies (at the median), and the events after it
-  are not later: their p99 is 0.47 ms or less with any policy, against 0.44 without one.
-- With names, the time of the recognizer decides. Read [its guide](recognizer.md#coverage-and-resources) for what the real one takes.
+- At the median a policy with kinds adds about 10 ms to the 40 of the recognizer, and 20 expressions with 2,000 terms 3 to 7 ms more. Thirty
+  times the text adds 3 ms to the first, so most of the cost is not the search: the call also reads its policy and reads and writes its values in the
+  database.
+- A scope whose people are known asks the recognizer also with no kinds in the policy: where a known word stands, the recognizer says
+  whether it is a name.
+- In a streamed answer the events after the first are not later: their p99 is 0.94 ms or less with any policy, against 0.83 or less
+  without one.
 
 **A token bound to a client certificate** over TLS, 200 calls a second (`certificate-binding`; there is no direct run,
 because the mock has no TLS):

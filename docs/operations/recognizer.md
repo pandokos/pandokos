@@ -250,11 +250,11 @@ read-only root file system and needs no volume.
 **The measured kinds and the two Italian sets** were measured by CI on 2027-01-01, on the image that it built from the pull request at commit `68665f0f`, merged with `main`,
 `sha256:5cd418dce1877647452bb04d829b76009b4fe4764c0005632cf636832be70320`.
 
-**The declared kinds, the times and the memory** are of an earlier build, the image of sprint 17.1, before the last corrections of its rules (F-130 to F-132 of the
-[review](../architecture/threat-model-review-2027-01.md)). They were measured on 2027-01-01 on a virtual machine (Intel Xeon at 2.60 GHz, 4 CPUs, 15 GB, no swap) that
-is not the server of the figures of earlier releases, with the container held to 1,000 MB. **The texts are invented
-and written inside the project**, 16,087 of them, and no native speaker reviewed them: the figures compare solutions
-and do not predict what an installation will see. They are measured again for the release, on its final image.
+**The declared kinds, the times and the memory** were measured on the same day on the reference machine of release 1.0, a virtual machine in the cloud (Intel Xeon at 2.30 GHz,
+4 CPUs, 16 GB, no swap), with the container held to 2 CPUs and 1,000 MB, on the image `sha256:d99c80ab784e4e443422a7f8e7ca4cde23f6deb437a0494f3a50effe2960e19b`, which has the same files of the recognizer.
+
+**The texts are invented and written inside the project**, 16,087 of them, and no native speaker reviewed them: the figures compare solutions
+and do not predict what an installation will see.
 
 **Measured kinds**, asked together. Each cell is the share of values replaced, then the share of harmless words marked,
 both in 100. A value is replaced when every letter and digit of it lies in findings.
@@ -272,9 +272,9 @@ both in 100. A value is replaced when every letter and digit of it lies in findi
 | `vat` | 99.2 / 0.01 | 96.3 / 0.01 | | 99.2 / 0.02 | 99.6 / 0.01 | 99.2 / 0.09 |
 
 **The other kinds are declared.** On the same texts, with all nineteen kinds asked, the share replaced was, from the
-worst language to the best: `date` 74.8 to 90.1, `organization` 73.9 to 95.8, `account` 85.2 to 92.3, `coordinates`
-73.2 to 83.9, `vehicle` 82.7 to 100.0, `bank_account` 97.2 to 100.0, `secret` 96.1 to 99.2, `network_address` 99.7 to
-100.0, `url` 92.9 to 100.0, `identity_document` 97.1 to 100.0. The share with the right label is much lower for some,
+worst language to the best: `date` 74.8 to 90.1, `organization` 78.3 to 95.8, `account` 98.4 to 100.0, `coordinates`
+73.2 to 83.9, `vehicle` 82.7 to 100.0, `bank_account` 97.2 to 100.0, `secret` 96.9 to 99.6, `network_address` and `url` 100.0,
+`identity_document` 97.1 to 100.0. The share with the right label is much lower for some,
 for example 11.2 to 59.3 for `organization`. Nothing is promised of them.
 
 **On the two Italian sets of version 0.7**, asked for names and addresses:
@@ -287,21 +287,20 @@ for example 11.2 to 59.3 for `organization`. Nothing is promised of them.
 Names and addresses are as in version 0.7. **Two to four times as many harmless words are marked**: a harmless word
 replaced by a token costs the model some meaning and is restored in the answer.
 
-**Time**, at the 95th percentile on 2 vCPU of the machine above, measured kinds, `it` and `IT`, over five runs:
+**Time**, at the 95th percentile on 2 vCPU of the machine above, measured kinds, `it` and `IT`, over four runs:
 
 | Load | p95 |
 |---|---|
-| A chat message of 85 characters | 42 to 45 ms |
-| A chat message of 200 characters | 77 to 85 ms |
-| 1,500 characters of prose | 390 to 400 ms |
-| 1,500 characters of codes | 2.0 to 2.2 s |
-| 20,000 characters of prose | 6.8 to 7.3 s |
+| A chat message of 85 characters | 34 to 50 ms |
+| A chat message of 200 characters | 64 to 73 ms |
+| 1,500 characters of prose | 297 to 380 ms |
+| 1,500 characters of codes | 1.5 to 2.3 s |
+| 20,000 characters of prose | 5.2 to 6.7 s |
 
-**These times depend on the machine.** On the one of CI (AMD EPYC 7763, 2 CPUs for the recognizer), with the image named above, the same
-loads took 101 ms, 204 ms, 1.1 s, 4.9 s and 16.6 s, in the order of the table. It is not the last corrections of the rules: on one machine (Intel Xeon at 2.30 GHz), the
-images before and after them took the same, 35 to 42 ms and 38 ms for the first load, 5.3 to 5.4 s for the last. Measure on yours: `make recognizer-budget`.
+**These times depend on the machine.** On the one of CI (AMD EPYC 7763, 2 CPUs for the recognizer), with the image that CI built, the same
+loads took 101 ms, 204 ms, 1.1 s, 4.9 s and 16.6 s, in the order of the table. Measure on yours: `make recognizer-budget`.
 
-On the first machine, with every kind, 20,000 characters of prose took from 16 to 28.5 s: send less text where the time matters.
+With every kind, 20,000 characters of prose took from 16 to 28.5 s, with an earlier build on an Intel Xeon at 2.60 GHz: send less text where the time matters.
 
-**Memory**, limit 1,000 MB: the container was never killed; the peak of the server itself was 848 MiB with five callers
+**Memory**, limit 1,000 MB: the container was never killed; the peak of the server itself was 831 MiB with five callers
 each sending a request at the limit of text of many tokens.
