@@ -16,7 +16,7 @@ func Written(s string) string {
 }
 
 // Form is a value as it is compared when somebody gave it: Written, and, when that holds a digit, its letters and
-// digits alone, each with its marks. A value with neither a letter nor a digit keeps its Written.
+// numbers alone, each with its marks: "1½" is not "1". A value with neither a letter nor a digit keeps its Written.
 func Form(s string) string {
 	written := Written(s)
 	if strings.IndexFunc(written, unicode.IsDigit) < 0 {
@@ -26,7 +26,7 @@ func Form(s string) string {
 	// Composed again: letters that a sign parted can compose.
 	return NFC(strings.Map(func(r rune) rune {
 		if !unicode.IsMark(r) {
-			kept = unicode.IsLetter(r) || unicode.IsDigit(r)
+			kept = unicode.IsLetter(r) || unicode.IsNumber(r)
 		}
 		if kept {
 			return r

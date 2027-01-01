@@ -394,3 +394,13 @@ Verification: `go test ./test/repo/` (the tests of links and of the documents), 
 
 The orchestrator then sends the design and the result to the reviewer, who wrote none of it, with one question
 first: can any text make a token restore to a value other than the one it replaced?
+
+---
+
+## Decisions after part 0 (2027-01-01)
+
+- **Every similar word goes in the second question**, under a finding or not; only the known and learnt words that
+  a finding touches are left out of it. Without this a misspelled name inside a person's finding is never judged.
+- **A declared account that the vault holds under `iban`**, the kind v0.7 wrote, with that key, uses that entry
+  (`scope/register.go`, one place): a second entry would outlive the erasure of the person (PSN-08).
+- **`Form` keeps every number**, not only the decimal digits.

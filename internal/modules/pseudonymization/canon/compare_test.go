@@ -44,6 +44,7 @@ func TestForm(t *testing.T) {
 		{"sofi_85", "sofi85"},
 		{"SOFI-85", "sofi85"},
 		{"ORD 2024", "ord2024"},
+		{"Via Roma, 1\u00bd", "viaroma1\u00bd"}, // a number that is no digit is part of the value
 		// No digit: the words and the signs stay.
 		{"De Luca", "de luca"},
 		{"per la", "per la"},

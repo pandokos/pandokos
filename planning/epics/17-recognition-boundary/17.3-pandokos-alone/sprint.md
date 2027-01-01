@@ -114,7 +114,7 @@ Two functions, and no kind in either:
 func Written(s string) string
 
 // Form is a value as it is compared when somebody gave it: Written, and, when that holds a digit, its letters
-// and digits alone. A value with neither a letter nor a digit keeps its Written.
+// and numbers (`unicode.IsNumber`, so that "1½" is not "1") alone. A value with neither a letter nor a digit keeps its Written.
 func Form(s string) string
 ```
 
