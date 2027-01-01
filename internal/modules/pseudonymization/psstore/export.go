@@ -99,7 +99,7 @@ func (s *Store) ExportPiece(ctx context.Context, t tenant.ID, scopeID string, af
 		}
 		out = make([]Value, len(list))
 		for i, e := range list {
-			out[i] = Value{Ref: scope.Ref{Kind: canon.Kind(e.Kind), Label: e.Label, Number: int(e.Number)},
+			out[i] = Value{Ref: scope.Ref{Kind: scope.Kind(e.Kind), Label: e.Label, Number: int(e.Number)},
 				Family: e.Role != nil && roleOf(*e.Role) == scope.Family, People: people[e.ID],
 				CreatedAt: e.CreatedAt, LastUsed: e.LastUsedOn}
 		}

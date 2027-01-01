@@ -11,7 +11,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/queries"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
@@ -292,7 +291,7 @@ func (s *Store) apply(ctx context.Context, tx store.Tx, t tenant.ID, row scopeRo
 		gone = append(gone, w.person(x))
 	}
 	for _, n := range p.Cleared {
-		cleared = append(cleared, w.entry(scope.Ref{Kind: canon.Name, Number: n}))
+		cleared = append(cleared, w.entry(scope.Ref{Kind: scope.KindName, Number: n}))
 	}
 	for _, c := range p.Roles {
 		roleIDs, roles = append(roleIDs, w.entry(c.Ref)), append(roles, roleName(c.Role))
@@ -300,7 +299,7 @@ func (s *Store) apply(ctx context.Context, tx store.Tx, t tenant.ID, row scopeRo
 	for _, e := range p.Entries {
 		if e.AliasOf != 0 {
 			aliased = append(aliased, w.ids[scope.Ref{Kind: e.Kind, Label: e.Label, Number: e.Number}])
-			targets = append(targets, w.entry(scope.Ref{Kind: canon.Name, Number: e.AliasOf}))
+			targets = append(targets, w.entry(scope.Ref{Kind: scope.KindName, Number: e.AliasOf}))
 		}
 	}
 	// A slot is emptied before it is filled.
@@ -457,7 +456,7 @@ func (s *Store) insertEntries(ctx context.Context, tx store.Tx, t tenant.ID, row
 		}
 		values[i] = vault.Value{RecordID: ids[i].String(), Plaintext: plain, Index: lookupMessage(row.ID.Bytes, tk, e.AsWritten, e.Key)}
 		role := ""
-		if e.Kind == canon.Name {
+		if e.Kind == scope.KindName {
 			role = roleName(e.Role)
 		}
 		params.Kind = append(params.Kind, string(e.Kind))

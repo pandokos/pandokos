@@ -149,7 +149,7 @@ func (p *Pipeline) Find(views []jsontext.View, spans Spans, scanned Scanned, kno
 		out[i] = f.done()
 		wrong := spansOf(misspelled, nil)
 		for n, x := range out[i] {
-			out[i][n].Misspelled = x.Kind == canon.Name && wrong[[2]int{x.Start, x.End}]
+			out[i][n].Misspelled = x.Kind == scope.KindName && wrong[[2]int{x.Start, x.End}]
 		}
 		for stage, n := range f.stages {
 			if report.Stages == nil {
@@ -165,12 +165,12 @@ func (p *Pipeline) Find(views []jsontext.View, spans Spans, scanned Scanned, kno
 func (f *finding) recognized(found []recognizer.Finding) (out []piece) {
 	for _, x := range found {
 		if x.Kind != recognizer.KindPerson {
-			out = f.cut(out, piece{start: x.Start, end: x.End, kind: canon.Kind(x.Kind), canonical: x.Canonical})
+			out = f.cut(out, piece{start: x.Start, end: x.End, kind: scope.Kind(x.Kind), canonical: x.Canonical})
 			continue
 		}
 		for _, w := range x.Parts {
 			if w.Role != recognizer.Title {
-				out = f.cut(out, piece{start: w.Start, end: w.End, kind: canon.Name, family: w.Role == recognizer.Family,
+				out = f.cut(out, piece{start: w.Start, end: w.End, kind: scope.KindName, family: w.Role == recognizer.Family,
 					canonical: w.Canonical})
 			}
 		}
@@ -180,8 +180,8 @@ func (f *finding) recognized(found []recognizer.Finding) (out []piece) {
 
 // matters gives what of a value of a kind must not be left in the text when the rest of it is replaced: its letters
 // and digits, and of a secret every sign.
-func matters(kind canon.Kind) func(rune) bool {
-	if kind == canon.Secret {
+func matters(kind scope.Kind) func(rune) bool {
+	if kind == scope.KindSecret {
 		return func(r rune) bool { return !unicode.IsSpace(r) }
 	}
 	return wordRune
@@ -202,7 +202,7 @@ func (f *finding) cut(out []piece, p piece) []piece {
 			one.canonical = ""
 		}
 		// A value that lost something at the edges of the leaves is in parts; the words of a name are words.
-		one.part = p.kind != canon.Name && (len(cuts) > 1 || c[0] > p.start || c[1] < p.end)
+		one.part = p.kind != scope.KindName && (len(cuts) > 1 || c[0] > p.start || c[1] < p.end)
 		out = append(out, one)
 	}
 	return out
@@ -222,7 +222,7 @@ func reread(v jsontext.View, list []piece) (out []piece) {
 			one := p
 			one.start, one.end = c[0], c[1]
 			if len(cut) > 1 || c != [2]int{start, end} {
-				one.value, one.canonical, one.part = "", "", p.kind != canon.Name
+				one.value, one.canonical, one.part = "", "", p.kind != scope.KindName
 			}
 			out = append(out, one)
 		}
@@ -234,7 +234,7 @@ func reread(v jsontext.View, list []piece) (out []piece) {
 // that the places are of.
 func startsOfNames(list []piece, place func(start, end int) (int, int)) map[int]bool {
 	named := map[int]bool{}
-	for span := range spansOf(slices.DeleteFunc(slices.Clone(list), func(p piece) bool { return p.kind != canon.Name }), place) {
+	for span := range spansOf(slices.DeleteFunc(slices.Clone(list), func(p piece) bool { return p.kind != scope.KindName }), place) {
 		named[span[0]] = true
 	}
 	return named
@@ -344,7 +344,7 @@ type region struct {
 // piece is a part of a view that is, or may be, a value.
 type piece struct {
 	start, end int
-	kind       canon.Kind
+	kind       scope.Kind
 	label      string
 	rank       int  // between two values of one span the lower one wins
 	part       bool // a part of a value: never looked for again
@@ -396,7 +396,7 @@ func (f *finding) regionOf(i int) region {
 func (f *finding) tokens(near func(string) bool) {
 	for _, r := range f.parts {
 		for _, s := range token.Scan(f.text[r.start:r.end], near) {
-			f.claim(piece{start: r.start + s.Start, end: r.start + s.End, kind: canon.Text})
+			f.claim(piece{start: r.start + s.Start, end: r.start + s.End, kind: scope.KindText})
 		}
 	}
 }
@@ -421,11 +421,11 @@ func (f *finding) claimAll(matches []piece, scanned hits, recognized []piece,
 		}
 		m.stage = stageKnown
 		// What lies inside a name that is judged none has no verdict of its own: it is looked at too.
-		if m.kind != canon.Name || !judged(m) {
+		if m.kind != scope.KindName || !judged(m) {
 			reach = m.end
 		}
 		switch {
-		case m.kind != canon.Name:
+		case m.kind != scope.KindName:
 			values = append(values, m)
 		case judged(m):
 			left = append(left, m)
@@ -523,7 +523,7 @@ func (f *finding) claim(p piece) {
 			start := i + strings.Index(rest, word)
 			left := p
 			left.start, left.end, left.value = start, start+len(word), "" // what is left is read in the view
-			left.part = p.kind != canon.Name && p.kind != canon.Text
+			left.part = p.kind != scope.KindName && p.kind != scope.KindText
 			left.given = false
 			left.written, left.canonical = "", "" // what is left of a value is stored as the text writes it
 			f.add(left)
@@ -543,7 +543,7 @@ func (f *finding) valueOf(p piece) string {
 // add makes a finding of a piece. One that was recognized, is no name and is longer than a value may be, such as
 // a long address of a page or a secret, is divided into pieces that follow each other.
 func (f *finding) add(p piece) {
-	if p.stage == stageRecognizer && p.kind != canon.Name && len(f.valueOf(p)) > maxValue &&
+	if p.stage == stageRecognizer && p.kind != scope.KindName && len(f.valueOf(p)) > maxValue &&
 		p.end-p.start > maxValue && !f.regionOf(p.start).number {
 		for from := p.start; from < p.end; {
 			to := min(from+maxValue, p.end)
@@ -583,10 +583,10 @@ func (f *finding) done() []scope.Found {
 	run := 0
 	for i := range f.found {
 		x := &f.found[i]
-		if x.Kind != canon.Name {
+		if x.Kind != scope.KindName {
 			continue
 		}
-		if i > 0 && f.found[i-1].Kind == canon.Name && f.text[f.found[i-1].End:x.Start] == " " {
+		if i > 0 && f.found[i-1].Kind == scope.KindName && f.text[f.found[i-1].End:x.Start] == " " {
 			x.NameRun = run
 			continue
 		}

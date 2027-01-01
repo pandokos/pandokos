@@ -50,7 +50,7 @@ func findTokens(ctx context.Context, q *queries.Queries, k nameKey, refs []scope
 			return f, errTwoScopes
 		}
 		if r.ID.Valid {
-			f.entries[scope.Ref{Kind: canon.Kind(r.Kind), Label: r.Label, Number: int(r.Number)}] = r
+			f.entries[scope.Ref{Kind: scope.Kind(r.Kind), Label: r.Label, Number: int(r.Number)}] = r
 		}
 	}
 	f.today = &list[0]

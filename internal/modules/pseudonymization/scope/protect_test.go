@@ -14,7 +14,7 @@ func TestAlmostAValue(t *testing.T) {
 	b := newBox(t, scope.Options{})
 	b.declare("a", "Nicol\u00f2")
 	word := func(text string) scope.Found {
-		return scope.Found{Start: 0, End: len(text), Kind: canon.Name, NameRun: 1}
+		return scope.Found{Start: 0, End: len(text), Kind: scope.KindName, NameRun: 1}
 	}
 	one := b.one("Nicolo", word)
 	expect(t, "almost", one, "<NAME_3>")
@@ -40,13 +40,13 @@ func TestShownAsWritten(t *testing.T) {
 		{"mczeno", "McZeno", "McZeno"}, {"zeno quarti", "", "zeno quarti"}, {"sofi 86", "", "sofi 86"},
 	} {
 		token := b.one(c.written, func(text string) scope.Found {
-			return scope.Found{Start: 0, End: len(text), Kind: canon.Name, Canonical: c.canonical, Given: c.canonical != "", NameRun: 1}
+			return scope.Found{Start: 0, End: len(text), Kind: scope.KindName, Canonical: c.canonical, Given: c.canonical != "", NameRun: 1}
 		})
 		b.restoresTo(token, c.want)
 	}
 	// A value with white space of any kind.
-	b.restoresTo(b.one("Via  Zeta\n1", place(canon.Address, "", false)), "Via Zeta 1")
+	b.restoresTo(b.one("Via  Zeta\n1", place(scope.KindAddress, "", false)), "Via Zeta 1")
 	// An exact scope keeps the writing of a value.
 	b = newBox(t, scope.Options{Restore: canon.Exact})
-	b.restoresTo(b.one("Via  Zeta 1", place(canon.Address, "", false)), "Via  Zeta 1")
+	b.restoresTo(b.one("Via  Zeta 1", place(scope.KindAddress, "", false)), "Via  Zeta 1")
 }

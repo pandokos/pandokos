@@ -60,11 +60,11 @@ func (t rowToken) head(version byte) []byte {
 
 // keyFrom is the key a State derives from a text: that of the entry is held only when the text to restore gives
 // another. Token-shaped input is compared exactly; a name word of a scope that keeps the writing is composed.
-func keyFrom(kind canon.Kind, mode canon.Mode, asWritten bool, text string) string {
+func keyFrom(kind scope.Kind, mode canon.Mode, asWritten bool, text string) string {
 	switch {
-	case kind == canon.Text:
+	case kind == scope.KindText:
 		return text
-	case mode == canon.Exact && kind == canon.Name:
+	case mode == canon.Exact && kind == scope.KindName:
 		return canon.NFC(text)
 	}
 	return scope.KeyAs(mode, asWritten, text)
@@ -72,9 +72,9 @@ func keyFrom(kind canon.Kind, mode canon.Mode, asWritten bool, text string) stri
 
 // writtenByV07 says whether a row of v0.7 is a given value. v0.7 dropped the separators of these five kinds and of
 // no other; a row of its forms is compared as it compared it. Only stored rows are read this way.
-func writtenByV07(kind canon.Kind) (given bool) {
+func writtenByV07(kind scope.Kind) (given bool) {
 	switch kind {
-	case canon.Phone, canon.TaxCode, canon.IBAN, canon.Card, canon.VAT, canon.Name:
+	case scope.KindPhone, scope.KindTaxCode, scope.KindIBAN, scope.KindCard, scope.KindVAT, scope.KindName:
 		return true
 	}
 	return false
@@ -86,7 +86,7 @@ func plaintext(t rowToken, mode canon.Mode, asWritten bool, key, shown string) [
 	if asWritten {
 		flags |= flagAsWritten
 	}
-	keyed := keyFrom(canon.Kind(t.kind), mode, asWritten, shown) != key
+	keyed := keyFrom(scope.Kind(t.kind), mode, asWritten, shown) != key
 	if keyed {
 		flags |= flagKeyed
 	}
@@ -107,7 +107,7 @@ func bound(t rowToken, mode canon.Mode, plain []byte) (key, shown string, asWrit
 	if !ok {
 		return "", "", false, false
 	}
-	kind := canon.Kind(t.kind)
+	kind := scope.Kind(t.kind)
 	keyed := false
 	switch plain[0] {
 	case plainText, plainKeyed:
@@ -121,7 +121,7 @@ func bound(t rowToken, mode canon.Mode, plain []byte) (key, shown string, asWrit
 		return "", "", false, false
 	}
 	// A scope that keeps the writing has one way of comparing, and so has token-shaped input.
-	asWritten = asWritten || mode == canon.Exact || kind == canon.Text
+	asWritten = asWritten || mode == canon.Exact || kind == scope.KindText
 	from := ""
 	if keyed {
 		n, size := binary.Uvarint(rest)

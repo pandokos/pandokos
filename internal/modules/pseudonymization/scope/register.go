@@ -50,7 +50,7 @@ func (s *State) Register(people []Person) (Plan, RegisterReport, error) {
 			if len(s.people)+created >= maxPeople {
 				return refused(codeLimit, "")
 			}
-			n, err := d.next(string(canon.Name))
+			n, err := d.next(string(KindName))
 			if err != nil {
 				return refused(codeLimit, "")
 			}
@@ -129,7 +129,7 @@ func (d *draft) declarations(p Person, old map[slot]Ref) (map[slot]Ref, error) {
 	// A word the person had and a name declared now holds stays theirs: a name declared again as one text does not
 	// leave its words, stored one by one, to outlive the erasure of the person.
 	for _, place := range sortedSlots(old) {
-		if ref := old[place]; ref.Kind == canon.Name && !slices.Contains(slices.Collect(maps.Values(x.links)), ref) {
+		if ref := old[place]; ref.Kind == KindName && !slices.Contains(slices.Collect(maps.Values(x.links)), ref) {
 			word := " " + canon.Written(d.shownOf(ref)) + " "
 			if slices.ContainsFunc(held, func(name string) bool { return strings.Contains(name, word) }) {
 				x.value(ref)
@@ -138,14 +138,14 @@ func (d *draft) declarations(p Person, old map[slot]Ref) (map[slot]Ref, error) {
 	}
 	// Each member says what its values are: an address of electronic mail is compared with every sign.
 	for _, v := range []struct {
-		kind      canon.Kind
+		kind      Kind
 		member    string
 		asWritten bool
 		written   []string
 	}{
-		{canon.Phone, ".phones", false, p.Phones}, {canon.Email, ".emails", true, p.Emails},
-		{canon.Address, ".addresses", false, p.Addresses}, {canon.TaxCode, ".tax_codes", false, p.TaxCodes},
-		{canon.BankAccount, ".ibans", false, p.IBAN},
+		{KindPhone, ".phones", false, p.Phones}, {KindEmail, ".emails", true, p.Emails},
+		{KindAddress, ".addresses", false, p.Addresses}, {KindTaxCode, ".tax_codes", false, p.TaxCodes},
+		{KindBankAccount, ".ibans", false, p.IBAN},
 	} {
 		for i, w := range v.written {
 			refs, err := d.declaredValue(v.kind, "", w, v.asWritten, maxValue)
@@ -161,7 +161,7 @@ func (d *draft) declarations(p Person, old map[slot]Ref) (map[slot]Ref, error) {
 		if !validLabel(v.Label) {
 			return nil, at(&Error{Code: codeInvalid}, ".others", i)
 		}
-		refs, err := d.declaredValue(canon.Other, v.Label, v.Text, false, maxOtherValue)
+		refs, err := d.declaredValue(KindOther, v.Label, v.Text, false, maxOtherValue)
 		if err != nil {
 			return nil, at(err, ".others", i)
 		}
@@ -234,7 +234,7 @@ func (d *draft) declaredName(n Name) ([]Ref, error) {
 func (d *draft) declaredWord(written string, declared *Role) (Ref, error) {
 	mode := d.s.Options.Restore
 	key, given := keyOf(mode, true, "", canon.NFC(written))
-	id := identity{kind: canon.Name, asWritten: !given, key: key}
+	id := identity{kind: KindName, asWritten: !given, key: key}
 	ref, ok := d.find(id)
 	if !ok {
 		r := Given
@@ -279,7 +279,7 @@ func holdsEscape(s string) bool {
 // declaredValue gives the entries of a declared value: the one it is, and one held as written with the same
 // writing, which is the person's too. A value that holds a percent escape is as written whatever member it is in: the
 // view of letters and digits parts it at the escape, and would not find it in its own writing.
-func (d *draft) declaredValue(kind canon.Kind, label, written string, asWritten bool, most int) ([]Ref, error) {
+func (d *draft) declaredValue(kind Kind, label, written string, asWritten bool, most int) ([]Ref, error) {
 	if strings.TrimSpace(written) == "" || len(written) > most {
 		return nil, &Error{Code: codeInvalid}
 	}
@@ -289,9 +289,9 @@ func (d *draft) declaredValue(kind canon.Kind, label, written string, asWritten 
 	var refs []Ref
 	ref, ok := d.find(id)
 	// An account stored by v0.7 has the kind iban: a second entry would outlive the erasure of the person.
-	if !ok && kind == canon.BankAccount {
+	if !ok && kind == KindBankAccount {
 		old := id
-		old.kind = canon.IBAN
+		old.kind = KindIBAN
 		ref, ok = d.find(old)
 	}
 	if given {

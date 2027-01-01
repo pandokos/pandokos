@@ -38,12 +38,12 @@ func TestRolesAreThoseOfTheFinding(t *testing.T) {
 	b := newBox(t, scope.Options{Labels: token.Italian})
 	expect(t, "first",
 		b.found("Zeno Quarti",
-			scope.Found{Start: 0, End: 4, Kind: canon.Name, Family: true, NameRun: 1},
-			scope.Found{Start: 5, End: 11, Kind: canon.Name, NameRun: 1}),
+			scope.Found{Start: 0, End: 4, Kind: scope.KindName, Family: true, NameRun: 1},
+			scope.Found{Start: 5, End: 11, Kind: scope.KindName, NameRun: 1}),
 		"<COGNOME_1> <NOME_2>")
 	expect(t, "again", b.found("Quarti Zeno",
-		scope.Found{Start: 0, End: 6, Kind: canon.Name, Family: true, NameRun: 1},
-		scope.Found{Start: 7, End: 11, Kind: canon.Name, NameRun: 1}),
+		scope.Found{Start: 0, End: 6, Kind: scope.KindName, Family: true, NameRun: 1},
+		scope.Found{Start: 7, End: 11, Kind: scope.KindName, NameRun: 1}),
 		"<NOME_2> <COGNOME_1>")
 }
 
@@ -51,13 +51,13 @@ func TestRolesAreThoseOfTheFinding(t *testing.T) {
 // has takes those.
 func TestPartOfKnownWords(t *testing.T) {
 	b := newBox(t, scope.Options{})
-	expect(t, "whole", b.found("De Quarti", scope.Found{Start: 0, End: 9, Kind: canon.Name, Family: true, NameRun: 1}),
+	expect(t, "whole", b.found("De Quarti", scope.Found{Start: 0, End: 9, Kind: scope.KindName, Family: true, NameRun: 1}),
 		"<SURNAME_1>")
-	expect(t, "two words", b.found("Anna Lia", scope.Found{Start: 0, End: 4, Kind: canon.Name, NameRun: 1},
-		scope.Found{Start: 5, End: 8, Kind: canon.Name, NameRun: 1}), "<NAME_2> <NAME_3>")
-	expect(t, "made of them", b.found("LIA ANNA", scope.Found{Start: 0, End: 8, Kind: canon.Name, NameRun: 1}),
+	expect(t, "two words", b.found("Anna Lia", scope.Found{Start: 0, End: 4, Kind: scope.KindName, NameRun: 1},
+		scope.Found{Start: 5, End: 8, Kind: scope.KindName, NameRun: 1}), "<NAME_2> <NAME_3>")
+	expect(t, "made of them", b.found("LIA ANNA", scope.Found{Start: 0, End: 8, Kind: scope.KindName, NameRun: 1}),
 		"<NAME_3> <NAME_2>")
-	expect(t, "one unknown", b.found("Anna Bo", scope.Found{Start: 0, End: 7, Kind: canon.Name, NameRun: 1}),
+	expect(t, "one unknown", b.found("Anna Bo", scope.Found{Start: 0, End: 7, Kind: scope.KindName, NameRun: 1}),
 		"<NAME_4>")
 }
 
@@ -67,10 +67,10 @@ func TestCanonicalForm(t *testing.T) {
 	for _, mode := range []canon.Mode{canon.Normalized, canon.Exact} {
 		b := newBox(t, scope.Options{Restore: mode})
 		phone := func(text string) string {
-			return b.found(text, scope.Found{Start: 0, End: len(text), Kind: canon.Phone, Canonical: "+990012345678"})
+			return b.found(text, scope.Found{Start: 0, End: len(text), Kind: scope.KindPhone, Canonical: "+990012345678"})
 		}
 		first, second := phone("012 345 678"), phone("12 345 678 bis")
-		word := b.found("ZENONE", scope.Found{Start: 0, End: 6, Kind: canon.Name, Canonical: "Zenone", NameRun: 1})
+		word := b.found("ZENONE", scope.Found{Start: 0, End: 6, Kind: scope.KindName, Canonical: "Zenone", NameRun: 1})
 		back, _ := b.restore(first + " " + word)
 		if mode == canon.Normalized {
 			expect(t, "one token", second, first)
@@ -88,7 +88,7 @@ func TestCanonicalForm(t *testing.T) {
 // when it is named that way.
 func TestKnownAsWritten(t *testing.T) {
 	b := newBox(t, scope.Options{})
-	b.found("012 345 678", scope.Found{Start: 0, End: 11, Kind: canon.Phone, Canonical: "+990012345678"})
+	b.found("012 345 678", scope.Found{Start: 0, End: 11, Kind: scope.KindPhone, Canonical: "+990012345678"})
 	var keys []string
 	for _, v := range b.s.Known().Values {
 		keys = append(keys, v.Key)
@@ -98,7 +98,7 @@ func TestKnownAsWritten(t *testing.T) {
 		t.Errorf("%d keys are looked for, or other ones", len(keys))
 	}
 	expect(t, "found without the canonical form", b.found("012-345-678",
-		scope.Found{Start: 0, End: 11, Kind: canon.Phone}), "<PHONE_1>")
+		scope.Found{Start: 0, End: 11, Kind: scope.KindPhone}), "<PHONE_1>")
 	if rep := b.erase(scope.Selector{Values: []scope.Value{{Text: "012 345 678"}}}); rep.Entries != 1 || len(rep.Unmatched) != 0 {
 		t.Errorf("%d entries erased", rep.Entries)
 	}
@@ -114,7 +114,7 @@ func TestKindsOfTheRecognizer(t *testing.T) {
 		{"url", "<URL_1>"}, {"coordinates", "<COORDINATES_1>"}, {"vehicle", "<VEHICLE_1>"},
 	} {
 		text := "value" + string(rune('a'+i))
-		expect(t, c.kind, b.found(text, scope.Found{Start: 0, End: len(text), Kind: canon.Kind(c.kind)}), c.token)
+		expect(t, c.kind, b.found(text, scope.Found{Start: 0, End: len(text), Kind: scope.Kind(c.kind)}), c.token)
 		expect(t, c.kind+" restored", first(b.restore(c.token)), text)
 	}
 }
@@ -139,12 +139,12 @@ func TestDeclaredNamesWithoutARole(t *testing.T) {
 // the token of the other, is freed by a declaration, is never written as part of a person and is erased with it.
 func TestSimilarWords(t *testing.T) {
 	one := func(b *box, word string) string {
-		return b.found(word, scope.Found{Start: 0, End: len(word), Kind: canon.Name, NameRun: 1})
+		return b.found(word, scope.Found{Start: 0, End: len(word), Kind: scope.KindName, NameRun: 1})
 	}
 	linked := func() *box {
 		b := newBox(t, scope.Options{SimilarWords: true})
 		expect(t, "the target", one(b, "Enrico"), "<NAME_1>")
-		b.apply(scope.Plan{Entries: []scope.NewEntry{{Kind: canon.Name, Number: 2, AliasOf: 1, Key: "enrcio", Shown: "Enrcio"}}})
+		b.apply(scope.Plan{Entries: []scope.NewEntry{{Kind: scope.KindName, Number: 2, AliasOf: 1, Key: "enrcio", Shown: "Enrcio"}}})
 		return b
 	}
 
@@ -162,8 +162,8 @@ func TestSimilarWords(t *testing.T) {
 	b = linked()
 	b.declare("c1", "Enrico Rossi")
 	expect(t, "the person through a link", b.found("Enrcio Rossi",
-		scope.Found{Start: 0, End: 6, Kind: canon.Name, NameRun: 1},
-		scope.Found{Start: 7, End: 12, Kind: canon.Name, Family: true, NameRun: 1}), "<NAME_1> <SURNAME_4>")
+		scope.Found{Start: 0, End: 6, Kind: scope.KindName, NameRun: 1},
+		scope.Found{Start: 7, End: 12, Kind: scope.KindName, Family: true, NameRun: 1}), "<NAME_1> <SURNAME_4>")
 
 	for i, erased := range []struct{ value, want string }{
 		{"Enrico", "<NAME_1> <NAME_2>"}, {"Enrcio", "Enrico <NAME_2>"},

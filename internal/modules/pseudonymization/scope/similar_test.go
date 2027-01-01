@@ -13,7 +13,7 @@ func wordsOf(words ...string) *scope.State {
 	s := &scope.State{Options: scope.Options{Restore: canon.Normalized, SimilarWords: true}}
 	var p scope.Plan
 	for i, w := range words {
-		p.Entries = append(p.Entries, scope.NewEntry{Kind: canon.Name, Number: i + 1, Key: canon.Form(w), Shown: w})
+		p.Entries = append(p.Entries, scope.NewEntry{Kind: scope.KindName, Number: i + 1, Key: canon.Form(w), Shown: w})
 	}
 	s.Apply(p)
 	return s
@@ -49,7 +49,7 @@ func TestSimilarOne(t *testing.T) {
 	oneLike(t, s, "Martin\u00f2", 2)
 	oneLike(t, s, "Marrino", 0) // one slip from both
 	// A value that is no name word is not a word to be taken for.
-	s.Apply(scope.Plan{Entries: []scope.NewEntry{{Kind: canon.Place, Number: 1, Key: "ferrara", Shown: "Ferrara"}}})
+	s.Apply(scope.Plan{Entries: []scope.NewEntry{{Kind: scope.KindPlace, Number: 1, Key: "ferrara", Shown: "Ferrara"}}})
 	oneLike(t, s, "Ferara", 0)
 	oneLike(t, wordsOf(), "Marrino", 0)
 	oneLike(t, &scope.State{Options: scope.Options{SimilarWords: true}}, "Marrino", 0)
@@ -83,7 +83,7 @@ func TestSimilarScope(t *testing.T) {
 // for it; a link that ends gives it back.
 func TestSimilarLinks(t *testing.T) {
 	s := wordsOf("Giovanni")
-	s.Apply(scope.Plan{Entries: []scope.NewEntry{{Kind: canon.Name, Number: 2, AliasOf: 1, Key: "giovani", Shown: "Giovani"}}})
+	s.Apply(scope.Plan{Entries: []scope.NewEntry{{Kind: scope.KindName, Number: 2, AliasOf: 1, Key: "giovani", Shown: "Giovani"}}})
 	oneLike(t, s, "Giovani", 0) // stored
 	oneLike(t, s, "Giovan", 0)  // one slip from the linked word alone
 	oneLike(t, s, "Giovanno", 1)
@@ -91,7 +91,7 @@ func TestSimilarLinks(t *testing.T) {
 	oneLike(t, s, "Giovan", 2)
 	// A link to a word the scope no longer has is no link.
 	s = wordsOf("Giovanni")
-	s.Apply(scope.Plan{Entries: []scope.NewEntry{{Kind: canon.Name, Number: 2, AliasOf: 9, Key: "filippa", Shown: "Filippa"}}})
+	s.Apply(scope.Plan{Entries: []scope.NewEntry{{Kind: scope.KindName, Number: 2, AliasOf: 9, Key: "filippa", Shown: "Filippa"}}})
 	oneLike(t, s, "Filipa", 2)
 }
 
@@ -99,8 +99,8 @@ func TestSimilarLinks(t *testing.T) {
 func TestSimilarIndex(t *testing.T) {
 	s := wordsOf("Giovanni")
 	oneLike(t, s, "Chiarra", 0)
-	s.Apply(scope.Plan{Entries: []scope.NewEntry{{Kind: canon.Name, Number: 2, Key: "chiara", Shown: "Chiara"}}})
+	s.Apply(scope.Plan{Entries: []scope.NewEntry{{Kind: scope.KindName, Number: 2, Key: "chiara", Shown: "Chiara"}}})
 	oneLike(t, s, "Chiarra", 2)
-	s.Apply(scope.Plan{Deleted: scope.Deleted{Entries: []scope.Ref{{Kind: canon.Name, Number: 2}}}})
+	s.Apply(scope.Plan{Deleted: scope.Deleted{Entries: []scope.Ref{{Kind: scope.KindName, Number: 2}}}})
 	oneLike(t, s, "Chiarra", 0)
 }

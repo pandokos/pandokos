@@ -61,7 +61,7 @@ func (c *protecting) text(text Text, found []Found) (out []jsontext.Replacement,
 			return nil, &Error{Code: codeBroken}
 		}
 		at = f.End
-		if n := len(f.Written); n > maxValue || f.Kind == canon.Other && n > maxOtherValue {
+		if n := len(f.Written); n > maxValue || f.Kind == KindOther && n > maxOtherValue {
 			return nil, &Error{Code: codeInvalid, Field: "texts"}
 		}
 	}
@@ -69,12 +69,12 @@ func (c *protecting) text(text Text, found []Found) (out []jsontext.Replacement,
 		f := spots[i]
 		j := i + 1
 		switch f.Kind {
-		case canon.Name:
-			for j < len(spots) && f.NameRun > 0 && spots[j].Kind == canon.Name && spots[j].NameRun == f.NameRun {
+		case KindName:
+			for j < len(spots) && f.NameRun > 0 && spots[j].Kind == KindName && spots[j].NameRun == f.NameRun {
 				j++
 			}
 			out, err = c.run(view, spots[i:j], out)
-		case canon.Text:
+		case KindText:
 			out, err = c.typed(view, f, text.Protected, out)
 		default:
 			out, err = c.value(f, out)
@@ -90,8 +90,8 @@ func (c *protecting) text(text Text, found []Found) (out []jsontext.Replacement,
 // word is the word of a token for one stored or new entry.
 func (c *protecting) word(ref Ref) token.Word {
 	label := ref.Label
-	if ref.Kind != canon.Other {
-		label = token.Label(string(ref.Kind), ref.Kind == canon.Name && c.roleOf(ref) == Family, c.s.Options.Labels)
+	if ref.Kind != KindOther {
+		label = token.Label(string(ref.Kind), ref.Kind == KindName && c.roleOf(ref) == Family, c.s.Options.Labels)
 	}
 	return token.Word{Label: label, Number: ref.Number}
 }
@@ -120,7 +120,7 @@ func (c *protecting) run(view string, run []Found, out []jsontext.Replacement) (
 		for _, ref := range words {
 			c.use(ref)
 			if target := c.aliasOf(ref); target != 0 {
-				ref, plain = Ref{Kind: canon.Name, Number: target}, false
+				ref, plain = Ref{Kind: KindName, Number: target}, false
 				c.use(ref)
 			}
 			refs = append(refs, ref)
@@ -163,7 +163,7 @@ func (c *protecting) name(f Found) ([]Ref, error) {
 	}
 	word := func(w string) identity {
 		key, given := keyOf(mode, true, "", canon.NFC(w))
-		return identity{kind: canon.Name, asWritten: !given, key: key}
+		return identity{kind: KindName, asWritten: !given, key: key}
 	}
 	id := word(said)
 	if ref, ok := c.find(id); ok {
@@ -193,7 +193,7 @@ func (c *protecting) name(f Found) ([]Ref, error) {
 		return nil, err
 	}
 	if alias != 0 {
-		target := c.token(Ref{Kind: canon.Name, Number: alias})
+		target := c.token(Ref{Kind: KindName, Number: alias})
 		c.rep.SimilarWords = append(c.rep.SimilarWords, SimilarWord{Given: c.token(ref), TakenFor: target})
 	}
 	return []Ref{ref}, nil
@@ -237,7 +237,7 @@ func signature(words []Ref) string {
 // value gives a value that is no name word its token.
 func (c *protecting) value(f Found, out []jsontext.Replacement) ([]jsontext.Replacement, error) {
 	label := ""
-	if f.Kind == canon.Other {
+	if f.Kind == KindOther {
 		if label = f.Label; !validLabel(label) {
 			return nil, &Error{Code: codeInvalid, Field: "label"}
 		}
@@ -307,7 +307,7 @@ func (c *protecting) typed(view string, f Found, protected bool, out []jsontext.
 	if c.literal[written] = true; len(c.literal) > maxTextParts {
 		return nil, &Error{Code: codeInvalid, Field: "texts"}
 	}
-	id := identity{kind: canon.Text, asWritten: true, key: written}
+	id := identity{kind: KindText, asWritten: true, key: written}
 	ref, ok := c.find(id)
 	if !ok {
 		var err error
@@ -342,7 +342,7 @@ func (c *protecting) giveWay() error {
 	}
 	var unused []Ref
 	for ref := range c.s.entries {
-		if ref.Kind == canon.Text && !c.used[ref] {
+		if ref.Kind == KindText && !c.used[ref] {
 			unused = append(unused, ref)
 		}
 	}

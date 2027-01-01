@@ -4,18 +4,18 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
 
 // contractKinds are the nineteen kinds of the recognizer's contract, sorted.
-var contractKinds = []canon.Kind{"account", "address", "bank_account", "card", "coordinates", "date", "email",
+var contractKinds = []scope.Kind{"account", "address", "bank_account", "card", "coordinates", "date", "email",
 	"id_code", "identity_document", "network_address", "organization", "person", "phone", "place", "secret", "tax_code",
 	"url", "vat", "vehicle"}
 
-func withKinds(kinds ...canon.Kind) policy.Policy {
-	return policy.Policy{Name: "main", Kinds: append([]canon.Kind{}, kinds...)}
+func withKinds(kinds ...scope.Kind) policy.Policy {
+	return policy.Policy{Name: "main", Kinds: append([]scope.Kind{}, kinds...)}
 }
 
 // TestKindsOfAPolicy is T-2753: a policy lists its kinds, by the names of the contract and each once.
@@ -37,7 +37,7 @@ func TestKindsOfAPolicy(t *testing.T) {
 	}
 	all := "kinds: is not one of account, address, bank_account, card, coordinates, date, email, id_code, " +
 		"identity_document, network_address, organization, person, phone, place, secret, tax_code, url, vat, vehicle"
-	for _, unknown := range []canon.Kind{"name", "iban", "text", "other", "Person", "nothing", ""} {
+	for _, unknown := range []scope.Kind{"name", "iban", "text", "other", "Person", "nothing", ""} {
 		if got := faults(withKinds("email", unknown)); !slices.Equal(got, []string{all}) {
 			t.Errorf("the kind %q: %q", unknown, got)
 		}
@@ -45,7 +45,7 @@ func TestKindsOfAPolicy(t *testing.T) {
 	if got := faults(withKinds("phone", "email", "phone")); !slices.Equal(got, []string{"kinds: holds a kind twice"}) {
 		t.Errorf("a kind twice: %q", got)
 	}
-	if got := policy.Normalize(withKinds("phone", "address", "email")).Kinds; !slices.Equal(got, []canon.Kind{"address", "email", "phone"}) {
+	if got := policy.Normalize(withKinds("phone", "address", "email")).Kinds; !slices.Equal(got, []scope.Kind{"address", "email", "phone"}) {
 		t.Errorf("stored as %v", got)
 	}
 }
@@ -80,7 +80,7 @@ func TestReservedLabelsAreRefused(t *testing.T) {
 func TestUsable(t *testing.T) {
 	held := policy.Installation{Configured: true, Held: true,
 		Kinds: map[string]bool{"person": false, "email": false, "tax_code": true, "a_kind_without_label": false}}
-	compiled := func(kinds ...canon.Kind) *policy.Compiled {
+	compiled := func(kinds ...scope.Kind) *policy.Compiled {
 		p := withKinds(kinds...)
 		c, err := policy.Compile(&p)
 		if err != nil {
@@ -132,7 +132,7 @@ func TestWeakerKinds(t *testing.T) {
 	if policy.Renamed["name"] != "person" || policy.Renamed["iban"] != "bank_account" || len(policy.Renamed) != 2 {
 		t.Errorf("renamed %v", policy.Renamed)
 	}
-	of := func(kinds ...canon.Kind) *policy.Policy {
+	of := func(kinds ...scope.Kind) *policy.Policy {
 		p := policy.Normalize(withKinds(kinds...))
 		return &p
 	}

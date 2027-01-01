@@ -37,7 +37,7 @@ const (
 
 // Ref is what a token names. Label is empty but for the kind "other".
 type Ref struct {
-	Kind   canon.Kind
+	Kind   Kind
 	Label  string
 	Number int
 }
@@ -96,7 +96,7 @@ type entry struct {
 // identity is what makes a value one entry. A value somebody gave and one as written with the same key are two: they
 // are not looked for alike.
 type identity struct {
-	kind           canon.Kind
+	kind           Kind
 	label          string
 	asNumber, part bool
 	asWritten      bool
@@ -127,7 +127,7 @@ type Text struct {
 // known one written wrong.
 type Found struct {
 	Start, End int
-	Kind       canon.Kind
+	Kind       Kind
 	Label      string
 	Written    string
 	AsNumber   bool
@@ -143,7 +143,7 @@ type Found struct {
 // number of the word it is taken for, 0 for none. LastUsed is the day a stored entry was last used; it is zero in
 // what a call creates. AsWritten says that the value is compared as it is written, with every character of it.
 type NewEntry struct {
-	Kind      canon.Kind
+	Kind      Kind
 	Label     string
 	Number    int
 	Role      Role
@@ -219,7 +219,7 @@ type Name struct{ Text, Given, Family string }
 
 // Value is a value with a label, or with an optional kind where it is a selector of an erasure.
 type Value struct {
-	Kind        canon.Kind
+	Kind        Kind
 	Label, Text string
 }
 
@@ -247,7 +247,7 @@ type RegisterReport struct {
 // Key is the key of a value, to erase it in the other scopes of a group. A scope that keeps its values as the one of
 // the key does, which Mode says, looks for Key; any other derives its own from Shown, the value as it was opened.
 type Key struct {
-	Kind       canon.Kind
+	Kind       Kind
 	Label, Key string
 	Shown      string
 	Mode       canon.Mode
@@ -309,11 +309,11 @@ type KnownValue struct {
 }
 
 // kindOrder is the order of the kinds between two values that answer for one span.
-var kindOrder = map[canon.Kind]int{
-	canon.Name: 0, canon.Address: 1, canon.Email: 2, canon.Phone: 3, canon.TaxCode: 4, canon.IBAN: 5, canon.Card: 6,
-	canon.VAT: 7, canon.Place: 8, canon.BankAccount: 9, canon.IdentityDocument: 10, canon.IDCode: 11, canon.Date: 12,
-	canon.Organization: 13, canon.Account: 14, canon.Secret: 15, canon.NetworkAddress: 16, canon.URL: 17,
-	canon.Coordinates: 18, canon.Vehicle: 19, canon.Text: 20, canon.Other: 21,
+var kindOrder = map[Kind]int{
+	KindName: 0, KindAddress: 1, KindEmail: 2, KindPhone: 3, KindTaxCode: 4, KindIBAN: 5, KindCard: 6,
+	KindVAT: 7, KindPlace: 8, KindBankAccount: 9, KindIdentityDocument: 10, KindIDCode: 11, KindDate: 12,
+	KindOrganization: 13, KindAccount: 14, KindSecret: 15, KindNetworkAddress: 16, KindURL: 17,
+	KindCoordinates: 18, KindVehicle: 19, KindText: 20, KindOther: 21,
 }
 
 func compareRefs(a, b Ref) int {
@@ -325,7 +325,7 @@ func (s *State) Known() Known {
 	k := Known{Mode: s.Options.Restore}
 	for ref, e := range s.entries {
 		switch {
-		case ref.Kind == canon.Name:
+		case ref.Kind == KindName:
 			k.Names = append(k.Names, e.key)
 		case !e.part:
 			for _, key := range e.keys() {
@@ -339,8 +339,8 @@ func (s *State) Known() Known {
 }
 
 // series is the series of numbers of a value; the people share that of the name words.
-func series(kind canon.Kind, label string) string {
-	if kind == canon.Other {
+func series(kind Kind, label string) string {
+	if kind == KindOther {
 		return string(kind) + ":" + label
 	}
 	return string(kind)
@@ -402,7 +402,7 @@ func signInside(s string) bool {
 // writtenKey is the key of the text of a value, when that is not the key it is kept under: a value kept under the
 // canonical form the recognizer gave is still the value that was written. Empty when there is no other key.
 func (s *State) writtenKey(ref Ref, e *entry) string {
-	if ref.Kind == canon.Name || ref.Kind == canon.Text || e.part || e.shown == "" {
+	if ref.Kind == KindName || ref.Kind == KindText || e.part || e.shown == "" {
 		return ""
 	}
 	if key := KeyAs(s.Options.Restore, e.asWritten, e.shown); key != e.key {
@@ -497,10 +497,10 @@ func (s *State) delete(d Deleted) {
 		}
 		delete(s.entries, ref)
 		delete(s.holders, ref)
-		if ref.Kind == canon.Name {
+		if ref.Kind == KindName {
 			s.slips = nil
 		}
-		if ref.Kind == canon.Text {
+		if ref.Kind == KindText {
 			s.texts--
 		}
 	}
@@ -521,21 +521,21 @@ func (s *State) delete(d Deleted) {
 func (s *State) add(p Plan) {
 	for _, n := range p.People {
 		s.people[n.ID] = &person{number: n.Number, removed: n.Removed, links: map[slot]Ref{}}
-		s.counters[string(canon.Name)] = max(s.counters[string(canon.Name)], n.Number)
+		s.counters[string(KindName)] = max(s.counters[string(KindName)], n.Number)
 	}
 	for _, n := range p.Entries {
 		ref := Ref{Kind: n.Kind, Label: n.Label, Number: n.Number}
 		e := &entry{role: n.Role, asNumber: n.AsNumber, part: n.Part, asWritten: n.AsWritten, aliasOf: n.AliasOf,
 			key: n.Key, shown: n.Shown, lastUsed: n.LastUsed}
 		e.second = s.writtenKey(ref, e)
-		if _, ok := s.entries[ref]; !ok && ref.Kind == canon.Text {
+		if _, ok := s.entries[ref]; !ok && ref.Kind == KindText {
 			s.texts++
 		}
 		s.entries[ref] = e
 		for _, key := range e.keys() {
 			s.claim(identityOf(ref, e, key), ref)
 		}
-		if ref.Kind == canon.Name {
+		if ref.Kind == KindName {
 			s.slips = nil
 		}
 		s.counters[series(n.Kind, n.Label)] = max(s.counters[series(n.Kind, n.Label)], n.Number)
@@ -551,7 +551,7 @@ func (s *State) add(p Plan) {
 		}
 	}
 	for _, n := range p.Cleared {
-		if e := s.entries[Ref{Kind: canon.Name, Number: n}]; e != nil {
+		if e := s.entries[Ref{Kind: KindName, Number: n}]; e != nil {
 			e.aliasOf = 0
 		}
 	}

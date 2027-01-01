@@ -522,6 +522,6 @@ func (x *call) holds(ctx context.Context, known scope.Known) (int, error) {
 func (x *call) firstValue(views []jsontext.View, certain detect.Spans, scanned detect.Scanned, known scope.Known) int {
 	found, _, _ := x.pipeline.Find(views, certain, scanned, known, token.NearOf(known.Labels()))
 	return slices.IndexFunc(found, func(list []scope.Found) bool {
-		return slices.ContainsFunc(list, func(f scope.Found) bool { return f.Kind != canon.Text })
+		return slices.ContainsFunc(list, func(f scope.Found) bool { return f.Kind != scope.KindText })
 	})
 }

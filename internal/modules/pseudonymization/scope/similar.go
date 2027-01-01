@@ -102,20 +102,20 @@ func (s *State) Similar(word string) (number int, ok bool) {
 	if letters(key) < minSimilarLetters || utf8.RuneCountInString(key) >= maxSimilarRunes {
 		return 0, false
 	}
-	if _, known := s.index[identity{kind: canon.Name, key: key}]; known {
+	if _, known := s.index[identity{kind: KindName, key: key}]; known {
 		return 0, false
 	}
 	if s.slips == nil {
 		s.slips = &slipIndex{}
 		for ref, e := range s.entries {
-			if ref.Kind == canon.Name {
+			if ref.Kind == KindName {
 				s.slips.add(e.key, ref.Number)
 			}
 		}
 	}
 	found := s.slips.near(key)
 	// A link to a word the scope no longer has is no link.
-	if len(found) != 1 || s.entries[Ref{Kind: canon.Name, Number: s.TakenFor(found[0])}] != nil {
+	if len(found) != 1 || s.entries[Ref{Kind: KindName, Number: s.TakenFor(found[0])}] != nil {
 		return 0, false
 	}
 	return found[0], true

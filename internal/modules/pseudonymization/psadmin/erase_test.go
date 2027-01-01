@@ -5,7 +5,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
@@ -16,7 +15,7 @@ func textScopes(n int) []*scope.State {
 	for i := range out {
 		out[i] = &scope.State{}
 		text := "<telefono 395 123 4567>"
-		out[i].Apply(scope.Plan{Entries: []scope.NewEntry{{Kind: canon.Text, Number: 1, Key: text, Shown: text}}})
+		out[i].Apply(scope.Plan{Entries: []scope.NewEntry{{Kind: scope.KindText, Number: 1, Key: text, Shown: text}}})
 	}
 	return out
 }

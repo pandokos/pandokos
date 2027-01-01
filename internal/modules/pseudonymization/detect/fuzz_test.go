@@ -18,18 +18,18 @@ import (
 
 // fuzzKnown are the values a scope may hold in FuzzFind, as they are registered: a bit of an argument chooses each.
 var fuzzKnown = []struct {
-	kind  canon.Kind
+	kind  scope.Kind
 	label string
 	value string
 }{
-	{canon.Name, "", "Zzyzx"},
-	{canon.Name, "", "Qw\u00ebrtj\u00f2"},
-	{canon.Email, "", "zed.quokka@example.org"},
-	{canon.Phone, "", "+39 347 765 4321"},
-	{canon.IBAN, "", "IT60 X054 2811 1010 0000 0123 456"},
-	{canon.Address, "", "via delle Zzyzx, 12"},
-	{canon.Other, "TICKET", "PR-998877"},
-	{canon.Other, "PROJECT", "\u5317\u6597 zefiro"},
+	{scope.KindName, "", "Zzyzx"},
+	{scope.KindName, "", "Qw\u00ebrtj\u00f2"},
+	{scope.KindEmail, "", "zed.quokka@example.org"},
+	{scope.KindPhone, "", "+39 347 765 4321"},
+	{scope.KindIBAN, "", "IT60 X054 2811 1010 0000 0123 456"},
+	{scope.KindAddress, "", "via delle Zzyzx, 12"},
+	{scope.KindOther, "TICKET", "PR-998877"},
+	{scope.KindOther, "PROJECT", "\u5317\u6597 zefiro"},
 }
 
 // answering is a recognizer in memory. For each text it gives the findings that marks describe, three bytes each:
@@ -150,13 +150,13 @@ func FuzzFind(f *testing.F) {
 				continue
 			}
 			registered = append(registered, v.value)
-			if v.kind == canon.Name {
+			if v.kind == scope.KindName {
 				known.Names = append(known.Names, fuzzKey(mode, v.value, false))
 				continue
 			}
 			ref := scope.Ref{Kind: v.kind, Label: v.label, Number: i + 1}
 			// An e-mail address is kept as written.
-			kept := v.kind == canon.Email
+			kept := v.kind == scope.KindEmail
 			known.Values = append(known.Values, scope.KnownValue{Ref: ref, Key: fuzzKey(mode, v.value, kept), AsWritten: kept})
 		}
 		slices.Sort(known.Names)

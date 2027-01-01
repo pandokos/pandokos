@@ -7,7 +7,6 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
@@ -70,7 +69,7 @@ func filterOf(known scope.Known) filter {
 		seen[letters] = true
 	}
 	for _, v := range known.Values {
-		if v.Ref.Kind != canon.Text && v.Key != "" { // those are never looked for
+		if v.Ref.Kind != scope.KindText && v.Key != "" { // those are never looked for
 			add(v.Key)
 		}
 	}

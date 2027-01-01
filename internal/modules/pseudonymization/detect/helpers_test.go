@@ -10,7 +10,6 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
@@ -175,7 +174,7 @@ func (v *vault) hold(values ...value) *vault {
 	var p scope.Plan
 	for _, x := range values {
 		v.next++
-		e := scope.NewEntry{Kind: canon.Kind(x.kind), Label: x.label, Number: v.next, Key: x.key, Shown: x.key, Part: x.part}
+		e := scope.NewEntry{Kind: scope.Kind(x.kind), Label: x.label, Number: v.next, Key: x.key, Shown: x.key, Part: x.part}
 		p.Entries = append(p.Entries, e)
 	}
 	v.apply(p)
@@ -288,14 +287,14 @@ const (
 )
 
 var (
-	named    = []canon.Kind{"person", canon.Address}
-	sixKinds = []canon.Kind{canon.Email, canon.Phone, canon.TaxCode, canon.BankAccount, canon.Card, canon.VAT}
+	named    = []scope.Kind{"person", scope.KindAddress}
+	sixKinds = []scope.Kind{scope.KindEmail, scope.KindPhone, scope.KindTaxCode, scope.KindBankAccount, scope.KindCard, scope.KindVAT}
 )
 
 // ruled is a policy of these kinds and nothing else, compiled, after what with changes.
-func ruled(t testing.TB, kinds []canon.Kind, with ...func(*policy.Policy)) *policy.Compiled {
+func ruled(t testing.TB, kinds []scope.Kind, with ...func(*policy.Policy)) *policy.Compiled {
 	t.Helper()
-	p := policy.Policy{Name: "main", Kinds: append([]canon.Kind{}, kinds...)}
+	p := policy.Policy{Name: "main", Kinds: append([]scope.Kind{}, kinds...)}
 	for _, f := range with {
 		f(&p)
 	}
@@ -331,7 +330,7 @@ func allowed(values ...string) func(*policy.Policy) {
 
 type scene struct {
 	what  string
-	kinds []canon.Kind
+	kinds []scope.Kind
 	with  []func(*policy.Policy)
 	known []value
 	marks []marked

@@ -3,18 +3,18 @@ package policy
 import (
 	"slices"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
 // Renamed are the kinds of a policy of release 0.7 that have another name in the recognizer's contract.
 var Renamed = map[string]string{"name": "person", "iban": "bank_account"}
 
 // renamed are the kinds under the names of the contract.
-func renamed(kinds []canon.Kind) []canon.Kind {
+func renamed(kinds []scope.Kind) []scope.Kind {
 	out := slices.Clone(kinds)
 	for i, k := range out {
 		if now, ok := Renamed[string(k)]; ok {
-			out[i] = canon.Kind(now)
+			out[i] = scope.Kind(now)
 		}
 	}
 	return out

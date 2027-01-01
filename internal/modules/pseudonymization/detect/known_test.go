@@ -13,7 +13,7 @@ import (
 // givenValues are values that somebody gave, each under its form, numbered in this order.
 func givenValues(written ...string) (known scope.Known) {
 	for i, w := range written {
-		ref := scope.Ref{Kind: canon.Other, Label: "L", Number: i + 1}
+		ref := scope.Ref{Kind: scope.KindOther, Label: "L", Number: i + 1}
 		known.Values = append(known.Values, scope.KnownValue{Ref: ref, Key: canon.Form(w)})
 	}
 	return known
@@ -22,7 +22,7 @@ func givenValues(written ...string) (known scope.Known) {
 // asTheyAreWritten are values kept as written.
 func asTheyAreWritten(written ...string) (known scope.Known) {
 	for i, w := range written {
-		ref := scope.Ref{Kind: canon.Other, Label: "L", Number: i + 1}
+		ref := scope.Ref{Kind: scope.KindOther, Label: "L", Number: i + 1}
 		known.Values = append(known.Values, scope.KnownValue{Ref: ref, Key: canon.Written(w), AsWritten: true})
 	}
 	return known
@@ -140,7 +140,7 @@ func TestKeptAsWritten(t *testing.T) {
 // one place the one kept as written, which has every character of it, answers.
 func TestFoundByGivenValue(t *testing.T) {
 	known := givenValues("11.2.2026", "abc")
-	known.Values = append(known.Values, scope.KnownValue{Ref: scope.Ref{Kind: canon.Other, Label: "W", Number: 3},
+	known.Values = append(known.Values, scope.KnownValue{Ref: scope.Ref{Kind: scope.KindOther, Label: "W", Number: 3},
 		Key: "1.12.2026", AsWritten: true})
 	known.Names = []string{"mario"}
 	s := newSearch(known)

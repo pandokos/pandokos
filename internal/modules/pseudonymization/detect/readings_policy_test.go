@@ -260,7 +260,7 @@ func TestPolicyReadingsInAnyText(t *testing.T) {
 
 // TestBackslashesCostUnderAPolicy: the other readings keep the cost in proportion to the length.
 func TestBackslashesCostUnderAPolicy(t *testing.T) {
-	r := ruled(t, append(append([]canon.Kind{}, sixKinds...), named...), custom("TICKET", "nx-[0-9]{4}"),
+	r := ruled(t, append(append([]scope.Kind{}, sixKinds...), named...), custom("TICKET", "nx-[0-9]{4}"),
 		terms("PROJECT", "nettuno"), allowed("Rocca"))
 	d, _ := recorded(false, person("nicola"))
 	text := strings.Repeat(`c:\nettuno\nicola\x \\srv\nx-1234 `, 1700) // 57,800 characters
@@ -295,7 +295,7 @@ func holdingPerson(t *testing.T, mode canon.Mode, person scope.Person) *vault {
 // TestKnownWinsAfterAnEscape: where the decoded reading has a value that the scope holds right after the letter of
 // an escape, and what the text as written has is that letter and the value, the value keeps its token.
 func TestKnownWinsAfterAnEscape(t *testing.T) {
-	r := ruled(t, append(append([]canon.Kind{}, sixKinds...), named...), custom("TICKET", "nx-[0-9]{4}"))
+	r := ruled(t, append(append([]scope.Kind{}, sixKinds...), named...), custom("TICKET", "nx-[0-9]{4}"))
 	held := scope.Person{ID: "one", Names: []scope.Name{{Given: "Mario", Family: "Rossi"}}, Emails: []string{"mario@example.com"},
 		Others: []scope.Value{{Label: "REF", Text: "x-1234"}}}
 	for _, c := range []struct {

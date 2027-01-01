@@ -10,7 +10,7 @@ import (
 
 // place is a text that is one value, as a finding of detection gives it: given says that somebody gave the value
 // it was found by.
-func place(kind canon.Kind, canonical string, given bool) func(text string) scope.Found {
+func place(kind scope.Kind, canonical string, given bool) func(text string) scope.Found {
 	return func(text string) scope.Found {
 		return scope.Found{Start: 0, End: len(text), Kind: kind, Canonical: canonical, Given: given || canonical != ""}
 	}
@@ -32,9 +32,9 @@ func (b *box) restoresTo(token, want string) {
 // TestValuesAsWritten is T-2780: a value that nobody vouches for keeps every sign, so that two that have the same
 // letters and digits are two values.
 func TestValuesAsWritten(t *testing.T) {
-	for kind, two := range map[canon.Kind][2]string{
-		canon.Date:           {"1.12.2026", "11.2.2026"},
-		canon.NetworkAddress: {"10.0.1.12", "10.0.11.2"},
+	for kind, two := range map[scope.Kind][2]string{
+		scope.KindDate:           {"1.12.2026", "11.2.2026"},
+		scope.KindNetworkAddress: {"10.0.1.12", "10.0.11.2"},
 	} {
 		b := newBox(t, scope.Options{})
 		first, second := b.one(two[0], place(kind, "", false)), b.one(two[1], place(kind, "", false))
@@ -45,15 +45,15 @@ func TestValuesAsWritten(t *testing.T) {
 		b.restoresTo(second, two[1])
 	}
 	b := newBox(t, scope.Options{})
-	first := b.one("Via Zeta 1, Rho", place(canon.Address, "", false))
-	expect(t, "other capitals", b.one("VIA ZETA 1,  RHO", place(canon.Address, "", false)), first)
+	first := b.one("Via Zeta 1, Rho", place(scope.KindAddress, "", false))
+	expect(t, "other capitals", b.one("VIA ZETA 1,  RHO", place(scope.KindAddress, "", false)), first)
 }
 
 // TestAddressesOfElectronicMail is T-2780: a canonical form with a sign inside, and a declared address, are as
 // written.
 func TestAddressesOfElectronicMail(t *testing.T) {
 	const dotted, plain = "j.doe1@example.com", "jdoe1@example.com"
-	found := func(address string) func(string) scope.Found { return place(canon.Email, address, false) }
+	found := func(address string) func(string) scope.Found { return place(scope.KindEmail, address, false) }
 	t.Run("both found", func(t *testing.T) {
 		b := newBox(t, scope.Options{})
 		one, two := b.one(dotted, found(dotted)), b.one(plain, found(plain))
@@ -74,7 +74,7 @@ func TestAddressesOfElectronicMail(t *testing.T) {
 		b.restoresTo(one, declared)
 		b.restoresTo(two, other)
 		// Also without a canonical form: a declared address found by its characters, in other capitals.
-		expect(t, "other capitals", b.one("J"+declared[1:], place(canon.Email, "", false)), one)
+		expect(t, "other capitals", b.one("J"+declared[1:], place(scope.KindEmail, "", false)), one)
 	}
 }
 
@@ -88,17 +88,17 @@ func TestGivenValues(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, w := range writings {
-		expect(t, w, b.one(w, place(canon.Phone, "", true)), "<PHONE_1>")
+		expect(t, w, b.one(w, place(scope.KindPhone, "", true)), "<PHONE_1>")
 		// Found by the recognizer alone, with no canonical form.
-		expect(t, w+" found", b.one(w, place(canon.Phone, "", false)), "<PHONE_1>")
+		expect(t, w+" found", b.one(w, place(scope.KindPhone, "", false)), "<PHONE_1>")
 	}
-	expect(t, "canonical", b.one("342 000 1234", place(canon.Phone, "+393420001234", false)), "<PHONE_1>")
+	expect(t, "canonical", b.one("342 000 1234", place(scope.KindPhone, "+393420001234", false)), "<PHONE_1>")
 
 	// Found first: the canonical form is the key, and the writing is another.
 	b = newBox(t, scope.Options{})
 	const national, e164 = "342 000 1234", "+393420001234"
-	expect(t, "found", b.one(national, place(canon.Phone, e164, false)), "<PHONE_1>")
-	expect(t, "by its text", b.one("342-000-1234", place(canon.Phone, "", true)), "<PHONE_1>")
+	expect(t, "found", b.one(national, place(scope.KindPhone, e164, false)), "<PHONE_1>")
+	expect(t, "by its text", b.one("342-000-1234", place(scope.KindPhone, "", true)), "<PHONE_1>")
 	var keys []string
 	for _, v := range b.s.Known().Values {
 		if v.AsWritten {
@@ -113,21 +113,21 @@ func TestGivenValues(t *testing.T) {
 	if _, err := b.register(scope.Person{ID: "a", Phones: []string{"+39 (342) 000-1234"}}); err != nil {
 		t.Fatal(err)
 	}
-	expect(t, "declared after", b.one(phone, place(canon.Phone, "", true)), "<PHONE_1>")
+	expect(t, "declared after", b.one(phone, place(scope.KindPhone, "", true)), "<PHONE_1>")
 
 	// Without a canonical form two writings are two values.
 	b = newBox(t, scope.Options{})
-	if one, two := b.one("AB-12", place(canon.IDCode, "", false)), b.one("AB 12", place(canon.IDCode, "", false)); one == two {
+	if one, two := b.one("AB-12", place(scope.KindIDCode, "", false)), b.one("AB 12", place(scope.KindIDCode, "", false)); one == two {
 		t.Error("two writings that nobody vouches for are one token")
 	}
 
 	// An exact scope keeps the writing and does not use the canonical form.
 	b = newBox(t, scope.Options{Restore: canon.Exact})
-	one := b.one(national, place(canon.Phone, e164, false))
-	if two := b.one("342-000-1234", place(canon.Phone, e164, false)); one == two {
+	one := b.one(national, place(scope.KindPhone, e164, false))
+	if two := b.one("342-000-1234", place(scope.KindPhone, e164, false)); one == two {
 		t.Error("an exact scope: two writings are one token")
 	}
-	expect(t, "exact again", b.one(national, place(canon.Phone, "", false)), one)
+	expect(t, "exact again", b.one(national, place(scope.KindPhone, "", false)), one)
 	for _, v := range b.s.Known().Values {
 		if v.Key != national && v.Key != "342-000-1234" {
 			t.Errorf("an exact scope looks for %q", v.Key)
@@ -139,11 +139,11 @@ func TestGivenValues(t *testing.T) {
 // value erases both, in any order of the rows.
 func TestTwoStoredValuesWithOneKey(t *testing.T) {
 	entry := func(n int, shown string) scope.NewEntry {
-		return scope.NewEntry{Kind: canon.Other, Label: "BADGE", Number: n, Key: "ab zq", Shown: shown, AsWritten: true}
+		return scope.NewEntry{Kind: scope.KindOther, Label: "BADGE", Number: n, Key: "ab zq", Shown: shown, AsWritten: true}
 	}
 	rows := []scope.NewEntry{entry(1, "AB Zq"), entry(2, "ab zq")}
 	find := func(text string) scope.Found {
-		return scope.Found{Start: 0, End: len(text), Kind: canon.Other, Label: "BADGE"}
+		return scope.Found{Start: 0, End: len(text), Kind: scope.KindOther, Label: "BADGE"}
 	}
 	for range 2 {
 		slices.Reverse(rows)
@@ -165,7 +165,7 @@ func TestTwoStoredValuesWithOneKey(t *testing.T) {
 			}
 		}
 		// The next lowest takes the place of one that goes.
-		b.apply(scope.Plan{Deleted: scope.Deleted{Entries: []scope.Ref{{Kind: canon.Other, Label: "BADGE", Number: 1}}}})
+		b.apply(scope.Plan{Deleted: scope.Deleted{Entries: []scope.Ref{{Kind: scope.KindOther, Label: "BADGE", Number: 1}}}})
 		expect(t, "the next", b.one("Ab Zq", find), "<BADGE_2>")
 	}
 }
@@ -174,14 +174,14 @@ func TestTwoStoredValuesWithOneKey(t *testing.T) {
 // found by both its keys, also in another scope of the group.
 func TestEraseByEveryKey(t *testing.T) {
 	b := newBox(t, scope.Options{})
-	b.one("342 000 1234", place(canon.Phone, "+393420001234", false))
-	b.one("Ab-12", place(canon.IDCode, "", false))
+	b.one("342 000 1234", place(scope.KindPhone, "+393420001234", false))
+	b.one("Ab-12", place(scope.KindIDCode, "", false))
 	if rep := b.erase(scope.Selector{Values: []scope.Value{{Text: "342.000.1234"}, {Text: "AB-12"}}}); rep.Entries != 2 || len(rep.Unmatched) != 0 {
 		t.Errorf("%d entries erased, unmatched %v", rep.Entries, rep.Unmatched)
 	}
-	b.one("342 000 1234", place(canon.Phone, "+393420001234", false))
+	b.one("342 000 1234", place(scope.KindPhone, "+393420001234", false))
 	other := newBox(t, scope.Options{})
-	other.one("342-000-1234", place(canon.Phone, "", false))
+	other.one("342-000-1234", place(scope.KindPhone, "", false))
 	keys := b.s.Keys(scope.Selector{Values: []scope.Value{{Text: "+39 342 000 1234"}}})
 	for i := range keys {
 		keys[i].Shown = "" // as one mode reads the keys of its own
@@ -190,7 +190,7 @@ func TestEraseByEveryKey(t *testing.T) {
 		t.Errorf("a writing with other signs, as written: %d erased", rep.Entries)
 	}
 	other = newBox(t, scope.Options{})
-	other.one("342 000 1234", place(canon.Phone, "", true))
+	other.one("342 000 1234", place(scope.KindPhone, "", true))
 	if rep := other.erase(scope.Selector{Keys: keys}); rep.Entries != 1 {
 		t.Errorf("the other scope: %d erased, want 1", rep.Entries)
 	}
@@ -200,7 +200,7 @@ func TestEraseByEveryKey(t *testing.T) {
 // another number, whatever was declared.
 func TestNumbersAsTheyStand(t *testing.T) {
 	number := func(text string) scope.Found {
-		return scope.Found{Start: 0, End: len(text), Kind: canon.Other, Label: "BADGE", AsNumber: true, Given: true}
+		return scope.Found{Start: 0, End: len(text), Kind: scope.KindOther, Label: "BADGE", AsNumber: true, Given: true}
 	}
 	for _, two := range [][2]string{{"125", "12.5"}, {"125", "-125"}, {"1e5", "1E+5"}} {
 		for _, order := range [][2]string{two, {two[1], two[0]}} {

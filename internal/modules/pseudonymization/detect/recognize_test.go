@@ -127,7 +127,7 @@ func TestVerdictsWithoutAnAnswer(t *testing.T) {
 func TestPartsAndCanonicalForms(t *testing.T) {
 	d := marking(person("dott. Zelda Quor", title("dott."), given("Zelda"), family("Quor")),
 		verified(of("phone", "012 345 678"), "+44 12"))
-	got, vs, _ := call(t, d, ruled(t, []canon.Kind{"person", canon.Phone}), newVault(), "dott. Zelda Quor, 012 345 678")
+	got, vs, _ := call(t, d, ruled(t, []scope.Kind{"person", scope.KindPhone}), newVault(), "dott. Zelda Quor, 012 345 678")
 	expect(t, "parts", vs[0], got[0], name("Zelda"), name("Quor"), number("012 345 678"))
 	if f := got[0]; len(f) == 3 && (f[0].Family || !f[1].Family || f[2].Canonical != "+44 12") {
 		t.Errorf("family %v %v, canonical %d bytes", f[0].Family, f[1].Family, len(f[2].Canonical))
@@ -138,7 +138,7 @@ func TestPartsAndCanonicalForms(t *testing.T) {
 // the scope does not know as written, takes the token of that form.
 func TestKnownAndCanonical(t *testing.T) {
 	d := marking(verified(of("phone", "012 345 678"), "+4412345678"), verified(of("phone", "(44) 12345678"), "+4412345678"))
-	r := ruled(t, []canon.Kind{canon.Phone})
+	r := ruled(t, []scope.Kind{scope.KindPhone})
 	v := holding(key("phone", "012345678"))
 	got, vs, _ := call(t, d, r, v, "012 345 678")
 	expect(t, "known", vs[0], got[0], number("012 345 678"))
@@ -160,21 +160,21 @@ func TestKnownAndCanonical(t *testing.T) {
 
 // Each kind of the recognizer is a value of that kind.
 func TestEveryKindOfAFinding(t *testing.T) {
-	kinds := []canon.Kind{canon.Address, canon.Place, canon.Email, canon.Phone, canon.Card, canon.BankAccount,
-		canon.IDCode, canon.IdentityDocument, canon.Date, canon.Organization, canon.Account, canon.Secret,
-		canon.NetworkAddress, canon.URL, canon.Coordinates, canon.Vehicle, canon.TaxCode, canon.VAT}
+	kinds := []scope.Kind{scope.KindAddress, scope.KindPlace, scope.KindEmail, scope.KindPhone, scope.KindCard, scope.KindBankAccount,
+		scope.KindIDCode, scope.KindIdentityDocument, scope.KindDate, scope.KindOrganization, scope.KindAccount, scope.KindSecret,
+		scope.KindNetworkAddress, scope.KindURL, scope.KindCoordinates, scope.KindVehicle, scope.KindTaxCode, scope.KindVAT}
 	for _, k := range kinds {
-		view, got, _ := under(t, ruled(t, []canon.Kind{k}), newVault(), "x Zz-99 y", []marked{of(string(k), "Zz-99")})
+		view, got, _ := under(t, ruled(t, []scope.Kind{k}), newVault(), "x Zz-99 y", []marked{of(string(k), "Zz-99")})
 		expect(t, string(k), view, got, want{part: "Zz-99", kind: string(k)})
 	}
 }
 
 // A finding longer than a value may be is divided, never inside a character, and nothing of it is left.
 func TestLongFindings(t *testing.T) {
-	for _, kind := range []canon.Kind{canon.URL, canon.Secret} {
+	for _, kind := range []scope.Kind{scope.KindURL, scope.KindSecret} {
 		long := "a" + strings.Repeat("è/", 600)
 		text := "see " + long + " now"
-		view, got, _ := under(t, ruled(t, []canon.Kind{kind}), newVault(), text, []marked{of(string(kind), long)})
+		view, got, _ := under(t, ruled(t, []scope.Kind{kind}), newVault(), text, []marked{of(string(kind), long)})
 		var whole strings.Builder
 		for _, f := range got {
 			part := view.Text()[f.Start:f.End]
@@ -188,7 +188,7 @@ func TestLongFindings(t *testing.T) {
 			t.Errorf("%s: %d bytes of %d replaced", kind, whole.Len(), len(long))
 		}
 		v := newVault()
-		out, back := protectUnder(t, marking(of(string(kind), long)), ruled(t, []canon.Kind{kind}), v, text)
+		out, back := protectUnder(t, marking(of(string(kind), long)), ruled(t, []scope.Kind{kind}), v, text)
 		if back != text || strings.Contains(out, "è/è") {
 			t.Errorf("%s: protected and restored, %d and %d bytes", kind, len(out), len(back))
 		}
@@ -198,7 +198,7 @@ func TestLongFindings(t *testing.T) {
 // A secret that holds a known value gives way on it, and the rest of it is replaced, signs too.
 func TestKnownValueInASecret(t *testing.T) {
 	v := holding(other("TICKET", "abc123"))
-	view, got, _ := under(t, ruled(t, []canon.Kind{canon.Secret}), v, "key ##abc123!! end", []marked{of("secret", "##abc123!!")})
+	view, got, _ := under(t, ruled(t, []scope.Kind{scope.KindSecret}), v, "key ##abc123!! end", []marked{of("secret", "##abc123!!")})
 	expect(t, "around the known value", view, got, remainder(want{part: "##", kind: "secret"}),
 		labelled("TICKET", "abc123"), remainder(want{part: "!!", kind: "secret"}))
 }
@@ -209,7 +209,7 @@ func TestSpans(t *testing.T) {
 	d := marking(of("phone", "111 222"), verified(of("email", "a@b.it"), "a@b.it"))
 	p := &detect.Pipeline{Recognizer: d}
 	vs := views(t, "al 111 222", "a a@b.it", "niente")
-	r := ruled(t, []canon.Kind{canon.Phone, canon.Email})
+	r := ruled(t, []scope.Kind{scope.KindPhone, scope.KindEmail})
 	spans, err := p.Recognize(context.Background(), "all", vs, detect.Request{Kinds: r.Kinds})
 	if err != nil {
 		t.Fatal(err)
@@ -228,7 +228,7 @@ func TestSpans(t *testing.T) {
 	d = marking(person("Olaf"), of("phone", "333"))
 	p = &detect.Pipeline{Recognizer: d}
 	vs = views(t, "Olaf 333")
-	r = ruled(t, []canon.Kind{"person", canon.Phone})
+	r = ruled(t, []scope.Kind{"person", scope.KindPhone})
 	spans, err = p.Recognize(context.Background(), "all", vs, detect.Request{Kinds: r.Kinds})
 	if err != nil {
 		t.Fatal(err)
@@ -242,9 +242,9 @@ func TestSpans(t *testing.T) {
 func TestViewsThatAreSearched(t *testing.T) {
 	d := marking(of("person", "Olaf"))
 	p := &detect.Pipeline{Recognizer: d}
-	known := scope.Known{Mode: canon.Normalized, Names: []string{canon.Key(canon.Name, canon.Normalized, "Ada")}}
+	known := scope.Known{Mode: canon.Normalized, Names: []string{canon.Form("Ada")}}
 	_, err := p.Recognize(context.Background(), "all", views(t, "hello Olaf said Ada", "Ada and Olaf", "Ada"),
-		detect.Request{Kinds: []canon.Kind{"person"}, Known: known, Searched: 2, Unjudged: 1})
+		detect.Request{Kinds: []scope.Kind{"person"}, Known: known, Searched: 2, Unjudged: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

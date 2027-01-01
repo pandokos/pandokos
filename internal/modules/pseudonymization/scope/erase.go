@@ -25,12 +25,12 @@ func (s *State) Erase(sel Selector) (Plan, EraseReport, error) {
 	// The words taken for a deleted word go with it.
 	gone := map[int]bool{}
 	for ref := range m.entries {
-		if ref.Kind == canon.Name {
+		if ref.Kind == KindName {
 			gone[ref.Number] = true
 		}
 	}
 	for ref, e := range s.entries {
-		if ref.Kind == canon.Name && gone[e.aliasOf] {
+		if ref.Kind == KindName && gone[e.aliasOf] {
 			m.entries[ref] = true
 		}
 	}
@@ -155,7 +155,7 @@ func (s *State) selectValues(values []Value, keys map[Key]bool, m *selected) {
 func (s *State) selectTexts(sel Selector, m *selected) {
 	texts := map[Ref]string{}
 	for ref, e := range s.entries {
-		if ref.Kind == canon.Text && !m.entries[ref] {
+		if ref.Kind == KindText && !m.entries[ref] {
 			texts[ref] = e.key
 		}
 	}
@@ -214,9 +214,9 @@ func (s *State) keysOf(v Value) map[Key]bool {
 
 // keysAs are the keys of a text of which nobody said what it is: as a given value and as written, since the scope may
 // hold it as either; in a scope that keeps its values exact, the writing.
-func keysAs(m canon.Mode, kind canon.Kind, text string) []string {
+func keysAs(m canon.Mode, kind Kind, text string) []string {
 	if m == canon.Exact {
-		if kind == canon.Name {
+		if kind == KindName {
 			text = canon.NFC(text)
 		}
 		return []string{text}
@@ -228,7 +228,7 @@ func keysAs(m canon.Mode, kind canon.Kind, text string) []string {
 func (s *State) knownOf(keys map[Key]bool) Known {
 	k := Known{Mode: s.Options.Restore}
 	for key := range keys {
-		if key.Kind == canon.Name {
+		if key.Kind == KindName {
 			k.Names = append(k.Names, key.Key)
 			continue
 		}
@@ -290,13 +290,13 @@ func Cascade(entries []Ref, takenFor map[int]int, links []Link) Plan {
 	words := map[int]bool{}
 	for _, ref := range entries {
 		gone[ref] = true
-		if ref.Kind == canon.Name {
+		if ref.Kind == KindName {
 			words[ref.Number] = true
 		}
 	}
 	for number, target := range takenFor {
 		if words[target] {
-			gone[Ref{Kind: canon.Name, Number: number}] = true
+			gone[Ref{Kind: KindName, Number: number}] = true
 		}
 	}
 	declared := map[string]map[slot]Ref{}

@@ -27,7 +27,7 @@ import (
 
 // recognized is the direct API with the fake recognizer, whose catalogue was read unless held is false, over a
 // store whose account has a policy of these kinds, none when kinds is nil.
-func recognized(t *testing.T, held bool, kinds []canon.Kind) (*Server, *policied, *personal.Recognizer) {
+func recognized(t *testing.T, held bool, kinds []scope.Kind) (*Server, *policied, *personal.Recognizer) {
 	t.Helper()
 	r := personal.NewRecognizer(t)
 	_, address, _ := strings.Cut(r.Env()[0], "=")
@@ -68,7 +68,7 @@ func TestProtectLanguageAndCountry(t *testing.T) {
 		{"fr", "FR", "fr-FR", "on <DATE_1>"},
 		{"de", "", "de-IT", "on <DATUM_1>"},
 	} {
-		s, f, r := recognized(t, true, []canon.Kind{"date"})
+		s, f, r := recognized(t, true, []scope.Kind{"date"})
 		f.applied.Language, f.applied.Country = "it", "IT"
 		r.Value("date", "3 May 2001")
 		out, err := protecting(s, x.language, x.country, "on 3 May 2001")
@@ -111,13 +111,13 @@ func TestProtectUnusablePolicy(t *testing.T) {
 	t.Parallel()
 	for name, x := range map[string]struct {
 		held   bool
-		kinds  []canon.Kind
+		kinds  []scope.Kind
 		status int
 		code   adminapi.ProblemCode
 	}{
-		"a kind of an earlier release": {true, []canon.Kind{canon.Name}, 409, adminapi.ProblemCodePolicyUnusable},
-		"a national kind, no country":  {true, []canon.Kind{canon.TaxCode}, 409, adminapi.ProblemCodePolicyUnusable},
-		"no catalogue":                 {false, []canon.Kind{canon.Email}, 503, adminapi.ProblemCodeRecognizerUnavailable},
+		"a kind of an earlier release": {true, []scope.Kind{scope.KindName}, 409, adminapi.ProblemCodePolicyUnusable},
+		"a national kind, no country":  {true, []scope.Kind{scope.KindTaxCode}, 409, adminapi.ProblemCodePolicyUnusable},
+		"no catalogue":                 {false, []scope.Kind{scope.KindEmail}, 503, adminapi.ProblemCodeRecognizerUnavailable},
 	} {
 		s, f, r := recognized(t, x.held, x.kinds)
 		_, err := protecting(s, "", "", "a text")
@@ -142,8 +142,8 @@ func TestProtectWithNoPolicy(t *testing.T) {
 	t.Parallel()
 	s, f, r := recognized(t, true, nil)
 	r.Value("email", "new@example.org")
-	f.changed.Apply(scope.Plan{Entries: []scope.NewEntry{{Kind: canon.Email, Number: 7,
-		Key: canon.Key(canon.Email, canon.Normalized, "ada@example.org"), Shown: "ada@example.org"}}})
+	f.changed.Apply(scope.Plan{Entries: []scope.NewEntry{{Kind: scope.KindEmail, Number: 7,
+		Key: canon.Written("ada@example.org"), Shown: "ada@example.org"}}})
 	s.o.Store = reading{f}
 	out, err := protecting(s, "", "", "ada@example.org new@example.org")
 	if err != nil {
@@ -158,7 +158,7 @@ func TestProtectWithNoPolicy(t *testing.T) {
 func TestProtectReplacesAWordLearntInTheCall(t *testing.T) {
 	t.Parallel()
 	for _, not := range []bool{false, true} {
-		s, _, r := recognized(t, true, []canon.Kind{"person"})
+		s, _, r := recognized(t, true, []scope.Kind{"person"})
 		r.Person("Ms Zelda Quor", personal.Part{Text: "Ms", Role: "title"},
 			personal.Part{Text: "Zelda", Role: "given"}, personal.Part{Text: "Quor", Role: "family"})
 		want := "then <NAME_1> left"
@@ -181,7 +181,7 @@ func TestProtectReplacesAWordLearntInTheCall(t *testing.T) {
 // model call are, and what was answered is not asked again.
 func TestProtectLongTexts(t *testing.T) {
 	t.Parallel()
-	s, _, r := recognized(t, true, []canon.Kind{"email"})
+	s, _, r := recognized(t, true, []scope.Kind{"email"})
 	r.Value("email", "ada@example.org")
 	var texts []adminapi.ProtectText
 	for _, word := range []string{"alpha ", "bravo ", "delta "} {
@@ -207,7 +207,7 @@ func TestProtectLongTexts(t *testing.T) {
 func TestProtectTheTenantsPlaceUnlisted(t *testing.T) {
 	t.Parallel()
 	for name, place := range map[string][2]string{"language": {"zz", "IT"}, "country": {"it", "ZZ"}} {
-		s, f, r := recognized(t, true, []canon.Kind{"email"})
+		s, f, r := recognized(t, true, []scope.Kind{"email"})
 		f.applied.Language, f.applied.Country = place[0], place[1]
 		_, err := protecting(s, "", "", "a text")
 		refusedWith(t, name, err, 409, adminapi.ProblemCodePolicyUnusable)
@@ -233,7 +233,7 @@ func (f applying) Write(ctx context.Context, t tenant.ID, name string, meta psst
 // A protect made again asks nothing, although the first one learnt the words of a name.
 func TestProtectMadeAgainAsksNothing(t *testing.T) {
 	t.Parallel()
-	s, f, r := recognized(t, true, []canon.Kind{"person"})
+	s, f, r := recognized(t, true, []scope.Kind{"person"})
 	s.o.Store = applying{reading{f}}
 	r.Person("Zelda Quor", personal.Part{Text: "Zelda", Role: "given"}, personal.Part{Text: "Quor", Role: "family"})
 	request := adminapi.ProtectTextsInput{Tenant: aTenant, Body: adminapi.ProtectRequest{Scope: "c",

@@ -12,6 +12,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
 // The stages that find a value, as Report.Stages counts them.
@@ -113,7 +114,7 @@ func newScanner(views int, rules *policy.Compiled) (Scanned, *scanner) {
 	return s, &scanner{
 		rules: rules,
 		terms: listed(values, givenKey, func(i int, value string) piece {
-			return piece{kind: canon.Other, label: rules.Terms[i].Label, written: value, rank: i, stage: stageTerm,
+			return piece{kind: scope.KindOther, label: rules.Terms[i].Label, written: value, rank: i, stage: stageTerm,
 				given: true}
 		}),
 		allow: listed(rules.Allow, writtenKey, func(int, string) piece { return piece{} }),
@@ -265,7 +266,7 @@ func (f *finding) custom(out []piece, r region, expressions []policy.Expression)
 				from, to = m[0], m[1]
 			}
 			start, end := f.widen(r, r.start+from, r.start+to, maxOtherValue)
-			out = append(out, piece{start: start, end: end, kind: canon.Other, label: e.Label, rank: i, stage: stageCustom})
+			out = append(out, piece{start: start, end: end, kind: scope.KindOther, label: e.Label, rank: i, stage: stageCustom})
 		}
 	}
 	return out

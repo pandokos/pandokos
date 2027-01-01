@@ -68,7 +68,7 @@ func newSearch(known scope.Known) *search {
 		}
 	}
 	for i, v := range known.Values {
-		if v.Ref.Kind == canon.Text {
+		if v.Ref.Kind == scope.KindText {
 			continue // it has the shape of a token, and those are taken first
 		}
 		what := piece{kind: v.Ref.Kind, label: v.Ref.Label, rank: i + 1, given: !v.AsWritten}
@@ -87,7 +87,7 @@ func newSearch(known scope.Known) *search {
 		if !exact {
 			how = viewOf(key, false)
 		}
-		spell(how, 1, key, piece{kind: canon.Name, given: true})
+		spell(how, 1, key, piece{kind: scope.KindName, given: true})
 		s.names[fold(s.nameFolding(), key).s] = true
 	}
 	for how := range s.spelled {
@@ -161,7 +161,7 @@ func (s *search) read(text string, found func(what piece, start, end int)) {
 // spelled finds the values written in text, on the boundaries of words and numbers. The values of a list are all
 // name words, or none is.
 func spelled(list []wanted, text string, view folded, found func(what piece, start, end int)) {
-	name := list[0].what.kind == canon.Name
+	name := list[0].what.kind == scope.KindName
 	for at := 0; at < len(view.s); at++ {
 		if !view.begins(at) {
 			continue

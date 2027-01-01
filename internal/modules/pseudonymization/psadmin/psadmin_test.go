@@ -13,7 +13,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
@@ -80,7 +79,7 @@ func TestWithoutARecognizerNothingIsProtected(t *testing.T) {
 	t.Parallel()
 	var logs bytes.Buffer
 	// A policy that lists a kind needs the recognizer; with no policy only known values are replaced.
-	p := policy.Normalize(policy.Policy{Name: "main", Kinds: []canon.Kind{"person"}})
+	p := policy.Normalize(policy.Policy{Name: "main", Kinds: []scope.Kind{"person"}})
 	f := &policied{applied: psstore.Applied{Source: psstore.SourceDefault, ID: "id", Version: 1, Policy: &p}}
 	_, err := server(f, &logs).ProtectTexts(caller(), adminapi.ProtectTextsInput{Tenant: aTenant,
 		Body: adminapi.ProtectRequest{Scope: "c", Texts: []adminapi.ProtectText{{Text: "Zanzibar"}}}})

@@ -39,14 +39,14 @@ func TestDeclaredNames(t *testing.T) {
 	}
 	// A name found whole is the person's, until two people have declared it.
 	expect(t, "a text", b.found("Mamma di Leo",
-		scope.Found{Start: 0, End: 12, Kind: canon.Name, NameRun: 1}), "<PERSON_1:NAME_2>")
+		scope.Found{Start: 0, End: 12, Kind: scope.KindName, NameRun: 1}), "<PERSON_1:NAME_2>")
 	expect(t, "either order", b.found("De Luca Paolo",
-		scope.Found{Start: 0, End: 7, Kind: canon.Name, NameRun: 1},
-		scope.Found{Start: 8, End: 13, Kind: canon.Name, NameRun: 1}), "<PERSON_3:SURNAME_5 NAME_4>")
+		scope.Found{Start: 0, End: 7, Kind: scope.KindName, NameRun: 1},
+		scope.Found{Start: 8, End: 13, Kind: scope.KindName, NameRun: 1}), "<PERSON_3:SURNAME_5 NAME_4>")
 	b.entries(scope.Person{ID: "c", Names: []scope.Name{{Given: "Paolo", Family: "De Luca"}}})
 	expect(t, "two people", b.found("Paolo De Luca",
-		scope.Found{Start: 0, End: 5, Kind: canon.Name, NameRun: 1},
-		scope.Found{Start: 6, End: 13, Kind: canon.Name, NameRun: 1}), "<NAME_4> <SURNAME_5>")
+		scope.Found{Start: 0, End: 5, Kind: scope.KindName, NameRun: 1},
+		scope.Found{Start: 6, End: 13, Kind: scope.KindName, NameRun: 1}), "<NAME_4> <SURNAME_5>")
 }
 
 // TestDeclaredAgain is T-2784: a person declared again takes the new words, and keeps as their own those they had
@@ -57,22 +57,22 @@ func TestDeclaredAgain(t *testing.T) {
 	b.apply(scope.Plan{
 		People: []scope.NewPerson{{ID: "a", Number: 1}},
 		Entries: []scope.NewEntry{
-			{Kind: canon.Name, Number: 2, Key: "paolo", Shown: "Paolo"},
-			{Kind: canon.Name, Number: 3, Key: "de luca", Shown: "De Luca"},
-			{Kind: canon.Name, Number: 4, Key: "zeno", Shown: "Zeno"},
+			{Kind: scope.KindName, Number: 2, Key: "paolo", Shown: "Paolo"},
+			{Kind: scope.KindName, Number: 3, Key: "de luca", Shown: "De Luca"},
+			{Kind: scope.KindName, Number: 4, Key: "zeno", Shown: "Zeno"},
 		},
 		Links: []scope.Link{
-			{Person: "a", Form: 1, Position: 0, Ref: scope.Ref{Kind: canon.Name, Number: 2}},
-			{Person: "a", Form: 1, Position: 1, Ref: scope.Ref{Kind: canon.Name, Number: 3}},
-			{Person: "a", Form: 2, Position: 0, Ref: scope.Ref{Kind: canon.Name, Number: 4}},
+			{Person: "a", Form: 1, Position: 0, Ref: scope.Ref{Kind: scope.KindName, Number: 2}},
+			{Person: "a", Form: 1, Position: 1, Ref: scope.Ref{Kind: scope.KindName, Number: 3}},
+			{Person: "a", Form: 2, Position: 0, Ref: scope.Ref{Kind: scope.KindName, Number: 4}},
 		},
 	})
 	p := scope.Person{ID: "a", Names: []scope.Name{{Text: "Paolo De Luca"}}}
 	b.entries(p)
 	b.entries(p)
 	expect(t, "the old form is no longer a name", b.found("Paolo De Luca",
-		scope.Found{Start: 0, End: 5, Kind: canon.Name, NameRun: 1},
-		scope.Found{Start: 6, End: 13, Kind: canon.Name, NameRun: 1}), "<NAME_2> <NAME_3>")
+		scope.Found{Start: 0, End: 5, Kind: scope.KindName, NameRun: 1},
+		scope.Found{Start: 6, End: 13, Kind: scope.KindName, NameRun: 1}), "<NAME_2> <NAME_3>")
 	// Zeno is in no name declared now: it is no longer the person's.
 	if rep := b.erase(scope.Selector{People: []string{"a"}}); rep.Entries != 3 {
 		t.Errorf("%d entries erased with the person, want 3", rep.Entries)
@@ -123,7 +123,7 @@ func TestDeclaredWithAPercentEscape(t *testing.T) {
 		t.Errorf("looked for as %+v", v)
 	}
 	find := func(text string) scope.Found {
-		return scope.Found{Start: 0, End: len(text), Kind: canon.Other, Label: "PAGE", Given: true}
+		return scope.Found{Start: 0, End: len(text), Kind: scope.KindOther, Label: "PAGE", Given: true}
 	}
 	expect(t, "found", b.one(page, find), "<PAGE_1>")
 }
@@ -133,7 +133,7 @@ func TestDeclaredWithAPercentEscape(t *testing.T) {
 func TestDeclaredAccountOfV07(t *testing.T) {
 	const account = "IT60 X054 2811 1010"
 	b := newBox(t, scope.Options{})
-	b.apply(scope.Plan{Entries: []scope.NewEntry{{Kind: canon.IBAN, Number: 1, Key: "it60x05428111010", Shown: account}}})
+	b.apply(scope.Plan{Entries: []scope.NewEntry{{Kind: scope.KindIBAN, Number: 1, Key: "it60x05428111010", Shown: account}}})
 	if got := b.entries(scope.Person{ID: "a", IBAN: []string{"it60.x054.2811.1010"}}); len(got) != 0 {
 		t.Errorf("entries %q beside the stored one", got)
 	}
@@ -146,13 +146,13 @@ func TestDeclaredAccountOfV07(t *testing.T) {
 // the person's; the declaration makes the given value beside it when the two are not compared alike.
 func TestDeclaredOverAValueAsWritten(t *testing.T) {
 	const address = "Via Zeta 1, 12"
-	old := scope.NewEntry{Kind: canon.Address, Number: 1, Key: "via zeta 1, 12", Shown: address, AsWritten: true}
+	old := scope.NewEntry{Kind: scope.KindAddress, Number: 1, Key: "via zeta 1, 12", Shown: address, AsWritten: true}
 	b := newBox(t, scope.Options{})
 	b.apply(scope.Plan{Entries: []scope.NewEntry{old}})
 	if got := b.entries(scope.Person{ID: "a", Addresses: []string{address}}); len(got) != 1 {
 		t.Errorf("entries %q, want the given value", got)
 	}
-	expect(t, "the writing keeps its token", b.one(address, place(canon.Address, "", false)), "<ADDRESS_1>")
+	expect(t, "the writing keeps its token", b.one(address, place(scope.KindAddress, "", false)), "<ADDRESS_1>")
 	if rep := b.erase(scope.Selector{People: []string{"a"}}); rep.Entries != 2 {
 		t.Errorf("%d entries erased with the person, want 2", rep.Entries)
 	}

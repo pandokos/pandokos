@@ -76,9 +76,9 @@ func TestLanguageOfTheLabels(t *testing.T) {
 // Every structured kind, and the address, takes the Italian label.
 func TestItalianLabelsOfTheKinds(t *testing.T) {
 	b := newBox(t, options(token.Italian))
-	for kind, label := range map[canon.Kind]string{
-		canon.Address: "INDIRIZZO", canon.Phone: "TELEFONO", canon.TaxCode: "CODICEFISCALE", canon.IBAN: "IBAN",
-		canon.Card: "CARTA", canon.VAT: "PARTITAIVA", canon.Email: "EMAIL",
+	for kind, label := range map[scope.Kind]string{
+		scope.KindAddress: "INDIRIZZO", scope.KindPhone: "TELEFONO", scope.KindTaxCode: "CODICEFISCALE", scope.KindIBAN: "IBAN",
+		scope.KindCard: "CARTA", scope.KindVAT: "PARTITAIVA", scope.KindEmail: "EMAIL",
 	} {
 		const text = "valore 1234567"
 		a := b.protect(input{text: text, spots: []spot{{start: 7, end: len(text), kind: string(kind)}}})

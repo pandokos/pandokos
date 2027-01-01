@@ -68,7 +68,7 @@ func TestFilterSkipsNothingHeld(t *testing.T) {
 			case name:
 				known.Names = append(known.Names, key)
 			default:
-				known.Values = append(known.Values, scope.KnownValue{Ref: scope.Ref{Kind: canon.Other}, Key: key, AsWritten: kept})
+				known.Values = append(known.Values, scope.KnownValue{Ref: scope.Ref{Kind: scope.KindOther}, Key: key, AsWritten: kept})
 			}
 		}
 		text := "<"
@@ -101,7 +101,7 @@ func sameSet(a, b []string) bool {
 
 // TestFilterSkips: a text without the letters of any value, or with them inside a longer word or number, is not searched.
 func TestFilterSkips(t *testing.T) {
-	f := filterOf(scope.Known{Names: []string{"rossi", "al"}, Values: []scope.KnownValue{{Ref: scope.Ref{Kind: canon.Phone}, Key: "3951234567"}}})
+	f := filterOf(scope.Known{Names: []string{"rossi", "al"}, Values: []scope.KnownValue{{Ref: scope.Ref{Kind: scope.KindPhone}, Key: "3951234567"}}})
 	for text, may := range map[string]bool{"<telefono 3337654321>": false, "<nome 5 Bianchi>": false, "<telefono 395 123 4567>": true,
 		"<nome Rossini>": false, "<nome R\u00f3ssini>": true, "<telefono 39512345678>": false,
 		"<telefono +393951234567>": false, "<telefono +39 3951234567>": true, "<name Alto>": false, "<nome5Rossi>": true, "<x%20Rossini>": true,

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psgateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
@@ -60,7 +59,7 @@ func TestBounds(t *testing.T) {
 
 	slow := recognizing(t, nil)
 	slow.sleep = 2 * time.Second
-	refused("time", with(func(p *policy.Policy) { p.Kinds = []canon.Kind{"person"} }), func(o *psgateway.Options) {
+	refused("time", with(func(p *policy.Policy) { p.Kinds = []scope.Kind{"person"} }), func(o *psgateway.Options) {
 		o.Recognizer, o.ProtectTimeout = slow.client(t), 100*time.Millisecond
 	}, call("s", "Ada"), "protection_unavailable")
 }
@@ -80,7 +79,7 @@ func full(t testing.TB) *memStore {
 	state := s.state("full")
 	var plan scope.Plan
 	for i, a := range addresses(0, 9_900) {
-		plan.Entries = append(plan.Entries, scope.NewEntry{Kind: canon.Email, Number: i + 1, Key: a, Shown: a})
+		plan.Entries = append(plan.Entries, scope.NewEntry{Kind: scope.KindEmail, Number: i + 1, Key: a, Shown: a})
 	}
 	state.Apply(plan)
 	s.scopes = map[string]*scope.State{"full": state}
@@ -200,7 +199,7 @@ func reaches(v reflect.Value, part string, seen map[uintptr]bool) bool {
 func TestRecognizerMemory(t *testing.T) {
 	const text = "please write to Ada Verdi about the yellow folder"
 	w := recognizing(t, map[string]string{"Ada Verdi": "person"})
-	s := with(func(p *policy.Policy) { p.Kinds = []canon.Kind{"person"} })
+	s := with(func(p *policy.Policy) { p.Kinds = []scope.Kind{"person"} })
 	g := gatewayOf(t, s, func(o *psgateway.Options) { o.Recognizer = w.client(t) })
 	first := begin(t, g, call("", text)).Texts()[0]
 	again := begin(t, g, call("", text)).Texts()[0]

@@ -13,7 +13,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/authz"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
@@ -243,13 +242,13 @@ func (s *Server) protect(pipeline finder, state *scope.State, labels token.Langu
 }
 
 // kinds is the order of the counts of an answer.
-var kinds = []canon.Kind{canon.Name, canon.Address, canon.Place, canon.Email, canon.Phone, canon.Card, canon.BankAccount,
-	canon.TaxCode, canon.VAT, canon.IdentityDocument, canon.IDCode, canon.Date, canon.Organization, canon.Account,
-	canon.Secret, canon.NetworkAddress, canon.URL, canon.Coordinates, canon.Vehicle, canon.IBAN, canon.Text, canon.Other}
+var kinds = []scope.Kind{scope.KindName, scope.KindAddress, scope.KindPlace, scope.KindEmail, scope.KindPhone, scope.KindCard, scope.KindBankAccount,
+	scope.KindTaxCode, scope.KindVAT, scope.KindIdentityDocument, scope.KindIDCode, scope.KindDate, scope.KindOrganization, scope.KindAccount,
+	scope.KindSecret, scope.KindNetworkAddress, scope.KindURL, scope.KindCoordinates, scope.KindVehicle, scope.KindIBAN, scope.KindText, scope.KindOther}
 
 // counts says for each kind how many distinct values the answer holds that the scope knew, and how many it made.
 func counts(p scope.Plan) []adminapi.ValueCount {
-	known, created := map[canon.Kind]map[scope.Ref]bool{}, map[canon.Kind]int{}
+	known, created := map[scope.Kind]map[scope.Ref]bool{}, map[scope.Kind]int{}
 	for _, ref := range p.Used {
 		if known[ref.Kind] == nil {
 			known[ref.Kind] = map[scope.Ref]bool{}

@@ -14,7 +14,7 @@ func TestSimilarPlaces(t *testing.T) {
 	state := &scope.State{Options: scope.Options{Restore: canon.Normalized, SimilarWords: true}}
 	var p scope.Plan
 	for i, w := range []string{"giovanni", "chiara", "marino", "martino"} {
-		p.Entries = append(p.Entries, scope.NewEntry{Kind: canon.Name, Number: i + 1, Key: w, Shown: w})
+		p.Entries = append(p.Entries, scope.NewEntry{Kind: scope.KindName, Number: i + 1, Key: w, Shown: w})
 	}
 	state.Apply(p)
 	// at gives the place of the first sub of the text.

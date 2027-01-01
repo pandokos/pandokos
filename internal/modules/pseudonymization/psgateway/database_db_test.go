@@ -9,7 +9,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	kernelvault "github.com/pandokos/pandokos/internal/kernel/vault"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psgateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
@@ -47,7 +46,7 @@ func newTables(t *testing.T, content policy.Content) *tables {
 	b := &tables{t: t, ctx: ctx, d: d, id: d.SeedTenant(t, "acme"), admin: over(store.RoleAdmin),
 		gateway: psgateway.Database(over(store.RoleGateway))}
 	if _, err := b.admin.PutPolicy(ctx, b.id, policy.Policy{Name: "standard", Default: true,
-		Kinds: []canon.Kind{canon.Email}, Unreadable: "refuse", Analyse: "all",
+		Kinds: []scope.Kind{scope.KindEmail}, Unreadable: "refuse", Analyse: "all",
 		Content: content, ExemptModels: []string{"openai/m-free"}}, true, nil); err != nil {
 		t.Fatal(err)
 	}

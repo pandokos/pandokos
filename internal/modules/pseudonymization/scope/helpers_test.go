@@ -163,7 +163,7 @@ func (b *box) protect(in ...input) answer {
 		var f []scope.Found
 		for _, s := range x.spots {
 			f = append(f, scope.Found{
-				Start: s.start, End: s.end, Kind: canon.Kind(s.kind), Label: s.label, Written: x.text[s.start:s.end],
+				Start: s.start, End: s.end, Kind: scope.Kind(s.kind), Label: s.label, Written: x.text[s.start:s.end],
 				AsNumber: s.asNumber, Part: s.part, NameRun: s.run, Family: s.family,
 			})
 		}

@@ -33,7 +33,7 @@ func TestStagesOrder(t *testing.T) {
 			known: []value{key("name", "zzyzx")}, text: "vedi Zzyzx", wants: []want{labelled("PROJECT", "Zzyzx")}},
 		{what: "a known value is replaced whatever the kinds", known: []value{key("phone", "3471234567")},
 			text: "al " + phone, wants: []want{number(phone)}},
-		{what: "a kind not listed is not asked", kinds: []canon.Kind{canon.Email},
+		{what: "a kind not listed is not asked", kinds: []scope.Kind{scope.KindEmail},
 			marks: []marked{of("phone", phone), of("email", mail)}, text: phone + " e " + mail, wants: []want{email(mail)}},
 	})
 }

@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
@@ -21,7 +20,7 @@ func (s *State) PersonNumber(id string) int {
 
 // TakenFor is the number of the word whose token the name word of this number takes, 0 for its own.
 func (s *State) TakenFor(number int) int {
-	if e := s.entries[Ref{Kind: canon.Name, Number: number}]; e != nil {
+	if e := s.entries[Ref{Kind: KindName, Number: number}]; e != nil {
 		return e.aliasOf
 	}
 	return 0
@@ -108,7 +107,7 @@ func (k Known) With(more Known) Known {
 // Labels are those of the known values of the kind "other", as often as values have them.
 func (k Known) Labels() (out []string) {
 	for _, v := range k.Values {
-		if v.Ref.Kind == canon.Other {
+		if v.Ref.Kind == KindOther {
 			out = append(out, v.Ref.Label)
 		}
 	}

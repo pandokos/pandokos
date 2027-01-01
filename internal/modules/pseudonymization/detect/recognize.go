@@ -23,7 +23,7 @@ type Analyzer interface {
 
 // Request is what is asked about the texts of a call, besides the texts.
 type Request struct {
-	Kinds []canon.Kind // those of the policy; with none only verdicts are asked
+	Kinds []scope.Kind // those of the policy; with none only verdicts are asked
 	Of    []Pair       // the language and the country of each view; nil says none
 	Known scope.Known  // what the scope holds: where its name words stand, a verdict is asked
 	// A word one slip from a name word of State is asked about too, in the views of a language that Languages says
@@ -194,7 +194,7 @@ func candidates(matches []piece) (out []recognizer.Candidate) {
 	slices.SortFunc(matches, func(a, b piece) int { return cmp.Or(cmp.Compare(a.start, b.start), cmp.Compare(b.end, a.end)) })
 	end := 0
 	for _, m := range matches {
-		if m.kind == canon.Name && m.start >= end && m.end > m.start {
+		if m.kind == scope.KindName && m.start >= end && m.end > m.start {
 			out, end = append(out, recognizer.Candidate{Start: m.start, End: m.end}), m.end
 		}
 	}
@@ -336,7 +336,7 @@ func (a *asking) take(r reading, result recognizer.Result) {
 		if n >= len(result.Verdicts) {
 			break
 		}
-		p := piece{start: c.Start, end: c.End, kind: canon.Name}
+		p := piece{start: c.Start, end: c.End, kind: scope.KindName}
 		switch verdict := result.Verdicts[n]; {
 		case c.Mark == recognizer.Similar:
 			if verdict != recognizer.VerdictNotAName {
@@ -363,7 +363,7 @@ func (a *asking) take(r reading, result recognizer.Result) {
 			if a.mode == canon.Normalized && part.Canonical != "" {
 				said = part.Canonical
 			}
-			key := canon.Key(canon.Name, a.mode, said)
+			key := scope.KeyAs(a.mode, false, canon.NFC(said))
 			if !a.known[key] && len(key) <= maxValue && strings.ContainsFunc(key, letterRune) {
 				a.learnt[key] = true
 			}

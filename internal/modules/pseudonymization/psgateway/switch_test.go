@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psgateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
@@ -35,9 +34,9 @@ func asking(t *testing.T, kinds []string, change ...func(*policy.Policy)) world 
 	t.Helper()
 	r := personal.NewRecognizer(t)
 	s := with(func(p *policy.Policy) {
-		p.Kinds = []canon.Kind{}
+		p.Kinds = []scope.Kind{}
 		for _, k := range kinds {
-			p.Kinds = append(p.Kinds, canon.Kind(k))
+			p.Kinds = append(p.Kinds, scope.Kind(k))
 		}
 		for _, c := range change {
 			c(p)
@@ -51,7 +50,7 @@ func asking(t *testing.T, kinds []string, change ...func(*policy.Policy)) world 
 // alone gives a gateway with no recognizer, whose policy lists no kind.
 func alone(t *testing.T) world {
 	t.Helper()
-	s := with(func(p *policy.Policy) { p.Kinds = []canon.Kind{} })
+	s := with(func(p *policy.Policy) { p.Kinds = []scope.Kind{} })
 	return world{gatewayOf(t, s, nil), nil, s}
 }
 

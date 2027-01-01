@@ -25,7 +25,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/queries"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
@@ -120,9 +119,9 @@ func nearNone(string) bool { return false }
 func findings(v jsontext.View) (out []scope.Found) {
 	at, run := 0, 0
 	for _, part := range strings.Split(v.Text(), sep) {
-		f := scope.Found{Start: at, End: at + len(part), Kind: canon.Name, Written: part}
+		f := scope.Found{Start: at, End: at + len(part), Kind: scope.KindName, Written: part}
 		if len(token.Scan(part, nearNone)) == 1 {
-			f.Kind = canon.Text
+			f.Kind = scope.KindText
 		} else {
 			run++
 			f.NameRun = run
@@ -710,7 +709,7 @@ func (b *bed) insertV07(s *Store, tid tenant.ID, name string, ref scope.Ref, key
 		}
 		q := queries.New(tx)
 		role := ""
-		if ref.Kind == canon.Name {
+		if ref.Kind == scope.KindName {
 			role = "given"
 		}
 		return q.InsertEntries(ctx, queries.InsertEntriesParams{TenantID: uuidOf(tid.String()), ScopeID: scopeID,
@@ -728,7 +727,7 @@ func (b *bed) insertV07(s *Store, tid tenant.ID, name string, ref scope.Ref, key
 }
 
 // value protects a text that is one value of a kind, found by the recognizer with no canonical form.
-func (b *bed) value(s *Store, tid tenant.ID, name string, kind canon.Kind, text string) string {
+func (b *bed) value(s *Store, tid tenant.ID, name string, kind scope.Kind, text string) string {
 	b.t.Helper()
 	view := decode(b.t, text)
 	var repl [][]jsontext.Replacement
@@ -761,13 +760,13 @@ func TestT2794(t *testing.T) {
 	b.protect(s, tid, "contact-1", word())
 	// The key of v0.7 dropped the Italian prefix; an entry of a kind with a canonical form now has another.
 	const stored, national = "+39 342 000 1234", "342 000 1234"
-	b.insertV07(s, tid, "contact-1", scope.Ref{Kind: canon.Phone, Number: 1}, "3420001234", stored)
+	b.insertV07(s, tid, "contact-1", scope.Ref{Kind: scope.KindPhone, Number: 1}, "3420001234", stored)
 
-	again := b.value(s, tid, "contact-1", canon.Phone, "+39.342.000.1234")
+	again := b.value(s, tid, "contact-1", scope.KindPhone, "+39.342.000.1234")
 	if again != "<PHONE_1>" {
 		t.Errorf("the stored value in another writing: %s", again)
 	}
-	other := b.value(s, tid, "contact-1", canon.Phone, national)
+	other := b.value(s, tid, "contact-1", scope.KindPhone, national)
 	if other != "<PHONE_2>" {
 		t.Errorf("a text with the key of v0.7: %s", other)
 	}
@@ -1005,7 +1004,7 @@ func TestCheckOfAMove(t *testing.T) {
 		}
 		return CheckSecrets(dir, tid.String(), open)
 	}
-	b.insertV07(s, tid, "contact-1", scope.Ref{Kind: canon.Phone, Number: 1}, "3420001234", "+39 342 000 1234")
+	b.insertV07(s, tid, "contact-1", scope.Ref{Kind: scope.KindPhone, Number: 1}, "3420001234", "+39 342 000 1234")
 	if n, err := check(); err != nil || n != 3 {
 		t.Errorf("%d entries opened: %v", n, err)
 	}
@@ -1030,7 +1029,7 @@ func TestCheckOfManyTokens(t *testing.T) {
 	b.exec(`ANALYZE pandokos.pseudonymization_entry`)
 	refs := make([]scope.Ref, 2000)
 	for i := range refs {
-		refs[i] = scope.Ref{Kind: canon.Other, Label: "BADGE", Number: i + 1}
+		refs[i] = scope.Ref{Kind: scope.KindOther, Label: "BADGE", Number: i + 1}
 	}
 	start := time.Now()
 	meta, held, err := s.Check(b.ctx, id, "large", refs)

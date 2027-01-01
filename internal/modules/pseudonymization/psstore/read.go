@@ -10,7 +10,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/secret"
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/queries"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
@@ -181,7 +180,7 @@ func (s *Store) build(ctx context.Context, t tenant.ID, r rows) (*loaded, error)
 		entries: make(map[scope.Ref]stored, len(r.entries)), people: make(map[string]queries.UUID, len(r.people))}
 	shapes := make([]entryShape, 0, len(r.entries))
 	for _, e := range r.entries {
-		ref := scope.Ref{Kind: canon.Kind(e.Kind), Label: e.Label, Number: int(e.Number)}
+		ref := scope.Ref{Kind: scope.Kind(e.Kind), Label: e.Label, Number: int(e.Number)}
 		key, shown, asWritten, err := s.open(ctx, t, e.ID.String(), e.KeyVersion, e.Sealed, tokenOf(ref, e.AsNumber, e.Part), mode)
 		if err != nil {
 			return nil, err

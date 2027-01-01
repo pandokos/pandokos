@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
@@ -122,7 +121,7 @@ func TestUnknownTokensRememberedHaveABound(t *testing.T) {
 // of it are kept for the audit, which are those the call issued.
 func TestRestoredTokensRememberedHaveABound(t *testing.T) {
 	const bound, more = 10_000, 3_000
-	s := newSession(map[scope.Ref]scope.Shown{{Kind: canon.Name, Number: 1}: {Text: "Mario"}, {Kind: canon.Name, Number: 2}: {Text: "Rossi"}})
+	s := newSession(map[scope.Ref]scope.Shown{{Kind: scope.KindName, Number: 1}: {Text: "Mario"}, {Kind: scope.KindName, Number: 2}: {Text: "Rossi"}})
 	write := func(from, to int) {
 		var text strings.Builder
 		for i := from; i <= to; i++ {
