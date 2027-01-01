@@ -27,7 +27,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 	"github.com/pandokos/pandokos/test/dbtest"
@@ -75,7 +74,7 @@ func newBed(t testing.TB) *bed {
 
 // store is one instance of the administration role, with a pool of its own.
 func (b *bed) store() *Store {
-	return New(Options{DB: b.d.Open(b.t, store.RoleAdmin), Keys: b.ring, Lists: names.Load(),
+	return New(Options{DB: b.d.Open(b.t, store.RoleAdmin), Keys: b.ring,
 		Logger: slog.New(slog.NewJSONHandler(b.lines, nil))})
 }
 

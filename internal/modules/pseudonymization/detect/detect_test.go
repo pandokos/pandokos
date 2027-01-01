@@ -113,7 +113,7 @@ type vault struct {
 }
 
 func newVault() *vault {
-	return &vault{state: &scope.State{Lists: names.Load()}, shown: map[scope.Ref]scope.Shown{}}
+	return &vault{state: &scope.State{}, shown: map[scope.Ref]scope.Shown{}}
 }
 
 func (v *vault) apply(p scope.Plan) {
@@ -300,7 +300,7 @@ func TestOrder(t *testing.T) {
 
 	// The recognizer is asked once for all the texts, and each finding is in its own.
 	f := marking(t, person("Mario"), person("Luca"))
-	p := &detect.Pipeline{Recognizer: client(t, f.URL, nil), Lists: names.Load()}
+	p := &detect.Pipeline{Recognizer: client(t, f.URL, nil)}
 	// A second request is made for escapes directly before a letter alone (TestEscapeAsWritten).
 	vs := views(t, "sono Mario", `ciao\n Luca`)
 	got := found(t, p, "all", newVault(), vs)
@@ -318,7 +318,7 @@ func TestOrder(t *testing.T) {
 func TestParts(t *testing.T) {
 	v := holding(other("CODE", "12 Alfa"))
 	const text = "consegna in via Roma 12 Alfa grazie"
-	p := &detect.Pipeline{Recognizer: client(t, marking(t, street("via Roma 12")).URL, nil), Lists: names.Load()}
+	p := &detect.Pipeline{Recognizer: client(t, marking(t, street("via Roma 12")).URL, nil)}
 	vs := views(t, text)
 	got := found(t, p, "all", v, vs)
 	check(t, "the known value keeps its span", vs[0], got[0],
@@ -462,7 +462,7 @@ func TestRefusals(t *testing.T) {
 		{"a refused address", client(t, good.URL, func(o *recognizer.Options) { o.Transport = refusing{} }), "recognizer_unavailable"},
 		{"another model", client(t, good.URL, func(o *recognizer.Options) { o.ModelDigest = "sha256:" + strings.Repeat("b", 64) }), "recognizer_unavailable"},
 	} {
-		p := &detect.Pipeline{Recognizer: c.recognizer, Lists: names.Load()}
+		p := &detect.Pipeline{Recognizer: c.recognizer}
 		const text = "sono Mario Zzyzxq"
 		_, err := p.Recognize(context.Background(), detect.Mode("all"), views(t, text))
 		var e *detect.Error
@@ -477,7 +477,7 @@ func TestRefusals(t *testing.T) {
 	// With "known" the recognizer counts no request, and needs not be there.
 	f := marking(t, person("Mario"))
 	for _, r := range []*recognizer.Client{client(t, f.URL, nil), nil} {
-		p := &detect.Pipeline{Recognizer: r, Lists: names.Load()}
+		p := &detect.Pipeline{Recognizer: r}
 		vs := views(t, "sono Mario")
 		got := found(t, p, "known", holding(key("name", "mario")), vs)
 		check(t, "with known", vs[0], got[0], name("Mario"))

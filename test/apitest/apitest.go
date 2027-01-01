@@ -529,7 +529,7 @@ func (b *build) compose(tb testing.TB, o *admin.Options) {
 	if !slices.ContainsFunc(parts, func(p admin.Part) bool { return p.Owner == psadmin.Owner }) {
 		lists := names.Load()
 		parts = append(parts, psadmin.New(psadmin.Options{Logger: base.Logger(), Lists: lists,
-			Store:    psstore.New(psstore.Options{DB: base.DB(), Keys: o.Keyring, Lists: lists, Logger: base.Logger()}),
+			Store:    psstore.New(psstore.Options{DB: base.DB(), Keys: o.Keyring, Logger: base.Logger()}),
 			Upgraded: base.DB().UpgradeCompleted, Catalogues: NewRecognizerCatalogue()}).Part())
 	}
 	o.Base, o.Parts = base, parts

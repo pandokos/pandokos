@@ -17,7 +17,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 	"github.com/pandokos/pandokos/test/dbtest"
@@ -32,7 +31,7 @@ func adminStore(t testing.TB, d *dbtest.Database) *psstore.Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return psstore.New(psstore.Options{DB: db, Keys: ring, Lists: names.Load()})
+	return psstore.New(psstore.Options{DB: db, Keys: ring})
 }
 
 func asPlatform(t testing.TB) context.Context {

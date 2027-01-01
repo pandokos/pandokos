@@ -233,12 +233,23 @@ func (b *box) register(p ...scope.Person) (scope.RegisterReport, error) {
 	return rep, err
 }
 
-// declare registers one person with names given as texts, and gives its number.
+// named is a declared name of these words: a first name and a listed surname as the two parts, each kept whole, and
+// anything else as a text.
+func named(words []string) scope.Name {
+	if len(words) > 1 {
+		if family := strings.Join(words[1:], " "); slices.Contains(listedLast, fold(family)) {
+			return scope.Name{Given: words[0], Family: family}
+		}
+	}
+	return scope.Name{Text: strings.Join(words, " ")}
+}
+
+// declare registers one person, and gives its number.
 func (b *box) declare(id string, fullNames ...string) int {
 	b.t.Helper()
 	p := scope.Person{ID: id}
 	for _, n := range fullNames {
-		p.Names = append(p.Names, scope.Name{Text: n})
+		p.Names = append(p.Names, named(strings.Fields(n)))
 	}
 	rep, err := b.register(p)
 	if err != nil {

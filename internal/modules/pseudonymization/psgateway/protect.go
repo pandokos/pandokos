@@ -228,7 +228,7 @@ func (x *call) rebuild() []string {
 func (x *call) apply(ctx context.Context) (string, error) {
 	if x.c.Scope == "" {
 		// As a scope does by default: a value is known whatever its capitals and spaces.
-		state := &scope.State{Lists: x.g.lists(), Options: scope.Options{Restore: canon.Normalized}}
+		state := &scope.State{Options: scope.Options{Restore: canon.Normalized}}
 		return "", x.compute(ctx, state)
 	}
 	name, hops := x.c.Scope, 0
@@ -310,7 +310,7 @@ func (x *call) write(ctx context.Context, name string) (string, error) {
 // compute gives each value of the texts its token on one state of the scope, which it does not change, and checks
 // what is searched against it.
 func (x *call) compute(ctx context.Context, state *scope.State) error {
-	state.Lists, state.Options.Labels = x.g.lists(), x.rules.Labels
+	state.Options.Labels = x.rules.Labels
 	known := state.Known()
 	found, err := x.find(state, known)
 	if err != nil {
@@ -319,7 +319,7 @@ func (x *call) compute(ctx context.Context, state *scope.State) error {
 	// A value that was found at one place is from now on looked for in every text, as it will be in the next call:
 	// what is found late must not leave in clear where it stands earlier.
 	if len(found.Plan.Entries) > 0 {
-		fresh := &scope.State{Lists: x.g.lists(), Options: state.Options}
+		fresh := &scope.State{Options: state.Options}
 		fresh.Apply(scope.Plan{Entries: found.Plan.Entries})
 		known = known.With(fresh.Known())
 		if found, err = x.find(state, known); err != nil {

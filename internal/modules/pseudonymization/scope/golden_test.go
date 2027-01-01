@@ -106,14 +106,11 @@ func TestGoldenTraces(t *testing.T) {
 				p := scope.Person{ID: x.Caller}
 				for _, f := range x.Forms {
 					// A surname of two words is one word of the model: it is declared as a part that is kept whole.
-					switch {
-					case len(f) == 2:
-						p.Names = append(p.Names, scope.Name{Given: f[0], Family: f[1]})
-					case len(f) == 1 && strings.Contains(f[0], " "):
+					if len(f) == 1 && strings.Contains(f[0], " ") {
 						p.Names = append(p.Names, scope.Name{Given: f[0]})
-					default:
-						p.Names = append(p.Names, scope.Name{Text: strings.Join(f, " ")})
+						continue
 					}
+					p.Names = append(p.Names, named(f))
 				}
 				rep, err := b.register(p)
 				if err != nil || len(rep.People) != 1 || rep.People[0].Number != x.Person {

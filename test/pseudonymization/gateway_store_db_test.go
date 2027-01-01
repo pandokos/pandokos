@@ -15,7 +15,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	kernelvault "github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psgateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
@@ -33,7 +32,7 @@ func overRole(t *testing.T, d *dbtest.Database) func(store.Role) *psstore.Store 
 		if err != nil {
 			t.Fatal(err)
 		}
-		return psstore.New(psstore.Options{DB: db, Keys: ring, Lists: names.Load()})
+		return psstore.New(psstore.Options{DB: db, Keys: ring})
 	}
 }
 

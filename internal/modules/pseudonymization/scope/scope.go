@@ -9,8 +9,6 @@ import (
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/role"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
 
@@ -50,6 +48,15 @@ type Shown struct {
 	AsNumber bool
 }
 
+// Role says whether a word of a name is a first name or a surname.
+type Role uint8
+
+// The two roles. A word that no one said the role of is a first name.
+const (
+	Given Role = iota
+	Family
+)
+
 // Options are those of a scope.
 type Options struct {
 	Restore      canon.Mode
@@ -59,12 +66,11 @@ type Options struct {
 	Labels token.Language
 }
 
-// State is what a scope holds. The zero State with its Lists is an empty scope. It is filled and changed by Apply
+// State is what a scope holds. The zero State is an empty scope. It is filled and changed by Apply
 // alone; every other method leaves what it holds as it is and answers with the change to make. It is the state of
 // one call: it is not for concurrent use.
 type State struct {
 	Options Options
-	Lists   *names.Lists
 
 	entries  map[Ref]*entry
 	index    map[identity]Ref
@@ -72,12 +78,11 @@ type State struct {
 	holders  map[Ref]map[string]struct{}    // the people linked to an entry
 	forms    map[string]map[string]struct{} // the active people who declared a name that is these words
 	counters map[string]int
-	texts    int        // the entries of token-shaped input
-	slips    *slipIndex // the name words, to find those one slip from another; nil until asked
+	texts    int // the entries of token-shaped input
 }
 
 type entry struct {
-	role           role.Role
+	role           Role
 	asNumber, part bool
 	aliasOf        int
 	key, shown     string
@@ -132,7 +137,7 @@ type NewEntry struct {
 	Kind     canon.Kind
 	Label    string
 	Number   int
-	Role     role.Role
+	Role     Role
 	AsNumber bool
 	Part     bool
 	AliasOf  int
@@ -166,7 +171,7 @@ type Deleted struct {
 // RoleChange is a stored word that takes another role.
 type RoleChange struct {
 	Ref  Ref
-	Role role.Role
+	Role Role
 }
 
 // Plan is what a call changes. It is made in this order: what is deleted, then what is new or changes.
@@ -190,14 +195,8 @@ func (p Plan) Changes() bool {
 		len(p.Deleted.Entries)+len(p.Deleted.People)+len(p.Deleted.Links) > 0
 }
 
-// SimilarWord is a word given the token of another: the token of its own number, and the one written for it.
-type SimilarWord struct{ Given, TakenFor string }
-
 // ProtectReport is what protecting reports.
-type ProtectReport struct {
-	SimilarWords []SimilarWord
-	Unknown      []string
-}
+type ProtectReport struct{ Unknown []string }
 
 // Name is a declared name: Text, or Given and Family.
 type Name struct{ Text, Given, Family string }
@@ -294,7 +293,9 @@ type KnownValue struct {
 // kindOrder is the order of the kinds between two values that answer for one span.
 var kindOrder = map[canon.Kind]int{
 	canon.Name: 0, canon.Address: 1, canon.Email: 2, canon.Phone: 3, canon.TaxCode: 4, canon.IBAN: 5, canon.Card: 6,
-	canon.VAT: 7, canon.Text: 8, canon.Other: 9,
+	canon.VAT: 7, canon.Place: 8, canon.BankAccount: 9, canon.IdentityDocument: 10, canon.IDCode: 11, canon.Date: 12,
+	canon.Organization: 13, canon.Account: 14, canon.Secret: 15, canon.NetworkAddress: 16, canon.URL: 17,
+	canon.Coordinates: 18, canon.Vehicle: 19, canon.Text: 20, canon.Other: 21,
 }
 
 func compareRefs(a, b Ref) int {
@@ -310,9 +311,12 @@ func (s *State) Known() Known {
 			k.Names = append(k.Names, e.key)
 		case !e.part:
 			k.Values = append(k.Values, KnownValue{Ref: ref, Key: e.key, AsNumber: e.asNumber})
+			if written, other := s.writtenKey(ref, e); other {
+				k.Values = append(k.Values, KnownValue{Ref: ref, Key: written, AsNumber: e.asNumber})
+			}
 		}
 	}
-	slices.SortFunc(k.Values, func(a, b KnownValue) int { return compareRefs(a.Ref, b.Ref) })
+	slices.SortStableFunc(k.Values, func(a, b KnownValue) int { return compareRefs(a.Ref, b.Ref) })
 	slices.Sort(k.Names)
 	return k
 }
@@ -336,12 +340,14 @@ func keyOf(k canon.Kind, m canon.Mode, written string) string {
 	return key
 }
 
-// listKey is a name word as the lists write it.
-func listKey(key string) string {
-	if !strings.ContainsAny(key, "'\u2019") {
-		return key
+// writtenKey is the key of a value as it is shown, when that is not the key it is kept under: a value kept under the
+// canonical form the recognizer gave is still the value that was written.
+func (s *State) writtenKey(ref Ref, e *entry) (string, bool) {
+	if ref.Kind == canon.Name || ref.Kind == canon.Text || e.part {
+		return "", false
 	}
-	return strings.Join(strings.Fields(strings.NewReplacer("'", " ", "\u2019", " ").Replace(key)), " ")
+	key := keyOf(ref.Kind, s.Options.Restore, e.shown)
+	return key, key != e.key
 }
 
 func identityOf(ref Ref, e *entry) identity {
@@ -406,15 +412,24 @@ func (s *State) delete(d Deleted) {
 		if e == nil {
 			continue
 		}
-		delete(s.index, identityOf(ref, e))
+		s.unindexValue(ref, identityOf(ref, e))
+		if written, other := s.writtenKey(ref, e); other {
+			id := identityOf(ref, e)
+			id.key = written
+			s.unindexValue(ref, id)
+		}
 		delete(s.entries, ref)
 		delete(s.holders, ref)
 		if ref.Kind == canon.Text {
 			s.texts--
 		}
-		if ref.Kind == canon.Name {
-			s.slips = nil
-		}
+	}
+}
+
+// unindexValue forgets that an identity is this entry.
+func (s *State) unindexValue(ref Ref, id identity) {
+	if s.index[id] == ref {
+		delete(s.index, id)
 	}
 }
 
@@ -432,8 +447,12 @@ func (s *State) add(p Plan) {
 		}
 		s.entries[ref], s.index[identityOf(ref, e)] = e, ref
 		s.counters[series(n.Kind, n.Label)] = max(s.counters[series(n.Kind, n.Label)], n.Number)
-		if s.slips != nil && n.Kind == canon.Name {
-			s.slips.add(n.Key, n.Number)
+		if written, other := s.writtenKey(ref, e); other {
+			id := identityOf(ref, e)
+			id.key = written
+			if _, taken := s.index[id]; !taken {
+				s.index[id] = ref
+			}
 		}
 	}
 	for _, id := range p.Removed {

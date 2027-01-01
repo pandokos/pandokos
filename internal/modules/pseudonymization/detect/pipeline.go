@@ -608,7 +608,7 @@ func (p *Pipeline) signed(f *finding, matches, recognized []piece, scored []reco
 		case unicode.IsUpper(first) && m.start > f.regionOf(m.start).letter,
 			m.start > 0 && f.text[m.start-1] == ' ' && ends[m.start-1],
 			m.end < len(f.text) && f.text[m.end] == ' ' && starts[m.end+1],
-			scope.AfterTitle(f.text, m.start),
+			false,
 			at < len(covered) && covered[at][0] < m.end:
 			kept = append(kept, m)
 		default:

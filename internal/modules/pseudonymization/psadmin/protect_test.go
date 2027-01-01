@@ -74,7 +74,7 @@ func emailPolicy(expression string) psstore.Applied {
 func TestThePatternsRunOnce(t *testing.T) {
 	t.Parallel()
 	const mail = "zeta@example.com"
-	changed := &scope.State{Lists: server(nil, &bytes.Buffer{}).lists()}
+	changed := &scope.State{}
 	changed.Apply(scope.Plan{Entries: []scope.NewEntry{{Kind: canon.Email, Number: 7,
 		Key: canon.Key(canon.Email, canon.Normalized, mail), Shown: mail}}})
 	f := &policied{applied: emailPolicy("PR-[0-9]{6}"), changed: changed}
@@ -108,7 +108,6 @@ func TestThePolicyIsReadForTheCaller(t *testing.T) {
 	f := &policied{applied: emailPolicy("PR-[0-9]{6}"), changed: &scope.State{}}
 	var logs bytes.Buffer
 	s := server(f, &logs)
-	f.changed.Lists = s.lists()
 	for _, p := range []authz.Principal{
 		{Kind: authz.KindServiceAccount, ID: account, TenantID: tid},
 		{Kind: authz.KindUser, ID: account, TenantID: tid},

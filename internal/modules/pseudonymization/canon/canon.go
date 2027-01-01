@@ -6,8 +6,6 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
-
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 )
 
 // Kind is the kind of a value.
@@ -25,6 +23,19 @@ const (
 	Address Kind = "address"
 	Other   Kind = "other"
 	Text    Kind = "text"
+
+	Place            Kind = "place"
+	BankAccount      Kind = "bank_account"
+	IdentityDocument Kind = "identity_document"
+	IDCode           Kind = "id_code"
+	Date             Kind = "date"
+	Organization     Kind = "organization"
+	Account          Kind = "account"
+	Secret           Kind = "secret"
+	NetworkAddress   Kind = "network_address"
+	URL              Kind = "url"
+	Coordinates      Kind = "coordinates"
+	Vehicle          Kind = "vehicle"
 )
 
 // Mode says how a scope keeps the written form of a value.
@@ -68,7 +79,7 @@ func Key(k Kind, m Mode, written string) string {
 		return phoneKey(written)
 	case Email:
 		return strings.TrimSpace(Lower(written))
-	case TaxCode, IBAN, Card, VAT:
+	case TaxCode, IBAN, BankAccount, Card, VAT:
 		return strings.Map(func(r rune) rune {
 			if unicode.IsSpace(r) || r == '.' || r == '-' {
 				return -1
@@ -79,6 +90,8 @@ func Key(k Kind, m Mode, written string) string {
 		return strings.Join(strings.FieldsFunc(Lower(written), func(r rune) bool {
 			return unicode.IsSpace(r) || r == ',' || r == '.' || r == ';'
 		}), " ")
+	case Place, IdentityDocument, IDCode, Date, Organization, Account, Secret, NetworkAddress, URL, Coordinates, Vehicle:
+		return strings.Join(strings.Fields(Lower(written)), " ")
 	}
 	return written
 }
@@ -122,7 +135,7 @@ func Shown(k Kind, m Mode, written string) string {
 	if k != Name {
 		return strings.Join(strings.Fields(written), " ")
 	}
-	// A capital at the start, on each word of a particle and its word, and after an apostrophe.
+	// A capital at the start, on each part, and after an apostrophe.
 	capital := true
 	return strings.Map(func(r rune) rune {
 		if capital {
@@ -133,24 +146,23 @@ func Shown(k Kind, m Mode, written string) string {
 	}, Key(k, m, written))
 }
 
-// Words splits a name into its words, as written. A particle, or a part that ends with an apostrophe, belongs to
-// the word that follows it; particles in a row join it together, and at the end they join the word before. A
-// hyphen does not divide.
+// Words splits a name into its words, as written, at white space. A part that ends with an apostrophe belongs to
+// the word that follows it. A hyphen does not divide.
 func Words(name string) []string {
-	var words, held []string
+	var words []string
+	held := ""
 	for _, part := range strings.Fields(name) {
-		held = append(held, part)
-		if names.Particle(Lower(part)) || strings.HasSuffix(part, "'") || strings.HasSuffix(part, "\u2019") {
+		if held != "" {
+			part = held + " " + part
+		}
+		if strings.HasSuffix(part, "'") || strings.HasSuffix(part, "\u2019") {
+			held = part
 			continue
 		}
-		words, held = append(words, strings.Join(held, " ")), nil
+		words, held = append(words, part), ""
 	}
-	if len(held) > 0 {
-		if len(words) > 0 {
-			held = append([]string{words[len(words)-1]}, held...)
-			words = words[:len(words)-1]
-		}
-		words = append(words, strings.Join(held, " "))
+	if held != "" {
+		words = append(words, held)
 	}
 	return words
 }
@@ -175,7 +187,7 @@ func Candidates(k Kind, m Mode, text string) []Candidate {
 		phones(text, func(start, end int, plus bool, digits []byte) {
 			out = append(out, Candidate{Start: start, End: end, Key: nationalKey(plus, string(digits))})
 		})
-	case TaxCode, IBAN, Card, VAT:
+	case TaxCode, IBAN, BankAccount, Card, VAT:
 		groups(text, func(start, end int) {
 			out = append(out, Candidate{Start: start, End: end, Key: Key(k, m, text[start:end])})
 		})
@@ -189,7 +201,7 @@ func Spans(k Kind, text string, yield func(start, end int)) {
 	switch k {
 	case Phone:
 		phones(text, func(start, end int, _ bool, _ []byte) { yield(start, end) })
-	case TaxCode, IBAN, Card, VAT:
+	case TaxCode, IBAN, BankAccount, Card, VAT:
 		groups(text, yield)
 	}
 }

@@ -11,7 +11,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/queries"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/role"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
@@ -101,7 +100,7 @@ func (s *Store) ExportPiece(ctx context.Context, t tenant.ID, scopeID string, af
 		out = make([]Value, len(list))
 		for i, e := range list {
 			out[i] = Value{Ref: scope.Ref{Kind: canon.Kind(e.Kind), Label: e.Label, Number: int(e.Number)},
-				Family: e.Role != nil && roleOf(*e.Role) == role.Family, People: people[e.ID],
+				Family: e.Role != nil && roleOf(*e.Role) == scope.Family, People: people[e.ID],
 				CreatedAt: e.CreatedAt, LastUsed: e.LastUsedOn}
 		}
 		// The record takes the head of the audit log, as every write does.

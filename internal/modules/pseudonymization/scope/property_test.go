@@ -123,7 +123,7 @@ func (p *product) protect(h int, text string, probe []string) {
 }
 
 // stats counts what the histories met, so that they cannot pass by doing nothing.
-type stats struct{ people, similar, erased, typed atomic.Int64 }
+type stats struct{ people, erased, typed atomic.Int64 }
 
 // attack runs one random history of 25 calls, as vault_model.py does.
 func attack(t *testing.T, seed int, count *stats) []call {
@@ -161,7 +161,7 @@ func attack(t *testing.T, seed int, count *stats) []call {
 			}
 			person := scope.Person{ID: caller}
 			for _, f := range forms {
-				person.Names = append(person.Names, scope.Name{Text: strings.Join(f, " ")})
+				person.Names = append(person.Names, named(f))
 			}
 			plan, rep, err := p.box.s.Register([]scope.Person{person})
 			if err != nil || len(rep.People) != 1 || rep.People[0].Number < 1 {
@@ -191,7 +191,6 @@ func attack(t *testing.T, seed int, count *stats) []call {
 		}
 	}
 	for _, x := range p.history {
-		count.similar.Add(int64(len(x.Given)))
 		if strings.Contains(x.Out, "<PERSON_") {
 			count.people.Add(1)
 		}
@@ -219,8 +218,8 @@ func TestInvariants(t *testing.T) {
 		return
 	}
 	for what, n := range map[string]int64{
-		"texts with a person": count.people.Load(), "similar words": count.similar.Load(),
-		"people erased": count.erased.Load(), "typed tokens": count.typed.Load(),
+		"texts with a person": count.people.Load(),
+		"people erased":       count.erased.Load(), "typed tokens": count.typed.Load(),
 	} {
 		if n < 100 {
 			t.Errorf("only %d %s in %d histories", n, what, histories)

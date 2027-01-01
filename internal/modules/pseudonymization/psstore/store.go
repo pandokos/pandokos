@@ -14,7 +14,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/queries"
 )
 
@@ -59,10 +58,8 @@ func (*RetiredError) Error() string { return "psstore: the scope is retired" }
 // Options are what a Store is built from. A process without the worker's retention leaves nothing out; the worker
 // needs DB alone.
 type Options struct {
-	DB   *store.DB
-	Keys *vault.Keyring
-	// Lists are the name lists of the states the store builds; nil loads the built-in ones when the first is built.
-	Lists  *names.Lists
+	DB     *store.DB
+	Keys   *vault.Keyring
 	Logger *slog.Logger // discards when nil
 	// DataKeyTTL is the lifetime of an opened data key in the cache; 5 minutes when zero.
 	DataKeyTTL time.Duration
@@ -73,7 +70,6 @@ type Options struct {
 // Store keeps the vault.
 type Store struct {
 	db       *store.DB
-	lists    *names.Lists
 	log      *slog.Logger
 	lockWait func(context.Context, time.Duration)
 
@@ -95,7 +91,7 @@ func domain() (vault.Domain, error) { return vault.NewDomain("pseudonymization",
 
 // New returns a Store. Without keys it can neither seal nor open, and serves the retention and the settings.
 func New(o Options) *Store {
-	s := &Store{db: o.DB, lists: o.Lists, log: o.Logger, lockWait: o.LockWait}
+	s := &Store{db: o.DB, log: o.Logger, lockWait: o.LockWait}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}

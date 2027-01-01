@@ -197,7 +197,7 @@ func (s *Server) rulesOfTheCaller(ctx context.Context, t tenant.ID) (psstore.App
 // protect computes one call on one state of its scope, whose tokens are written in the language of the labels.
 func (s *Server) protect(state *scope.State, labels token.Language, texts []scope.Text, spans detect.Spans,
 	scanned detect.Scanned) (protection, error) {
-	state.Lists, state.Options.Labels = s.lists(), labels
+	state.Options.Labels = labels
 	p, err := detect.Protect(s.pipeline(), state, texts, spans, scanned, state.Known())
 	if err != nil {
 		return protection{}, err
@@ -242,10 +242,6 @@ func protectAnswer(name string, p protection) *adminapi.ProtectResponse {
 		OrdinaryLeft: p.found.OrdinaryLeft, Allowed: p.found.Allowed}
 	for _, t := range p.texts {
 		out.Texts = append(out.Texts, adminapi.ProtectedText{Text: t})
-	}
-	for _, w := range p.report.SimilarWords {
-		// The token written for the new word is that of the word it is taken for: its own is never shown.
-		out.SimilarWords = append(out.SimilarWords, adminapi.SimilarWord{Given: w.Given, TakenFor: w.TakenFor})
 	}
 	return out
 }

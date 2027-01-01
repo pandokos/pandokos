@@ -24,7 +24,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/gateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psgateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
@@ -82,7 +81,7 @@ func (m *memStore) state(name string) *scope.State {
 	if s := m.scopes[name]; s != nil {
 		return s
 	}
-	return &scope.State{Lists: names.Load(), Options: scope.Options{Restore: canon.Normalized}}
+	return &scope.State{Options: scope.Options{Restore: canon.Normalized}}
 }
 
 func (m *memStore) meta(name string) psstore.Meta {
@@ -161,6 +160,6 @@ func fakeRecognizer(t *testing.T) *recognizer.Client {
 // newProtection is the port a gateway of these suites is given.
 func newProtection(t *testing.T) gateway.Pseudonymizer {
 	t.Helper()
-	return protection.New(psgateway.New(psgateway.Options{Store: &memStore{scopes: map[string]*scope.State{}}, Lists: names.Load(),
+	return protection.New(psgateway.New(psgateway.Options{Store: &memStore{scopes: map[string]*scope.State{}},
 		Recognizer: fakeRecognizer(t), MaxCharacters: maxProtected}))
 }

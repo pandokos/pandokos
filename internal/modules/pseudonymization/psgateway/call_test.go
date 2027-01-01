@@ -11,7 +11,6 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psgateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
@@ -55,7 +54,7 @@ func (v *vaultStore) AppliedPolicy(ctx context.Context, _ tenant.ID, _ string) (
 }
 
 func (v *vaultStore) build(name string) (*scope.State, psstore.Meta) {
-	s := &scope.State{Lists: names.Load(), Options: scope.Options{Restore: canon.Normalized}}
+	s := &scope.State{Options: scope.Options{Restore: canon.Normalized}}
 	for _, p := range v.plans[name] {
 		s.Apply(p)
 	}
@@ -113,7 +112,7 @@ func (v *vaultStore) RecordExemptTraffic(ctx context.Context, _ tenant.ID, _, _,
 }
 
 func over(v *vaultStore, change func(*psgateway.Options)) *psgateway.Gateway {
-	o := psgateway.Options{Store: v, Lists: names.Load()}
+	o := psgateway.Options{Store: v}
 	if change != nil {
 		change(&o)
 	}

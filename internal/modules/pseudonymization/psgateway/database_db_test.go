@@ -10,7 +10,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	kernelvault "github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psgateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
@@ -43,7 +42,7 @@ func newTables(t *testing.T, content policy.Content) *tables {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return psstore.New(psstore.Options{DB: db, Keys: ring, Lists: names.Load()})
+		return psstore.New(psstore.Options{DB: db, Keys: ring})
 	}
 	b := &tables{t: t, ctx: ctx, d: d, id: d.SeedTenant(t, "acme"), admin: over(store.RoleAdmin),
 		gateway: psgateway.Database(over(store.RoleGateway))}

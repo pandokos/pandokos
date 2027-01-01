@@ -56,7 +56,7 @@ func (m *memStore) state(name string) *scope.State {
 	if s := m.scopes[name]; s != nil {
 		return s
 	}
-	return &scope.State{Lists: names.Load(), Options: scope.Options{Restore: canon.Normalized}}
+	return &scope.State{Options: scope.Options{Restore: canon.Normalized}}
 }
 
 func (m *memStore) Read(_ context.Context, _ tenant.ID, name string) (*scope.State, psstore.Meta, error) {
