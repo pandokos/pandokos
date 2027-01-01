@@ -238,7 +238,7 @@ to the text wins (step 4):
 | Level | Where | Refused when |
 |---|---|---|
 | Tenant | `pseudonymization_settings.language`, `.country`; members `language`, `country` of the settings, `null` clears | see below |
-| Direct API | members `language`, `country` of the request of `protect` | `422 validation_failed` naming the member |
+| Direct API | members `language`, `country` of the request of `protect` | `400 invalid_request` naming the member |
 | Model call | headers `X-Pandokos-Language`, `X-Pandokos-Country`, read and removed where `X-Pandokos-Scope` is (`llmgateway/gateway/protect.go:20-25`, `62-63`) | `invalid_request` naming the header; a header given twice is joined and so invalid |
 | Part of a text | `<<pandokos:CODE:protect language=it country=IT>>` … `<<pandokos:CODE:end>>` | `content_not_protectable`, reason `marker`, as a marker without its other one (`psgateway/protect.go:116-150`) |
 
@@ -261,11 +261,11 @@ to the text wins (step 4):
 
 ### 5.4 Policies
 
-- **`kinds` is required.** A policy without it is refused (`422`, member `kinds`); `policy.Normalize` no longer
+- **`kinds` is required.** A policy without it is refused (`400 invalid_request`, member `kinds`); `policy.Normalize` no longer
   reads a missing list as all (`policy/policy.go:62-63`). An empty list is a policy: known values and the tenant's
   expressions and terms.
 - **The names are those of the contract.** `name` and `iban` are unknown kinds like any other misspelling.
-- **Written, a kind is refused** (`422`, member `kinds[i]`) when the catalogue held does not list it, when Pandokos
+- **Written, a kind is refused** (`400 invalid_request`, member `kinds[i]`) when the catalogue held does not list it, when Pandokos
   has no label for it (§5.7), or when it is national (`countries` in the catalogue) and the tenant has no country.
   A national kind that the tenant's country does not have (`vat` for `US`) is accepted: there is nothing to find,
   and the catalogue says so (decision B of step 6).
@@ -693,7 +693,7 @@ The tests of 17.1 (T-2714 to T-2744) move with their directory and keep their ID
 
 | ID | Test |
 |---|---|
-| T-R277 | **Kept out.** None of `recognizer2`, `test/recognizer2`, `internal/modules/pseudonymization/{names,pattern,rules,role}` exists; no tracked file under `internal/modules/pseudonymization/` or `cmd/` is a list (`.txt`, `.tsv`, `.csv`, `.jsonl`); in the module only `migrations` embeds files; every regular expression compiled in the module's code that is not a test is on a list of five (`policy/validate.go` three shapes of names, `policy/compile.go` the tenant's own, `psgateway/gateway.go` the name of a scope), and a sixth is a conscious act; no product file names `/v1/analyze`; `canon` is the exception of §4, named with the sprint that ends it |
+| T-R277 | **Kept out.** None of `recognizer2`, `test/recognizer2`, `internal/modules/pseudonymization/{names,pattern,rules,role}` exists; no tracked file under `internal/modules/pseudonymization/` or `cmd/` is a list (`.txt`, `.tsv`, `.csv`, `.jsonl`); in the module only `migrations` embeds files; every regular expression compiled in the module's code that is not a test is on a list of twelve expressions: five of detection's own use and seven that check the shape of the recognizer's answers; one more is a conscious act; no product file names `/v1/analyze`; `canon` is the exception of §4, named with the sprint that ends it |
 | T-R278 | Deploy: 1,000 MB in Compose and chart; no variable of the old server named; the job, the targets and the tag have no `2`; T-R266 and the supply-chain tests pass with the paths as they are |
 | T-R279 | One list of kinds: the enum of the OpenAPI document, the rows of `token`, the two checks of migration 0056 and the kinds the modules of `recognizer/` declare are the same nineteen |
 | T-R274 to T-R276 | Moved to the new paths |
