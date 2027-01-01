@@ -430,6 +430,12 @@ same way, so this keeps what it did.
   it read. `firstValue` (`:401-408`) stays, with the stages that are left: known values, expressions, terms.
 - **What is lost against v0.7**, and is **M-5**: the name of a person that nobody declared, inside the name of a tool
   or of a member, reaches the provider. v0.7 refused the Italian ones with its lists.
+- **The name of a participant** (`messages[].name`) is an identifier too, but what it holds is usually a person. It is
+  sent with the kept parts, and there a finding refuses when a rule verified it or when it is a `person`; an
+  unverified one of another kind does not, since participants are often numbers. A call has few of them, so the
+  reason against asking about tool names does not hold. A policy that allows a name lets it pass, as everywhere.
+  *Added on 2027-01-01, while building: without it the name of an undeclared person reached the provider in the one
+  field made for it, where v0.7 refused.*
 - A tenant that puts such names there writes a term or an expression in its policy: they run there as before.
 - **A known name word in an identifier refuses, and no verdict is asked.** Measured: on a known word inside an
   identifier the verdict is `name` 48 times in 48, and also 12 times in 12 where the word is an ordinary one
