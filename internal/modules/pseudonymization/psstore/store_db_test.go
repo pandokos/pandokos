@@ -687,29 +687,6 @@ func TestBoundToItsRowScopeAndTenant(t *testing.T) {
 	}
 }
 
-// value protects a text that is one value of a kind, found by the recognizer with no canonical form.
-func (b *bed) value(s *Store, tid tenant.ID, name string, kind scope.Kind, text string) string {
-	b.t.Helper()
-	view := decode(b.t, text)
-	var repl [][]jsontext.Replacement
-	_, meta, err := s.Read(b.ctx, tid, name)
-	if err != nil {
-		b.t.Fatalf("read: %v", err)
-	}
-	_, _, err = s.Write(b.ctx, tid, name, meta, true, func(st *scope.State, _ Meta) (p scope.Plan, err error) {
-		repl, p, _, err = st.Protect([]scope.Text{{View: view}}, [][]scope.Found{{{Start: 0, End: len(text), Kind: kind, Written: text}}})
-		return p, err
-	}, nil)
-	if err != nil {
-		b.t.Fatalf("write: %v", err)
-	}
-	out, err := view.Rewrite(repl[0])
-	if err != nil {
-		b.t.Fatalf("rewrite: %v", err)
-	}
-	return out
-}
-
 // TestT2794 is T-2794: two calls at once that store one value give one row.
 func TestT2794(t *testing.T) {
 	t.Parallel()
