@@ -78,7 +78,7 @@ func protectedCallKeys() []keyDef {
 			setInt(func(c *Config) *int { return &g(c).MaxCharacters })),
 		serveDef(gatewayPrefix+"max_new_values", "integer", "2000", "Most new values that one call adds to a scope, 1 to 10000",
 			setInt(func(c *Config) *int { return &g(c).MaxNewValues })),
-		serveDef(gatewayPrefix+"recognizer_concurrency", "integer", "2", "Most requests of protected calls at the recognizer at once, 1 to 64",
+		serveDef(gatewayPrefix+"recognizer_concurrency", "integer", "2", "Most requests at the recognizer at once, of protected calls and of the direct API, 1 to 64",
 			setInt(func(c *Config) *int { return &g(c).RecognizerConcurrency })),
 		serveDef(gatewayPrefix+"recognizer_cache", "integer", "67108864", "Memory in bytes for the answers of the recognizer about texts already read, 1048576 to 1073741824",
 			setInt(func(c *Config) *int { return &g(c).RecognizerCache })),

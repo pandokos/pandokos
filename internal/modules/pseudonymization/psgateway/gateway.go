@@ -23,6 +23,9 @@ const (
 type Options struct {
 	Store      Store
 	Recognizer *recognizer.Client // nil: none is configured
+	// Asks, when given, is how Recognizer is asked, shared with the rest of the process; Concurrency, CacheBytes,
+	// CacheAge and Counted are then its own.
+	Asks *Recognizer
 	// MaxCharacters bounds the analysed characters of one call, MaxNewValues the values that one call adds to a
 	// scope, and ProtectTimeout the time of Begin.
 	MaxCharacters, MaxNewValues int
@@ -73,11 +76,15 @@ func New(o Options) *Gateway {
 	if o.Recognizer != nil {
 		catalogue = o.Recognizer.Catalogue
 	}
+	// The options are not kept: the client holds, in the buffers of its connections, the texts last sent.
+	asks := o.Asks
+	if asks == nil {
+		asks = NewRecognizer(RecognizerOptions{Client: o.Recognizer, Concurrency: o.Concurrency,
+			CacheBytes: o.CacheBytes, MaxAge: o.CacheAge, Counted: o.Counted})
+	}
 	return &Gateway{
 		store: o.Store, catalogue: catalogue,
-		// The options are not kept: the client holds, in the buffers of its connections, the texts last sent.
-		recognizer: NewRecognizer(RecognizerOptions{Client: o.Recognizer, Concurrency: o.Concurrency,
-			CacheBytes: o.CacheBytes, MaxAge: o.CacheAge, Counted: o.Counted}),
+		recognizer:     asks,
 		policies:       policies{store: o.Store, age: o.PolicyTTL, now: time.Now, entries: map[accountKey]known{}},
 		maxCharacters:  o.MaxCharacters,
 		maxNewValues:   o.MaxNewValues,

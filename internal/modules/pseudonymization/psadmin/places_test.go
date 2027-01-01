@@ -18,6 +18,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psgateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
@@ -46,7 +47,8 @@ func recognized(t *testing.T, held bool, kinds []canon.Kind) (*Server, *policied
 		p := policy.Normalize(policy.Policy{Name: "main", Kinds: kinds})
 		f.applied = psstore.Applied{Source: psstore.SourceDefault, ID: "id", Version: 1, Policy: &p}
 	}
-	s := New(Options{Logger: slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)), Store: f, Recognizer: client,
+	s := New(Options{Logger: slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)), Store: f,
+		Recognizer: psgateway.NewRecognizer(psgateway.RecognizerOptions{Client: client}),
 		Catalogues: client, Upgraded: func(context.Context, int) (bool, error) { return true, nil },
 		Record: func(context.Context, store.Tx, tenant.ID, audit.Event) error { return nil }})
 	return s, f, r

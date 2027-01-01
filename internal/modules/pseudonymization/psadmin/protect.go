@@ -96,6 +96,7 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 		var scanned detect.Scanned
 		asked := false
 		var out protection
+		pipeline := s.pipeline(t)
 		name := in.Body.Scope
 		err = again(func() error {
 			state, meta, err := s.o.Store.Read(ctx, t, name)
@@ -107,7 +108,6 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 			}
 			// The recognizer is asked once, whatever is computed again.
 			if !asked {
-				pipeline := s.pipeline()
 				// What the texts and the rules give alone is found once too, and under no lock of the scope. A call
 				// that would be too much to scan is refused before the recognizer is asked.
 				if scanned, err = pipeline.Scan(views, rules); err != nil {
@@ -125,7 +125,7 @@ func (s *Server) ProtectTexts(ctx context.Context, in adminapi.ProtectTextsInput
 				if err := meta.Retired(); err != nil {
 					return scope.Plan{}, err
 				}
-				out, err = s.protect(state, token.Language(pair.Language), texts, spans, scanned)
+				out, err = s.protect(pipeline, state, token.Language(pair.Language), texts, spans, scanned)
 				return out.plan, err
 			}
 			p, err := compute(state, meta)
@@ -218,10 +218,10 @@ func (s *Server) placed(ctx context.Context, applied psstore.Applied, rules *pol
 }
 
 // protect computes one call on one state of its scope, whose tokens are written in the language of the labels.
-func (s *Server) protect(state *scope.State, labels token.Language, texts []scope.Text, spans detect.Spans,
+func (s *Server) protect(pipeline finder, state *scope.State, labels token.Language, texts []scope.Text, spans detect.Spans,
 	scanned detect.Scanned) (protection, error) {
 	state.Options.Labels = labels
-	p, err := detect.Protect(s.pipeline(), state, texts, spans, scanned, state.Known())
+	p, err := detect.Protect(pipeline, state, texts, spans, scanned, state.Known())
 	if err != nil {
 		return protection{}, err
 	}
