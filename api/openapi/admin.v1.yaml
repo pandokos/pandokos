@@ -11518,11 +11518,12 @@ components:
     PseudonymizationCatalogue:
       type: object
       additionalProperties: false
-      required: [recognizer, languages, countries, kinds]
+      required: [recognizer, languages, similar_languages, countries, kinds]
       properties:
         recognizer: {$ref: '#/components/schemas/PseudonymizationRecognizerState'}
         digest: {type: string, description: 'The identity of the recognizer; absent when none was read.'}
         languages: {type: array, items: {type: string}}
+        similar_languages: {type: array, items: {type: string}, description: 'The languages among those in which a scope with similar words on has words that look like a known one judged.'}
         countries: {type: array, items: {type: string}}
         kinds: {type: array, items: {$ref: '#/components/schemas/PseudonymizationCatalogueKind'}}
     PseudonymizationCatalogueKind:

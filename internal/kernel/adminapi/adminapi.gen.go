@@ -8006,13 +8006,15 @@ func (v *PseudonymizationBindingList) Validate() []FieldError {
 type PseudonymizationCatalogue struct {
 	Recognizer PseudonymizationRecognizerState `json:"recognizer"`
 	// The identity of the recognizer; absent when none was read.
-	Digest    string                          `json:"digest,omitempty"`
-	Languages []string                        `json:"languages"`
-	Countries []string                        `json:"countries"`
-	Kinds     []PseudonymizationCatalogueKind `json:"kinds"`
+	Digest    string   `json:"digest,omitempty"`
+	Languages []string `json:"languages"`
+	// The languages among those in which a scope with similar words on has words that look like a known one judged.
+	SimilarLanguages []string                        `json:"similar_languages"`
+	Countries        []string                        `json:"countries"`
+	Kinds            []PseudonymizationCatalogueKind `json:"kinds"`
 }
 
-var requiredPseudonymizationCatalogue = []string{"recognizer", "languages", "countries", "kinds"}
+var requiredPseudonymizationCatalogue = []string{"recognizer", "languages", "similar_languages", "countries", "kinds"}
 
 var nestedPseudonymizationCatalogue = []nestedSpec{{Name: "kinds", Many: true, Required: requiredPseudonymizationCatalogueKind, Nested: nestedPseudonymizationCatalogueKind}}
 

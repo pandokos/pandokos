@@ -276,5 +276,8 @@ func protectAnswer(name string, p protection) *adminapi.ProtectResponse {
 	for _, t := range p.texts {
 		out.Texts = append(out.Texts, adminapi.ProtectedText{Text: t})
 	}
+	for _, w := range p.report.SimilarWords {
+		out.SimilarWords = append(out.SimilarWords, adminapi.SimilarWord{Given: w.Given, TakenFor: w.TakenFor})
+	}
 	return out
 }

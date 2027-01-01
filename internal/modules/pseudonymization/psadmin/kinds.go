@@ -44,7 +44,7 @@ func (s *Server) GetPseudonymizationKinds(ctx context.Context, in adminapi.GetPs
 		inst, c := s.installation()
 		out := &adminapi.PseudonymizationCatalogue{Recognizer: adminapi.PseudonymizationRecognizerStateNotConfigured,
 			Digest: c.Digest, Languages: nonNil(slices.Sorted(maps.Keys(c.Languages))), Countries: nonNil(c.Countries),
-			Kinds: []adminapi.PseudonymizationCatalogueKind{}}
+			SimilarLanguages: []string{}, Kinds: []adminapi.PseudonymizationCatalogueKind{}}
 		switch {
 		case !inst.Configured:
 			return out, nil
@@ -53,6 +53,11 @@ func (s *Server) GetPseudonymizationKinds(ctx context.Context, in adminapi.GetPs
 			return out, nil
 		}
 		out.Recognizer = adminapi.PseudonymizationRecognizerStateAvailable
+		for _, l := range out.Languages {
+			if c.Languages[l].Similar {
+				out.SimilarLanguages = append(out.SimilarLanguages, l)
+			}
+		}
 		settings, err := s.o.Store.Settings(ctx, t)
 		if err != nil {
 			return nil, err

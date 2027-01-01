@@ -62,10 +62,10 @@ func TestTheAnswerOfJudgedWords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Texts[0].Text != "una rosa per <SURNAME_4>" || got.OrdinaryLeft != 1 {
+	if got.Texts[0].Text != "una rosa per <COGNOME_4>" || got.OrdinaryLeft != 1 {
 		t.Errorf("sent %q, %d left", got.Texts[0].Text, got.OrdinaryLeft)
 	}
-	if want := []adminapi.SimilarWord{{Given: "<NAME_5>", TakenFor: "<SURNAME_4>"}}; !slices.Equal(got.SimilarWords, want) {
+	if want := []adminapi.SimilarWord{{Given: "<NOME_5>", TakenFor: "<COGNOME_4>"}}; !slices.Equal(got.SimilarWords, want) {
 		t.Errorf("similar words %+v", got.SimilarWords)
 	}
 	if !slices.Equal(r.Marked(), []personal.Marked{{Word: "rosa", Mark: "known"}, {Word: "Barbier", Mark: "similar"}}) {
