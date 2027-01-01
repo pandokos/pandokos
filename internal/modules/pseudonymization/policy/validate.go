@@ -93,8 +93,6 @@ func Validate(p Policy) []Fault {
 		f.add("description", fmt.Sprintf("is longer than %d characters", maxDescription))
 	}
 	f.kinds(p.Kinds)
-	f.oneOf("ordinary_words", p.OrdinaryWords, secondSign, always)
-	f.oneOf("labels", string(p.Labels), string(token.English), string(token.Italian))
 	f.oneOf("unreadable", p.Unreadable, refuse, allow)
 	f.oneOf("analyse", p.Analyse, all, marked)
 	f.count("exempt_models", len(p.ExemptModels), maxModels)
@@ -116,19 +114,24 @@ func Validate(p Policy) []Fault {
 	return f
 }
 
-func (f *faultList) kinds(kinds []canon.Kind) {
-	all := make([]string, len(AllKinds))
-	for i, k := range AllKinds {
-		all[i] = string(k)
+// kinds checks a sorted list: it is there, holds the kinds a policy can list, and each once.
+func (f *faultList) kinds(listed []canon.Kind) {
+	if listed == nil {
+		f.add("kinds", "is required")
+		return
 	}
-	for _, k := range kinds {
-		if !slices.Contains(AllKinds, k) {
-			f.oneOf("kinds", string(k), all...)
+	for _, k := range listed {
+		if !Known(k) {
+			names := make([]string, len(kinds))
+			for i, k := range kinds {
+				names[i] = string(k)
+			}
+			f.oneOf("kinds", string(k), names...)
 			return
 		}
 	}
-	if slices.Contains(kinds, canon.Address) && !slices.Contains(kinds, canon.Name) {
-		f.add("kinds", "address needs name")
+	if len(slices.Compact(slices.Clone(listed))) != len(listed) {
+		f.add("kinds", "holds a kind twice")
 	}
 }
 

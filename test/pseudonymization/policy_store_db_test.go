@@ -119,7 +119,7 @@ func (p *policyStore) weakening(t testing.TB, what string, change func(record ps
 }
 
 func named(name string, mutate ...func(*policy.Policy)) policy.Policy {
-	p := policy.Policy{Name: name, ScopeRequired: true}
+	p := policy.Policy{Name: name, Kinds: []canon.Kind{}, ScopeRequired: true}
 	for _, m := range mutate {
 		m(&p)
 	}
@@ -137,7 +137,7 @@ func withTerms(values ...string) func(*policy.Policy) {
 }
 
 // T-1995 and the store of the policies: a put creates and replaces, a repeat writes nothing, a content is kept in its
-// order and given only when asked, the kinds left out and the empty list stay apart, the limit and the deletion.
+// order and given only when asked, an empty list of kinds stays one, the limit and the deletion.
 func TestPolicyStore(t *testing.T) {
 	t.Parallel()
 	p := newPolicyStore(t)
@@ -175,7 +175,7 @@ func TestPolicyStore(t *testing.T) {
 	row := p.row(t, "standard")
 	if row.Counts != (psstore.Counts{Patterns: 1, Terms: 2, Allow: 1}) || row.Version != 2 || row.ContentLost || row.BoundAccounts != 0 ||
 		len(row.Policy.Content.Terms)+len(row.Policy.Content.Patterns)+len(row.Policy.Content.Allow) != 0 ||
-		!slices.Equal(row.Policy.Kinds, policy.AllKinds) || row.Policy.Labels != "en" || row.CreatedAt.IsZero() {
+		len(row.Policy.Kinds) != 0 || row.Policy.Labels != "en" || row.CreatedAt.IsZero() {
 		t.Errorf("the row without its content: counts %v, version %d, %d kinds", row.Counts, row.Version, len(row.Policy.Kinds))
 	}
 	whole, err := p.s.Policy(p.ctx, p.id, "standard", true)
@@ -184,7 +184,7 @@ func TestPolicyStore(t *testing.T) {
 		t.Fatalf("the content: %v", err)
 	}
 
-	// An empty list of kinds is none, a list left out all of them.
+	// An empty list of kinds is none.
 	p.put(t, named("known-only", only()), false)
 	if got := p.row(t, "known-only").Policy.Kinds; got == nil || len(got) != 0 {
 		t.Errorf("an empty list of kinds reads as %v", got)
@@ -252,14 +252,13 @@ func TestPolicyDefaultMoves(t *testing.T) {
 			return err
 		}
 	}
-	// From nothing: a default without names protects less than no policy.
-	p.weakening(t, "a first default without names", put(named("mail", asDefault, only(canon.Email))), "kinds")
-	p.put(t, named("strict", asDefault), false)
+	strict := only(canon.Email, "person")
+	p.put(t, named("strict", asDefault, strict), false)
 	p.weakening(t, "a weaker default", put(named("mail", asDefault, only(canon.Email))), "kinds")
 	// Not a default: it protects nobody, and is written with no other permission.
 	p.put(t, named("mail", only(canon.Email)), false)
 	p.weakening(t, "an existing weaker policy made the default", put(named("mail", asDefault, only(canon.Email))), "kinds")
-	p.weakening(t, "the default taken away", put(named("strict")), "removed", "kinds")
+	p.weakening(t, "the default taken away", put(named("strict", strict)), "removed", "kinds")
 	p.weakening(t, "the default deleted", func(record psstore.Record) error {
 		_, err := p.s.DeletePolicy(p.ctx, p.id, "strict", false, record)
 		return err
@@ -275,7 +274,7 @@ func TestPolicyDefaultMoves(t *testing.T) {
 	if p.row(t, "strict").Policy.Default || p.row(t, "strict").Version != 2 || !p.row(t, "mail").Policy.Default {
 		t.Error("the default did not move")
 	}
-	if c := p.put(t, named("strict", asDefault), false); len(c.Weakened) != 0 || c.DefaultMovedFrom != "mail" {
+	if c := p.put(t, named("strict", asDefault, strict), false); len(c.Weakened) != 0 || c.DefaultMovedFrom != "mail" {
 		t.Errorf("move the default back: weakened %v", c.Weakened)
 	}
 	if c, err := p.s.DeletePolicy(p.ctx, p.id, "strict", true, nil); err != nil || !slices.Equal(c.Weakened, []string{"removed", "kinds"}) {
@@ -312,8 +311,8 @@ func TestPolicyBindingStore(t *testing.T) {
 	if a := p.applied(t, free); a.Source != "none" || a.Policy != nil || a.ID != "" {
 		t.Errorf("with no policy: %s", a.Source)
 	}
-	p.put(t, named("strict", asDefault, withTerms("Aurora")), false)
-	p.put(t, named("second"), false)
+	p.put(t, named("strict", asDefault, only("person"), withTerms("Aurora")), false)
+	p.put(t, named("second", only("person")), false)
 	c := p.bind(t, bound, psstore.Target{Policy: "second"}, true)
 	if !c.Changed || c.From != "default:strict" || c.To != "policy:second" || !slices.Equal(c.Weakened, []string{"terms"}) ||
 		c.Before == nil || c.Before.Name != "strict" || c.After == nil || c.After.Name != "second" {
@@ -379,7 +378,7 @@ func TestPolicyBindingStore(t *testing.T) {
 	if _, err := p.s.AppliedPolicy(p.ctx, p.id, "not-an-identifier"); err == nil {
 		t.Error("a text that is no identifier is given a policy")
 	}
-	p.put(t, named("stricter", withTerms("Aurora", "Boreale")), false)
+	p.put(t, named("stricter", only("person"), withTerms("Aurora", "Boreale")), false)
 	p.bind(t, free, psstore.Target{Policy: "stricter"}, false)
 	p.weakening(t, "a binding cleared to a weaker default", func(record psstore.Record) error {
 		_, err := p.s.SetBinding(p.ctx, p.id, free, psstore.Target{}, false, record)
@@ -400,11 +399,13 @@ func TestPolicyChangesDoNotCross(t *testing.T) {
 	p.put(t, named("strict", asDefault), false)
 	p.bind(t, account, psstore.Target{Exempt: true}, true)
 
-	// The default moves to a policy that protects less than an exemption, and the transaction is not yet committed.
+	allowing := func(x *policy.Policy) { x.Content.Allow = []string{"Studio Esempio"} }
+	// The default moves to a policy that protects less than an exemption, by what it allows, and the transaction is not
+	// yet committed.
 	inside, release := make(chan struct{}), make(chan struct{})
 	moved := make(chan error, 1)
 	go func() {
-		_, err := p.s.PutPolicy(p.ctx, p.id, named("mail", asDefault, only(canon.Email)), true,
+		_, err := p.s.PutPolicy(p.ctx, p.id, named("mail", asDefault, only(canon.Email), allowing), true,
 			func(context.Context, store.Tx, psstore.Change) error { close(inside); <-release; return nil })
 		moved <- err
 	}()
@@ -429,8 +430,8 @@ func TestPolicyChangesDoNotCross(t *testing.T) {
 		t.Fatalf("move the default: %v", err)
 	}
 	var weak *psstore.WeakeningError
-	if err := <-cleared; !errors.As(err, &weak) || !slices.Equal(weak.Words, []string{"kinds"}) {
-		t.Errorf("clear the exemption after the move: %v, want a weakening of the kinds", err)
+	if err := <-cleared; !errors.As(err, &weak) || !slices.Equal(weak.Words, []string{"allow"}) {
+		t.Errorf("clear the exemption after the move: %v, want a weakening of the allow list", err)
 	}
 }
 
@@ -502,8 +503,8 @@ func TestPolicyUnreadableContent(t *testing.T) {
 			t.Parallel()
 			p := newPolicyStore(t)
 			bound, free := p.account(t, "bound"), p.account(t, "free")
-			p.put(t, named("broken", withTerms("Aurora")), false)
-			p.put(t, named("sound", withTerms("Aurora")), false)
+			p.put(t, named("broken", only("person"), withTerms("Aurora")), false)
+			p.put(t, named("sound", only("person"), withTerms("Aurora")), false)
 			p.bind(t, bound, psstore.Target{Policy: "broken"}, true)
 			p.d.SuperExecReplica(t, "spoil", `UPDATE pandokos.pseudonymization_policy SET `+spoil+` WHERE name = 'broken'`)
 			binding := func(account string, to psstore.Target) func(psstore.Record) error {
@@ -521,13 +522,13 @@ func TestPolicyUnreadableContent(t *testing.T) {
 			p.weakening(t, "a binding from it", binding(bound, psstore.Target{Policy: "sound"}), "content_unknown")
 			p.weakening(t, "a binding cleared from it", binding(bound, psstore.Target{}), "removed", "kinds", "content_unknown")
 			p.weakening(t, "a binding to it", binding(free, psstore.Target{Policy: "broken"}), "content_unknown")
-			p.weakening(t, "the default given to it", put(named("broken", asDefault, withTerms("Aurora"))), "content_unknown")
-			p.weakening(t, "a replacement", put(named("broken", withTerms("Aurora"))), "content_unknown")
+			p.weakening(t, "the default given to it", put(named("broken", asDefault, only("person"), withTerms("Aurora"))), "content_unknown")
+			p.weakening(t, "a replacement", put(named("broken", only("person"), withTerms("Aurora"))), "content_unknown")
 			// Its row can still be read, and a repeat of the binding it has changes nothing.
 			if c := p.bind(t, bound, psstore.Target{Policy: "broken"}, false); c.Changed {
 				t.Error("a repeat changes the binding")
 			}
-			c := p.put(t, named("broken", withTerms("Aurora")), true)
+			c := p.put(t, named("broken", only("person"), withTerms("Aurora")), true)
 			if !c.Changed || !slices.Equal(c.Weakened, []string{"content_unknown"}) || c.Before == nil || !c.Before.ContentUnknown ||
 				c.BeforeCounts.Terms != 1 {
 				t.Errorf("replace it: weakened %v", c.Weakened)
@@ -536,10 +537,10 @@ func TestPolicyUnreadableContent(t *testing.T) {
 				t.Error("the replaced policy does not apply")
 			}
 			// The default taken from a content that cannot be read.
-			p.put(t, named("broken", asDefault, withTerms("Aurora")), true)
+			p.put(t, named("broken", asDefault, only("person"), withTerms("Aurora")), true)
 			p.d.SuperExecReplica(t, "spoil again", `UPDATE pandokos.pseudonymization_policy SET `+spoil+` WHERE name = 'broken'`)
-			p.weakening(t, "the default taken from it", put(named("sound", asDefault, withTerms("Aurora"))), "content_unknown")
-			if c := p.put(t, named("sound", asDefault, withTerms("Aurora")), true); c.DefaultMovedFrom != "broken" {
+			p.weakening(t, "the default taken from it", put(named("sound", only("person"), asDefault, withTerms("Aurora"))), "content_unknown")
+			if c := p.put(t, named("sound", only("person"), asDefault, withTerms("Aurora")), true); c.DefaultMovedFrom != "broken" {
 				t.Errorf("the default moved from %q", c.DefaultMovedFrom)
 			}
 		})
@@ -552,8 +553,8 @@ func TestPolicyReadIsOfOneVersion(t *testing.T) {
 	t.Parallel()
 	p := newPolicyStore(t)
 	// The two versions differ in the kinds, which are in clear, and in the terms, which are sealed: they go together.
-	wide := named("standard", asDefault, only(canon.Email, canon.Name), withTerms("Aurora"))
-	narrow := named("standard", asDefault, only(canon.Name))
+	wide := named("standard", asDefault, only(canon.Email, "person"), withTerms("Aurora"))
+	narrow := named("standard", asDefault, only("person"))
 	p.put(t, wide, true)
 	stop := make(chan struct{})
 	var wg sync.WaitGroup

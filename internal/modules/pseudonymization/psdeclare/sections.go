@@ -77,7 +77,7 @@ func (w Policy) policy() policy.Policy {
 	p := policy.Policy{Name: w.Name, Description: w.Description, Default: w.Default, OrdinaryWords: w.OrdinaryWords,
 		Unreadable: w.Unreadable, ExemptModels: w.ExemptModels, Analyse: w.Analyse, ScopeRequired: w.ScopeRequired == nil || *w.ScopeRequired,
 		Content: policy.Content{Allow: w.Allow}}
-	p.SetWritten(w.Kinds, w.Labels)
+	p.SetWritten(w.Kinds)
 	for _, x := range w.Patterns {
 		p.Content.Patterns = append(p.Content.Patterns, policy.Pattern{Label: x.Label, Expression: x.Expression})
 	}

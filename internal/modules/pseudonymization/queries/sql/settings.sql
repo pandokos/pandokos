@@ -2,7 +2,8 @@
 -- version of the key that made the fingerprints of erased names.
 
 -- name: GetSettings :one
-SELECT s.default_restore, s.default_similar_words, s.unused_retention_days, s.scopes, s.name_key_version
+SELECT s.default_restore, s.default_similar_words, s.unused_retention_days, s.scopes, s.name_key_version,
+       s.language, s.country
   FROM pandokos.pseudonymization_settings s;
 
 -- name: LockSettings :one
@@ -10,7 +11,8 @@ SELECT s.default_restore, s.default_similar_words, s.unused_retention_days, s.sc
 INSERT INTO pandokos.pseudonymization_settings AS s (tenant_id)
 VALUES (sqlc.arg(tenant_id))
     ON CONFLICT (tenant_id) DO UPDATE SET updated_at = s.updated_at
-RETURNING s.default_restore, s.default_similar_words, s.unused_retention_days, s.scopes, s.name_key_version;
+RETURNING s.default_restore, s.default_similar_words, s.unused_retention_days, s.scopes, s.name_key_version,
+          s.language, s.country;
 
 -- name: CountScope :execrows
 -- No row is changed when the tenant holds its maximum number of scopes.
@@ -27,6 +29,8 @@ UPDATE pandokos.pseudonymization_settings
    SET default_restore = sqlc.arg(default_restore)::text,
        default_similar_words = sqlc.arg(default_similar_words)::boolean,
        unused_retention_days = sqlc.narg(unused_retention_days)::integer,
+       language = sqlc.narg(language)::text,
+       country = sqlc.narg(country)::text,
        updated_at = now();
 
 -- name: SetLockTimeout :exec

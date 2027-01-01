@@ -178,8 +178,6 @@ func changeDetail(c psstore.Change) map[string]any {
 	}
 	member("default", before.Default == after.Default, before.Default, after.Default)
 	member("kinds", slices.Equal(before.Kinds, after.Kinds), before.Kinds, after.Kinds)
-	member("ordinary_words", before.OrdinaryWords == after.OrdinaryWords, before.OrdinaryWords, after.OrdinaryWords)
-	member("labels", before.Labels == after.Labels, before.Labels, after.Labels)
 	member("unreadable", before.Unreadable == after.Unreadable, before.Unreadable, after.Unreadable)
 	member("exempt_models", slices.Equal(before.ExemptModels, after.ExemptModels), before.ExemptModels, nonNil(after.ExemptModels))
 	member("analyse", before.Analyse == after.Analyse, before.Analyse, after.Analyse)

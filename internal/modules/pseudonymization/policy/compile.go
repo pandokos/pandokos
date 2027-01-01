@@ -11,7 +11,7 @@ import (
 
 // Compiled is a policy ready for a call.
 type Compiled struct {
-	// Kinds are the kinds listed that have a checked pattern, in the order of AllKinds: all but name and address.
+	// Kinds are the kinds listed, as they are written: a stored policy may hold names that no recognizer lists.
 	Kinds          []canon.Kind
 	Names, Address bool
 	Patterns       []Expression
@@ -36,19 +36,11 @@ type Term struct{ Label, Written string }
 // index and no text: the bounds are held on every call, whatever was stored.
 func Compile(p *Policy) (*Compiled, error) {
 	c := &Compiled{
-		Names:          slices.Contains(p.Kinds, canon.Name),
-		Address:        slices.Contains(p.Kinds, canon.Address),
-		Allow:          slices.Clone(p.Content.Allow),
-		OrdinaryAlways: p.OrdinaryWords == always,
-		Labels:         p.Labels,
-	}
-	if c.Labels == "" {
-		c.Labels = token.English
-	}
-	for _, k := range AllKinds {
-		if k != canon.Name && k != canon.Address && slices.Contains(p.Kinds, k) {
-			c.Kinds = append(c.Kinds, k)
-		}
+		Kinds:   slices.Clone(p.Kinds),
+		Names:   slices.Contains(p.Kinds, "person"),
+		Address: slices.Contains(p.Kinds, canon.Address),
+		Allow:   slices.Clone(p.Content.Allow),
+		Labels:  token.English,
 	}
 	for i, x := range p.Content.Patterns {
 		n, fault := measure(x.Expression)
@@ -73,5 +65,5 @@ func Compile(p *Policy) (*Compiled, error) {
 	return c, nil
 }
 
-// Baseline is what a call without a policy looks for: names and addresses.
-func Baseline() *Compiled { return &Compiled{Names: true, Address: true, Labels: token.English} }
+// Baseline is the policy of a call that has none: no kind, so what the scope knows and nothing else.
+func Baseline() *Compiled { return &Compiled{Labels: token.English} }

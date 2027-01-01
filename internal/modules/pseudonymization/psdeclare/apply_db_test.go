@@ -137,7 +137,6 @@ pseudonymization:
     - name: standard
       default: true
       kinds: [email, phone]
-      labels: it
       terms:
         - {label: PROJECT, values: [` + canaryTerm + `, Boreale]}
       patterns:
@@ -174,7 +173,7 @@ func TestPlanAndApply(t *testing.T) {
 		t.Fatalf("the plan is %v, want %v", got, want)
 	}
 	noCanary(t, "the plan", all(p))
-	for _, w := range []string{"PRACTICE", "PROJECT", "terms 2", "weakens: kinds"} {
+	for _, w := range []string{"PRACTICE", "PROJECT", "terms 2", "weakens: allow"} {
 		if !strings.Contains(line(p, "pseudonymization_policy standard"), w) {
 			t.Errorf("the line of standard lacks %q: %s", w, line(p, "pseudonymization_policy standard"))
 		}
@@ -288,8 +287,8 @@ func TestByHandIsCleared(t *testing.T) {
 	// The exemption made by hand, and left out of the member.
 	noExempt := strings.Replace(declared, "  exempt_service_accounts: [pages]\n", "", 1)
 	p = in.plan(t, noExempt)
-	// An exemption counts as names and addresses: the default here lists neither.
-	if got := line(p, "pseudonymization_binding pages"); !strings.Contains(got, "clear") || !strings.Contains(got, "weakens: kinds") {
+	// An exemption is compared as no kind: what the default protects more is its allow list.
+	if got := line(p, "pseudonymization_binding pages"); !strings.Contains(got, "clear") || !strings.Contains(got, "weakens: allow") {
 		t.Errorf("clearing an exemption: %q", got)
 	}
 }
@@ -299,8 +298,8 @@ func TestUnknownAccount(t *testing.T) {
 	t.Parallel()
 	in := newInstallation(t, true)
 	for yaml, place := range map[string]string{
-		"pseudonymization:\n  policies:\n    - {name: a, service_accounts: [nobody]}\n": "policies[0].service_accounts",
-		"pseudonymization:\n  exempt_service_accounts: [nobody]\n":                      "exempt_service_accounts",
+		"pseudonymization:\n  policies:\n    - {name: a, kinds: [], service_accounts: [nobody]}\n": "policies[0].service_accounts",
+		"pseudonymization:\n  exempt_service_accounts: [nobody]\n":                                 "exempt_service_accounts",
 	} {
 		_, err := in.diff(t, in.key, yaml)
 		if err == nil || !strings.Contains(err.Error(), place) || !strings.Contains(err.Error(), "nobody") {
@@ -383,7 +382,7 @@ func TestPendingUpgrade(t *testing.T) {
 	if doc, _ := in.export(t, in.key); !strings.Contains(doc, "intake") {
 		t.Error("the export lacks the account")
 	}
-	p := in.plan(t, "pseudonymization:\n  policies:\n    - {name: a, kinds: [email, name]}\n")
+	p := in.plan(t, "pseudonymization:\n  policies:\n    - {name: a, kinds: [email]}\n")
 	if _, err := p.Apply(testContext(t), in.api.Client(in.key)); err == nil || !strings.Contains(err.Error(), "upgrade_pending") {
 		t.Errorf("with the member: %v", err)
 	}

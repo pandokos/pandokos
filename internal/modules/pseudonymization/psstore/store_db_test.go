@@ -695,7 +695,7 @@ func TestKeyOfIdentitySurvivesTheSeal(t *testing.T) {
 	b := newBed(t)
 	s := b.store()
 	tid := b.tenant("keys")
-	p := scope.Person{ID: "p1", Others: []scope.Value{{Label: "CODE", Text: "ab  12"}}, Emails: []string{"a  b@example.test"},
+	p := scope.Person{ID: "p1", Others: []scope.Value{{Label: "BADGE", Text: "ab  12"}}, Emails: []string{"a  b@example.test"},
 		Names: []scope.Name{{Text: "\u0131zqx \u03c2qz"}}}
 	first, err := register(b.ctx, s, tid, "contact-1", p)
 	if err != nil {

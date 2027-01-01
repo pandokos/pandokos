@@ -132,7 +132,7 @@ func stored(a adminapi.PseudonymizationPolicy) *policy.Policy {
 	for i, k := range a.Kinds {
 		kinds[i] = string(k)
 	}
-	p.SetWritten(kinds, string(a.Labels))
+	p.SetWritten(kinds)
 	return p
 }
 
