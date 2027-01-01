@@ -53,7 +53,7 @@ type reply struct {
 	findings        []recognizer.Finding
 	names, notNames []piece // where a known word was judged
 	// similar are the places where a similar word was judged a name, and misspelled those of them where it was
-	// judged a known word written wrong.
+	// judged a known word written wrong, when it was judged a name of its own at no place of the call.
 	similar, misspelled []piece
 }
 
@@ -104,6 +104,7 @@ type asking struct {
 	mode    canon.Mode
 	known   map[string]bool // the keys of the name words of the scope
 	learnt  map[string]bool // those of the words that the findings hold and the scope does not
+	named   map[string]bool // those of the words that were judged a name at some place
 	options []recognizer.AskOption
 }
 
@@ -131,7 +132,7 @@ func (p *Pipeline) Recognize(ctx context.Context, mode Mode, views []jsontext.Vi
 		}
 		return Spans{}, nil
 	}
-	a := &asking{p: p, request: r, near: token.NearOf(r.Known.Labels()), of: r.Of, mode: r.Known.Mode, known: map[string]bool{}, learnt: map[string]bool{}, options: options}
+	a := &asking{p: p, request: r, near: token.NearOf(r.Known.Labels()), of: r.Of, mode: r.Known.Mode, known: map[string]bool{}, learnt: map[string]bool{}, named: map[string]bool{}, options: options}
 	for _, key := range r.Known.Names {
 		a.known[key] = true
 	}
@@ -185,6 +186,9 @@ func (p *Pipeline) Recognize(ctx context.Context, mode Mode, views []jsontext.Vi
 			return Spans{}, err
 		}
 	}
+	for _, r := range slices.Concat(read, written) {
+		r.into.misspelled = slices.DeleteFunc(r.into.misspelled, func(p piece) bool { return a.named[canon.Form(r.text[p.start:p.end])] })
+	}
 	return out, nil
 }
 
@@ -219,6 +223,10 @@ func (a *asking) similarIn(r reading, v jsontext.View, f *finding, matches []pie
 	if r.searched || a.request.State == nil || !a.request.Languages[pair.Language].Similar {
 		return nil
 	}
+	// The letter of an escape may be the first of a word, or the word before it: a text that has one is not asked about.
+	if len(jsontext.LetterEscapes(f.text)) > 0 || v.Plain() && len(jsontext.LetterEscapes(v.Source())) > 0 {
+		return nil
+	}
 	var scanned hits
 	if r.view < len(a.request.Scanned.views) {
 		scanned = found(a.request.Scanned.views[r.view]).clone()
@@ -235,12 +243,6 @@ func (a *asking) similarIn(r reading, v jsontext.View, f *finding, matches []pie
 		}
 	}
 	slices.SortFunc(taken, func(x, y [2]int) int { return cmp.Compare(x[0], y[0]) })
-	// A word beside an escape may be the letter of the escape and the rest of another word.
-	escapes := jsontext.LetterEscapes(f.text)
-	var source []int
-	if v.Plain() && v.Text() != v.Source() && f.text == v.Text() {
-		source = jsontext.LetterEscapes(v.Source())
-	}
 	first := 0
 	for _, region := range f.parts {
 		for first < len(taken) && taken[first][1] <= region.start {
@@ -254,24 +256,10 @@ func (a *asking) similarIn(r reading, v jsontext.View, f *finding, matches []pie
 			here = append(here, [2]int{t[0] - region.start, t[1] - region.start})
 		}
 		for _, w := range similar(f.text[region.start:region.end], here, a.request.State) {
-			c := recognizer.Candidate{Start: region.start + w[0], End: region.start + w[1], Mark: recognizer.Similar}
-			at := c.Start
-			if source != nil {
-				at, _ = v.Place(c.Start, c.End)
-			}
-			if !besideEscape(c.Start, escapes) && !besideEscape(at, source) {
-				out = append(out, c)
-			}
+			out = append(out, recognizer.Candidate{Start: region.start + w[0], End: region.start + w[1], Mark: recognizer.Similar})
 		}
 	}
 	return out
-}
-
-// besideEscape reports whether a word starts with the letter of one of the escapes, or right after one.
-func besideEscape(start int, escapes []int) bool {
-	_, with := slices.BinarySearch(escapes, start-1)
-	_, after := slices.BinarySearch(escapes, start-escapeLength)
-	return with || after
 }
 
 // merged are the candidates of both lists, sorted; a similar word where a known one is asked about, which is a word
@@ -337,7 +325,11 @@ func (a *asking) take(r reading, result recognizer.Result) {
 			break
 		}
 		p := piece{start: c.Start, end: c.End, kind: scope.KindName}
-		switch verdict := result.Verdicts[n]; {
+		verdict := result.Verdicts[n]
+		if verdict == recognizer.VerdictName {
+			a.named[canon.Form(r.text[p.start:p.end])] = true
+		}
+		switch {
 		case c.Mark == recognizer.Similar:
 			if verdict == recognizer.VerdictNotAName {
 				// Found elsewhere in the call as a name, the word is a known one: here it stays.
