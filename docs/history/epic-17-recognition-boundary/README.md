@@ -82,7 +82,7 @@ ADRs 0113 and 0114 are still marked `proposed`.
 | The new recognizer by kind, language and country, Italian against v0.7, time and memory, on a virtual machine that is not the reference server | [17.1, section 13](17.1-the-new-recognizer/sprint.md#13-as-built). The harmless words marked in the Italian sets are 2.4 and 3.8 times those of v0.7 |
 | Protected calls, names of tools and identifiers, on a loaded machine | [17.2, section 12](17.2-pandokos-uses-it/sprint.md#12-as-built) |
 | The restore drill on schema 57, the load of ordinary calls, and the figures of the release | [17.4, section 12](17.4-upgrade-and-proof/sprint.md#12-as-built) |
-| The review: fourteen findings, none critical, 1 high, 4 medium, 9 low; the five above low corrected | [record](../../architecture/threat-model-review-2027-01.md) |
+| The review: fifteen findings, none critical, 1 high, 4 medium, 10 low; the five above low corrected | [record](../../architecture/threat-model-review-2027-01.md) |
 
 Nothing was measured on the reference server.
 
