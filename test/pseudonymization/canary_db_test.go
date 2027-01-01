@@ -215,7 +215,7 @@ func (c planted) sealed() []string {
 }
 
 func (c planted) policy() obj {
-	return obj{"description": c.description, "default": true, "kinds": []string{"email", "name", "address"},
+	return obj{"description": c.description, "default": true, "kinds": []string{"email", "person", "address"},
 		"terms": terms("PROJECT", c.term), "allow": []string{c.allowed},
 		"patterns": []obj{{"label": "PRACTICE", "expression": c.literal + "-[0-9]{6}"}, {"label": "CASEFILE", "expression": "Vy[a-z]{9}"}}}
 }
@@ -255,7 +255,7 @@ func (c planted) plantPolicies(t *testing.T, w *world) (bodies []string) {
 	for _, bad := range []any{
 		with(c.member, c.term),
 		with("kinds", []string{c.term}),
-		with("labels", c.term),
+		with("language", c.term),
 		with("exempt_models", []string{c.term}),
 		with("default", c.term),
 		with("terms", c.term),

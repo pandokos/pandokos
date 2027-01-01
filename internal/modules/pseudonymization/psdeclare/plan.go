@@ -261,8 +261,6 @@ func put(tenant string, w policy.Policy) declare.Call {
 	return func(ctx context.Context, c *adminapi.Client) error {
 		body := adminapi.PseudonymizationPolicyRequest{Description: w.Description, Default: w.Default,
 			Kinds:         make([]adminapi.PseudonymizationPolicyKind, len(w.Kinds)),
-			OrdinaryWords: adminapi.PseudonymizationOrdinaryWords(w.OrdinaryWords),
-			Labels:        adminapi.PseudonymizationLabels(w.Labels),
 			Unreadable:    adminapi.PseudonymizationUnreadable(w.Unreadable),
 			ExemptModels:  w.ExemptModels,
 			Analyse:       adminapi.PseudonymizationAnalyse(w.Analyse),

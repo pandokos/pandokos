@@ -352,7 +352,7 @@ func TestPolicyGateOfTheUpgrade(t *testing.T) {
 		name, method, sub string
 		body              any
 	}{
-		{"putPolicy", "PUT", "/policies/main", obj{"default": true, "kinds": []string{"email", "name", "address"}}},
+		{"putPolicy", "PUT", "/policies/main", obj{"default": true, "kinds": []string{"email", "person", "address"}}},
 		{"setAccountPolicy", "PUT", "/accounts/" + account.ID, obj{"exempt": true}},
 		{"clearAccountPolicy", "DELETE", "/accounts/" + account.ID, nil},
 		{"deletePolicy", "DELETE", "/policies/main", nil},

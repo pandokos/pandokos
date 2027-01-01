@@ -163,13 +163,13 @@ func terms(label string, values ...string) []obj { return []obj{{"label": label,
 func TestPoliciesThroughTheAPI(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	full := obj{"description": "the usual one", "default": true, "kinds": []string{"email", "name", "address"}, "labels": "it",
+	full := obj{"description": "the usual one", "default": true, "kinds": []string{"email", "person", "address"},
 		"patterns": []obj{{"label": "PRACTICE", "expression": "PR-[0-9]{6}"}}, "terms": terms("PROJECT", "Aurora", "Boreale"),
-		"allow": []string{"Studio Esempio"}, "exempt_models": []string{"local/small"}, "ordinary_words": "always", "unreadable": "allow"}
+		"allow": []string{"Studio Esempio"}, "exempt_models": []string{"local/small"}, "unreadable": "allow"}
 	// A first default with these weakens nothing but what the owner may.
 	got := w.putPolicy(t, "standard", full)
 	if got.Name != "standard" || got.Version != 1 || !got.Default || got.PatternCount != 1 || got.TermCount != 2 || got.AllowCount != 1 ||
-		got.Labels != "it" || got.ContentLost || got.CreatedAt == "" || !slices.Equal(got.Kinds, []string{"email", "name", "address"}) {
+		!got.Usable || got.ContentLost || got.CreatedAt == "" || !slices.Equal(got.Kinds, []string{"address", "email", "person"}) {
 		t.Errorf("put: version %d, counts %d %d %d, kinds %v", got.Version, got.PatternCount, got.TermCount, got.AllowCount, got.Kinds)
 	}
 	before, rowsBefore := w.policyState(t), len(w.audit(t))
@@ -213,10 +213,8 @@ func TestPoliciesThroughTheAPI(t *testing.T) {
 
 	// A member left out takes its default: the whole is replaced.
 	w.putPolicy(t, "other", full0(full, "default", false))
-	got = w.putPolicy(t, "other", obj{})
-	all := []string{"email", "phone", "tax_code", "iban", "card", "vat", "name", "address"}
-	if got.Version != 2 || got.Description != "" || got.Default || !slices.Equal(got.Kinds, all) || got.OrdinaryWords != "second_sign" ||
-		got.Labels != "en" || got.Unreadable != "refuse" || len(got.ExemptModels) != 0 || got.PatternCount+got.TermCount+got.AllowCount != 0 {
+	got = w.putPolicy(t, "other", obj{"kinds": []string{}})
+	if got.Version != 2 || got.Description != "" || got.Default || len(got.Kinds) != 0 || got.Unreadable != "refuse" || len(got.ExemptModels) != 0 || got.PatternCount+got.TermCount+got.AllowCount != 0 {
 		t.Errorf("an empty put: %+v", got)
 	}
 	r = w.send(t, "GET", "/policies/other/content", nil)
@@ -260,11 +258,11 @@ func TestPoliciesThroughTheAPI(t *testing.T) {
 	before = w.policyState(t)
 	secretValue := invented("Zq")
 	for field, body := range map[string]obj{
-		"kinds":                  {"kinds": []string{"address"}},
-		"patterns[0].expression": {"patterns": []obj{{"label": "PRACTICE", "expression": secretValue + ".*"}}},
-		"terms[0].values[0]":     {"terms": terms("PROJECT", "\x01"+secretValue)},
-		"allow[0]":               {"allow": []string{secretValue + "\n" + secretValue}},
-		"description":            {"description": "two\nlines"},
+		"kinds":                  {"kinds": []string{"name"}},
+		"patterns[0].expression": {"kinds": []string{}, "patterns": []obj{{"label": "PRACTICE", "expression": secretValue + ".*"}}},
+		"terms[0].values[0]":     {"kinds": []string{}, "terms": terms("PROJECT", "\x01"+secretValue)},
+		"allow[0]":               {"kinds": []string{}, "allow": []string{secretValue + "\n" + secretValue}},
+		"description":            {"kinds": []string{}, "description": "two\nlines"},
 	} {
 		r := w.send(t, http.MethodPut, "/policies/faulty", body)
 		refused(t, field, r, 400, "invalid_request")
@@ -290,9 +288,9 @@ func TestPoliciesThroughTheAPI(t *testing.T) {
 	}
 	refused(t, "delete again", w.send(t, "DELETE", "/policies/none", nil), 404, "not_found")
 	for i := range 48 {
-		w.putPolicy(t, fmt.Sprintf("p%02d", i), obj{})
+		w.putPolicy(t, fmt.Sprintf("p%02d", i), obj{"kinds": []string{}})
 	}
-	refused(t, "the 51st policy", w.send(t, "PUT", "/policies/one-too-many", obj{}), 409, "policy_limit_reached")
+	refused(t, "the 51st policy", w.send(t, "PUT", "/policies/one-too-many", obj{"kinds": []string{}}), 409, "policy_limit_reached")
 }
 
 // full0 is a copy of a body with one member set.
@@ -309,8 +307,8 @@ func full0(body obj, member string, value any) obj {
 func TestTheDefaultThroughTheAPI(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	w.putPolicy(t, "first", obj{"default": true})
-	w.putPolicy(t, "second", obj{"default": true})
+	w.putPolicy(t, "first", obj{"default": true, "kinds": []string{}})
+	w.putPolicy(t, "second", obj{"default": true, "kinds": []string{}})
 	if w.policy(t, "first").Default || w.policy(t, "first").Version != 2 || !w.policy(t, "second").Default {
 		t.Error("the default did not move")
 	}
@@ -318,7 +316,7 @@ func TestTheDefaultThroughTheAPI(t *testing.T) {
 		var wg sync.WaitGroup
 		for _, name := range []string{"first", "second"} {
 			wg.Go(func() {
-				r := w.send(t, "PUT", "/policies/"+name, obj{"default": true, "description": fmt.Sprint(round)})
+				r := w.send(t, "PUT", "/policies/"+name, obj{"default": true, "kinds": []string{}, "description": fmt.Sprint(round)})
 				if r.Status != 200 {
 					t.Errorf("round %d: %d %q", round, r.Status, r.Problem())
 				}
@@ -345,8 +343,8 @@ func TestBindingsThroughTheAPI(t *testing.T) {
 		}
 	}
 	check(free, "none", "", "none", "")
-	w.putPolicy(t, "strict", obj{"default": true})
-	w.putPolicy(t, "second", obj{})
+	w.putPolicy(t, "strict", obj{"default": true, "kinds": []string{}})
+	w.putPolicy(t, "second", obj{"kinds": []string{}})
 	w.bind(t, bound, obj{"policy": "second"})
 	w.bind(t, exempt, obj{"exempt": true})
 	check(bound, "policy", "second", "binding", "second")
@@ -413,7 +411,7 @@ type weakeningRow struct {
 
 func weakeningRows() []weakeningRow {
 	base := func(member string, value any) obj {
-		b := obj{"kinds": []string{"email", "name", "address"}}
+		b := obj{"kinds": []string{"email", "person", "address"}}
 		if value != nil {
 			b[member] = value
 		}
@@ -421,11 +419,10 @@ func weakeningRows() []weakeningRow {
 	}
 	pattern := []obj{{"label": "PRACTICE", "expression": "PR-[0-9]{6}"}}
 	return []weakeningRow{
-		{"kinds", obj{"kinds": []string{"email", "phone", "name", "address"}}, base("", nil)},
+		{"kinds", obj{"kinds": []string{"email", "phone", "person", "address"}}, base("", nil)},
 		{"patterns", base("patterns", pattern), base("", nil)},
 		{"terms", base("terms", terms("PROJECT", "Aurora")), base("", nil)},
 		{"allow", base("", nil), base("allow", []string{"Studio Esempio"})},
-		{"ordinary_words", base("ordinary_words", "always"), base("", nil)},
 		{"unreadable", base("", nil), base("unreadable", "allow")},
 		{"exempt_models", base("", nil), base("exempt_models", []string{"local/small"})},
 	}
@@ -530,7 +527,7 @@ func TestWeakeningThroughTheAPI(t *testing.T) {
 		w := newWorld(t)
 		_, writer := w.caller(t, permWrite)
 		_, weakener := w.caller(t, permWrite, permWeaken)
-		strong := obj{"default": true, "kinds": []string{"email", "name", "address"}}
+		strong := obj{"default": true, "kinds": []string{"email", "person", "address"}}
 		w.putPolicy(t, "one", strong)
 		account := w.newAccount(t, "program")
 		w.weakened(t, "an exemption", writer, weakener, "PUT", "/accounts/"+account, obj{"exempt": true}, bound, "removed", "kinds")
@@ -552,7 +549,7 @@ func TestWeakeningThroughTheAPI(t *testing.T) {
 		w := newWorld(t)
 		_, writer := w.caller(t, permWrite)
 		_, weakener := w.caller(t, permWrite, permWeaken)
-		body := obj{"terms": terms("PROJECT", "Aurora")}
+		body := obj{"kinds": []string{}, "terms": terms("PROJECT", "Aurora")}
 		spoil := func(name string) {
 			w.d.SuperExecReplica(t, "spoil", `UPDATE pandokos.pseudonymization_policy SET sealed = decode(repeat('00', 61), 'hex')
 				WHERE name = '`+name+`'`)
@@ -565,28 +562,18 @@ func TestWeakeningThroughTheAPI(t *testing.T) {
 		w.weakened(t, "a replacement", writer, weakener, "PUT", "/policies/broken", body, update, "content_unknown")
 	})
 
-	// From nothing: names are still found where there is no policy.
+	// From nothing: where there is no policy no kind is looked for, so only an allow list protects less than that.
 	t.Run("from nothing", func(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t)
 		_, writer := w.caller(t, permWrite)
 		before := w.policyState(t)
-		mail := obj{"default": true, "kinds": []string{"email"}}
-		r := w.as(t, writer, "PUT", "/policies/mail", mail)
-		refused(t, "a first default without names", r, 403, "weakening_refused")
-		if !slices.Equal(fields(r), []string{"kinds"}) || w.policyState(t) != before {
+		r := w.as(t, writer, "PUT", "/policies/mail", obj{"default": true, "kinds": []string{"email"}, "allow": []string{"Studio Esempio"}})
+		refused(t, "a first default that allows", r, 403, "weakening_refused")
+		if !slices.Equal(fields(r), []string{"allow"}) || w.policyState(t) != before {
 			t.Errorf("fields %v, or something was written", fields(r))
 		}
-		w.free(t, "a policy that is not the default", writer, "PUT", "/policies/mail", obj{"kinds": []string{"email"}})
-		account := w.newAccount(t, "program")
-		w.free(t, "an exemption with no policy", writer, "PUT", "/accounts/"+account, obj{"exempt": true})
-		before = w.policyState(t)
-		r = w.as(t, writer, "PUT", "/accounts/"+account, obj{"policy": "mail"})
-		refused(t, "an exempt account bound to it", r, 403, "weakening_refused")
-		if !slices.Equal(fields(r), []string{"kinds"}) || w.policyState(t) != before {
-			t.Errorf("fields %v, or something was written", fields(r))
-		}
-		w.free(t, "a first default with names", writer, "PUT", "/policies/names", obj{"default": true, "kinds": []string{"name", "address"}})
+		w.free(t, "a first default with a kind", writer, "PUT", "/policies/mail", obj{"default": true, "kinds": []string{"email"}})
 	})
 }
 
@@ -594,7 +581,7 @@ func TestWeakeningThroughTheAPI(t *testing.T) {
 func TestPolicyPermissions(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	w.putPolicy(t, "standard", obj{"default": true})
+	w.putPolicy(t, "standard", obj{"default": true, "kinds": []string{}})
 	account := w.newAccount(t, "program")
 	w.bind(t, account, obj{"policy": "standard"})
 	type call struct {
@@ -606,7 +593,7 @@ func TestPolicyPermissions(t *testing.T) {
 		{"listPolicies", "GET", "/policies", nil, permRead},
 		{"getPolicy", "GET", "/policies/standard", nil, permRead},
 		{"getPolicyContent", "GET", "/policies/standard/content", nil, permWrite},
-		{"putPolicy", "PUT", "/policies/another", obj{}, permWrite},
+		{"putPolicy", "PUT", "/policies/another", obj{"kinds": []string{}}, permWrite},
 		{"deletePolicy", "DELETE", "/policies/another", nil, permWrite},
 		{"listPolicyBindings", "GET", "/bindings", nil, permRead},
 		{"getAccountPolicy", "GET", "/accounts/" + account, nil, permRead},
@@ -678,22 +665,23 @@ func TestPoliciesAndTheRecognizer(t *testing.T) {
 	none := w.with(newServer(t, d, nil))
 
 	before := w.policyState(t)
-	refused(t, "names with no recognizer", none.send(t, "PUT", "/policies/names", obj{}), 409, "recognizer_not_configured")
-	refused(t, "name alone", none.send(t, "PUT", "/policies/names", obj{"kinds": []string{"name"}}), 409, "recognizer_not_configured")
+	refused(t, "a kind with no recognizer", none.send(t, "PUT", "/policies/names", obj{"kinds": []string{"email"}}), 409, "recognizer_not_configured")
+	refused(t, "name alone", none.send(t, "PUT", "/policies/names", obj{"kinds": []string{"person"}}), 409, "recognizer_not_configured")
 	if w.policyState(t) != before {
 		t.Error("a refused policy was written")
 	}
-	none.putPolicy(t, "plain", obj{"default": true, "kinds": []string{"email"}})
-	if out := none.protect(t, "c", "scrivi a zeta@example.com"); strings.Contains(out.Texts[0], "@") {
+	none.putPolicy(t, "plain", obj{"default": true, "kinds": []string{},
+		"patterns": []obj{{"label": "PRACTICE", "expression": "PR-[0-9]{6}"}}})
+	if out := none.protect(t, "c", "pratica PR-123456"); strings.Contains(out.Texts[0], "PR-123456") {
 		t.Error("a policy of patterns does not protect with no recognizer")
 	}
 	calls := w.rec.count.Load()
-	w.protect(t, "c2", "scrivi a zeta@example.com")
+	w.protect(t, "c2", "pratica PR-123456")
 	if w.rec.count.Load() != calls {
 		t.Error("the recognizer is asked under a policy without names")
 	}
 
-	w.putPolicy(t, "plain", obj{"default": true})
+	w.putPolicy(t, "plain", obj{"default": true, "kinds": []string{"email", "person"}})
 	for status, want := range map[int]struct {
 		status int
 		code   string
@@ -780,7 +768,7 @@ func TestTheDirectAPIUnderAPolicy(t *testing.T) {
 	check("no policy, all", owner, "a2", "all", "", true, []string{"Mario"}, []string{"zeta@example.com"})
 	check("no policy, known", owner, "b", "known", "", false, nil, []string{"Mario", "zeta@example.com"})
 
-	w.putPolicy(t, "names", obj{"default": true, "kinds": []string{"email", "name", "address"}, "terms": terms("PROJECT", "Zefiro"),
+	w.putPolicy(t, "names", obj{"default": true, "kinds": []string{"email", "person", "address"}, "terms": terms("PROJECT", "Zefiro"),
 		"allow": []string{"Studio Zefiro"}})
 	w.putPolicy(t, "plain", obj{"kinds": []string{"email"}})
 	check("a policy", owner, "c", "", "names", true, []string{"Mario", "zeta@example.com", "per Zefiro"}, []string{"Studio Zefiro"})
@@ -813,7 +801,8 @@ func TestProtectAndRestoreUnderAPolicy(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	w.rec.people("Rossi")
-	w.putPolicy(t, "standard", obj{"default": true, "labels": "it",
+	w.send(t, "PATCH", "/settings", obj{"country": "IT"})
+	w.putPolicy(t, "standard", obj{"default": true, "kinds": []string{"email", "phone", "tax_code", "person", "address"},
 		"patterns": []obj{{"label": "PRACTICE", "expression": "PR-[0-9]{6}"}}, "terms": terms("PROJECT", "Aurora", "Boreale"),
 		"allow": []string{"Studio Legale Rossi"}})
 	document := `{"da":"zeta@example.com","tel":"347 1234567","cf":"RSSMRA85M01H501Q","pratica":"PR-123456",` +
@@ -849,7 +838,7 @@ func TestPolicyAudit(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	term, allowed, literal, described := invented("Zq"), invented("Qv"), invented("Xk"), invented("Wj")
-	first := obj{"description": described, "default": true, "terms": terms("PROJECT", term), "allow": []string{allowed},
+	first := obj{"description": described, "default": true, "kinds": []string{}, "terms": terms("PROJECT", term), "allow": []string{allowed},
 		"patterns": []obj{{"label": "PRACTICE", "expression": literal + "-[0-9]{6}"}}}
 	w.putPolicy(t, "first", first)
 	rows := w.audit(t)
@@ -882,7 +871,7 @@ func TestPolicyAudit(t *testing.T) {
 	}
 
 	n := len(w.audit(t))
-	w.putPolicy(t, "second", obj{"default": true})
+	w.putPolicy(t, "second", obj{"default": true, "kinds": []string{}})
 	moved := w.audit(t)[n:]
 	policies := map[string]auditRow{}
 	for _, r := range moved {
@@ -898,13 +887,10 @@ func TestPolicyAudit(t *testing.T) {
 
 	n = len(w.audit(t))
 	other := invented("Wk")
-	w.putPolicy(t, "first", obj{"description": other, "labels": "it", "terms": terms("CLIENT", term, term+"x")})
+	w.putPolicy(t, "first", obj{"description": other, "kinds": []string{}, "terms": terms("CLIENT", term, term+"x")})
 	last := w.audit(t)[n:]
 	if len(last) != 1 || last[0].Detail["description_changed"] != true || last[0].Detail["description"] != nil || last[0].Detail["content_changed"] != true {
 		t.Fatalf("an update: %d rows", len(last))
-	}
-	if c, _ := last[0].Detail["labels"].(map[string]any); c["from"] != "en" || c["to"] != "it" {
-		t.Errorf("the labels of the policy: %v", last[0].Detail["labels"])
 	}
 	if last[0].Detail["kinds"] != nil {
 		t.Error("a member that did not change is in the row")
@@ -952,8 +938,8 @@ func TestPolicyAudit(t *testing.T) {
 func TestAPolicyChangeWithNoAuditIsUndone(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	w.putPolicy(t, "standard", obj{"default": true})
-	w.putPolicy(t, "other", obj{})
+	w.putPolicy(t, "standard", obj{"default": true, "kinds": []string{}})
+	w.putPolicy(t, "other", obj{"kinds": []string{}})
 	account := w.newAccount(t, "program")
 	w.bind(t, account, obj{"policy": "other"})
 	bound := w.newAccount(t, "free")
@@ -965,8 +951,8 @@ func TestAPolicyChangeWithNoAuditIsUndone(t *testing.T) {
 		method, sub string
 		body        any
 	}{
-		"a creation":        {"PUT", "/policies/third", obj{}},
-		"a moved default":   {"PUT", "/policies/other", obj{"default": true}},
+		"a creation":        {"PUT", "/policies/third", obj{"kinds": []string{}}},
+		"a moved default":   {"PUT", "/policies/other", obj{"default": true, "kinds": []string{}}},
 		"a binding":         {"PUT", "/accounts/" + bound, obj{"exempt": true}},
 		"a binding cleared": {"DELETE", "/accounts/" + account, nil},
 	} {
@@ -991,7 +977,8 @@ func TestAPolicyChangeWithNoAuditIsUndone(t *testing.T) {
 func TestLongValuesAreAnswered(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	w.putPolicy(t, "standard", obj{"default": true, "kinds": []string{"email", "phone", "tax_code", "iban", "card", "vat"},
+	w.send(t, "PATCH", "/settings", obj{"country": "IT"})
+	w.putPolicy(t, "standard", obj{"default": true, "kinds": []string{"email", "phone", "tax_code", "bank_account", "card", "vat"},
 		"patterns": []obj{{"label": "PRACTICE", "expression": "PR-[0-9]{6}"}}, "terms": terms("PROJECT", "zefiro nord")})
 	blob := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("\x00\x10\x83\x10\x51\x87 zz", 900)))[:8000]
 	for i, text := range []string{

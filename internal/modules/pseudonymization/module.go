@@ -27,6 +27,8 @@ const Name = "pseudonymization"
 type Options struct {
 	// Recognizer is the client of the installation's recognizer; nil when there is none.
 	Recognizer *recognizer.Client
+	// Catalogues gives what the recognizer in use finds; nil when there is none.
+	Catalogues psadmin.Catalogues
 	// DataKeyTTL is how long an opened data key of the vault is kept in memory; 5 minutes when zero.
 	DataKeyTTL time.Duration
 	// ExportPrivateHosts are the hosts that may name a private address as a destination of the text export.
@@ -71,7 +73,7 @@ func (m *pseudonymization) Register(k module.Kernel, r module.Registrar) error {
 	db, metrics := k.DB[module.RoleAdmin], metricsOf(k)
 	m.vault = psstore.New(psstore.Options{DB: db, Keys: k.Keys, Logger: k.Logger, DataKeyTTL: m.o.DataKeyTTL,
 		LockWait: func(_ context.Context, d time.Duration) { metrics().PseudonymizationLockWait(d) }})
-	r.Admin(psadmin.New(psadmin.Options{Logger: k.Logger, Store: m.vault, Recognizer: m.o.Recognizer,
+	r.Admin(psadmin.New(psadmin.Options{Logger: k.Logger, Store: m.vault, Recognizer: m.o.Recognizer, Catalogues: m.o.Catalogues,
 		Upgraded: db.UpgradeCompleted, Metrics: metrics,
 		PrivateHosts: m.o.ExportPrivateHosts}).Part())
 	return nil

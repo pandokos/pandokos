@@ -43,6 +43,7 @@ type Options struct {
 	Logger     *slog.Logger
 	Store      Store
 	Recognizer *recognizer.Client // nil: none is configured
+	Catalogues Catalogues         // what the recognizer in use finds; nil: none is configured
 	Lists      *names.Lists       // nil: the built-in ones, loaded by the first call that needs them
 	// Upgraded reports whether the upgrade to a schema was declared complete (store.DB.UpgradeCompleted).
 	Upgraded func(ctx context.Context, schema int) (bool, error)

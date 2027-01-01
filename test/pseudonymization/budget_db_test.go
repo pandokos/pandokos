@@ -114,7 +114,8 @@ func TestPolicyBudget(t *testing.T) {
 		t.Skip("measures times")
 	}
 	w := newWorld(t)
-	six := []string{"email", "phone", "tax_code", "iban", "card", "vat"}
+	w.send(t, "PATCH", "/settings", obj{"country": "IT"})
+	six := []string{"email", "phone", "tax_code", "bank_account", "card", "vat"}
 	message := "Il resto del messaggio non ha nulla da proteggere. "
 	sizes := []struct {
 		name        string
