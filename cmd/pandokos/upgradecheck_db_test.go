@@ -49,7 +49,7 @@ func planted(c *instance.Canaries) string {
 func TestUpgradeCheckAtTheSchemaOfV07(t *testing.T) {
 	t.Parallel()
 	d := dbtest.New(t)
-	d.MigrateTo(t, psupgrade.From)
+	d.MigrateTo(t, 44) // psupgrade.From, written out: the schema of v0.7
 	a, b := d.SeedTenantBare(t, "check-a"), d.SeedTenantBare(t, "check-b")
 	canaries := &instance.Canaries{}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -143,7 +143,7 @@ func TestUpgradeCheckAtTheSchemaOfV07(t *testing.T) {
 func TestUpgradeCheckOtherSchemas(t *testing.T) {
 	t.Parallel()
 	old := dbtest.New(t)
-	old.MigrateTo(t, psupgrade.From-1)
+	old.MigrateTo(t, 43)
 	code, out, errs := runCheck(t, old.Env(t), checkSources())
 	if code != psupgrade.ExitFailed || out != "" || !strings.Contains(errs, psupgrade.ErrSchemaTooOld.Error()) {
 		t.Errorf("schema 43: exit %d\n%s%s", code, out, errs)
