@@ -95,11 +95,12 @@ document can end in `503`; the retry goes on from where it was, so raise `max_re
 
 ## 7. What is never restored or protected
 
-- The definitions of tools, `mcp_servers`, the keys of `metadata`, identifiers and names of tools and functions go to
-  the provider as written ([what leaves in clear](pseudonymization.md#16-what-the-provider-sees)).
-- A participant's `name`, or the name of a tool, that holds a value or a name the scope knows, or a term of the policy,
-  refuses the call. One that nobody declared **goes to the provider**: put no person's name there
-  ([what cannot be replaced](pseudonymization.md#names-of-tools-metadata-and-parts-that-are-never-changed)).
+- The definitions of tools, `mcp_servers`, the keys of `metadata`, ids such as `tool_call_id`, and the names of tools,
+  of functions and of their members go to the provider as written, unread: a term does not help ([what leaves in clear](pseudonymization.md#16-what-the-provider-sees)).
+- A participant's `name` that holds a value or a name the scope knows, a term of the policy, a verified value or, under
+  a policy with `person`, a person, refuses the call. One that the recognizer does not find **goes to the provider**:
+  put no person's name there
+  ([what cannot be replaced](pseudonymization.md#participant-names-metadata-and-parts-that-are-never-changed)).
 - A whole number that holds a known or a verified value, in a member that it does not know (`chat_template_kwargs`, one of
   your own), refuses the call: write such a value as a string, which gets a token. The parameters of the provider that
   are numbers, such as `seed`, are not searched ([numbers](protected-calls.md#numbers)).

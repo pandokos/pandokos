@@ -36,11 +36,12 @@ judged by Italian lists, and two places could disagree on what a value is.
 5. **Labels follow the language of the call**, never that of a marked part: one call writes one vocabulary, and a value
    has one token in it. There is a label for each of the nineteen kinds in five languages; every one is read back in
    any language.
-6. **Identifiers are not sent to the recognizer.** The names of tools and of their members, the parts of a body that
-   are never changed and the values of metadata headers cannot be replaced. A known value, a known name word and an
-   expression or a term of the tenant refuse the call there. In metadata headers and kept parts, so does a finding that
-   a rule verified, which the recognizer gives with a canonical form. What only the model says refuses nothing.
-   Identifiers are not sent at all.
+6. **What cannot be replaced** is the name of a participant, the parts of a body that are searched and never changed,
+   and the values of metadata headers. A known value, a known name word and an expression or a term of the tenant
+   refuse the call there, and so does a finding that a rule verified, which the recognizer gives with a canonical
+   form. The name of a participant is refused also for a person that the recognizer finds. What only the model says of
+   another kind refuses nothing. The names of tools, of functions and of their members, and ids such as
+   `tool_call_id`, are not read, as in version 0.7: a value there reaches the provider.
 7. **What the vault holds of version 0.7 stays.** No stored row is renamed or rewritten. The kinds `name`, `iban`,
    `text` and `other` stay in the vault beside the new ones. An `iban` is found, known and restored as before, and no
    new one is made; a bank account found from now on is `bank_account`, with its own label and numbers. Whether the two
@@ -49,7 +50,8 @@ judged by Italian lists, and two places could disagree on what a value is.
    recognizer gave the first time. A name declared as one text is divided at white space and after an apostrophe.
 9. **The key of a found value comes from its canonical form** when the recognizer gave one, so two writings of one
    value have one token. The memory of the recognizer's answers, which therefore holds characters of values, is keyed
-   by the whole question and each entry is encrypted under a key made from that question.
+   by the whole question and each entry is encrypted under a key made from that question. The key of the memory and
+   its seal come from the vault (`vault.Ephemeral`), so that the module does no cryptography of its own.
 
 ## What of ADR 0104 no longer holds
 
@@ -75,8 +77,8 @@ of a design, on a few hundred invented values for each case, run once on the rec
 
 ## Consequences
 
-- A name that nobody declared, written in the name of a tool or of a member, reaches the provider. Version 0.7 refused
-  the Italian ones with its lists. A tenant that puts names there writes a term or an expression in its policy.
+- A name of a participant that the recognizer does not find reaches the provider. So does anything in the name of a
+  tool, of a function or of a member, and in an id: they are not read, and a term of the tenant does not run on them.
 - Without a recognizer nothing new is found, also no e-mail address or card number.
 - A database of version 0.7, migrated, restores every token it holds and refuses the calls of its policies until they
   are written with the new names.
@@ -92,8 +94,8 @@ of a design, on a few hundred invented values for each case, run once on the rec
 
 - **Keeping the checked patterns in the program** beside the recognizer. Two places that find, and one of them for one
   country.
-- **Sending identifiers with the other texts.** A request has one list of kinds, and the kinds of a policy would refuse
-  `get_weather_rome` for its place.
+- **Reading the names of tools and asking about them.** A request has one list of kinds, and the kinds of a policy
+  would refuse `get_weather_rome` for its place; and see the measures above.
 - **Refusing on any finding in kept parts and metadata.** It refuses on timestamps and identifiers.
 - **Reading a stored `name` as `person`.** A silent translation would protect differently from what was written.
 

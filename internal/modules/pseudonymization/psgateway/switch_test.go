@@ -359,8 +359,9 @@ func TestWithoutARecognizer(t *testing.T) {
 	expect(t, "down, with nothing to ask", w.one(t, "sign this"), "sign this")
 }
 
-// T-2762: what is certain refuses an identifier; a name the recognizer would find does not, and nothing is asked
-// about an identifier.
+// T-2762: what is certain refuses an identifier; one that is no participant's name is not asked about, so a name the
+// recognizer would find does not refuse it. The members below stand for any such identifier: the families give only
+// the names of participants, and never read the name of a tool.
 func TestIdentifiersAreNotAsked(t *testing.T) {
 	w := asking(t, []string{"person", "phone"})
 	w.declare(t, scope.Person{ID: "p1", Names: []scope.Name{{Given: "Mark", Family: "Rossi"}},
@@ -456,7 +457,7 @@ func TestDeclaredNames(t *testing.T) {
 }
 
 // T-2762: the name of a participant is asked about with what is kept. A person refuses it, and what a rule verified;
-// what is only a guess of another kind does not, and the allow list holds. The name of a tool is not sent.
+// what is only a guess of another kind does not, and the allow list holds. No other identifier is sent.
 func TestNamesOfParticipants(t *testing.T) {
 	const verified, unverified, allowed = "id 99 100 101", "id 55 66 77", "Ivo Brandt"
 	w := asking(t, []string{"person", "phone"}, func(p *policy.Policy) { p.Content.Allow = []string{allowed} })
@@ -489,7 +490,7 @@ func TestNamesOfParticipants(t *testing.T) {
 	tool.recognizer.Person("Olaf Quist")
 	begin(t, tool.Gateway, named("tools[0].function.name", "Olaf Quist"))
 	if asked := tool.recognizer.Asked(); len(asked) != 1 || asked[0].Texts != 2 {
-		t.Errorf("the name of a tool was sent: %+v", asked)
+		t.Errorf("another identifier was sent: %+v", asked)
 	}
 	// With no kinds nothing is asked about it.
 	none := asking(t, []string{})

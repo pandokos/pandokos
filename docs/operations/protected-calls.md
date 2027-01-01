@@ -230,20 +230,18 @@ With a policy that refuses what it cannot read (`unreadable: refuse`, the defaul
 | a reasoning block in a scope that was retired into another | 422 |
 | a reasoning block with readable text that holds a known value, what an expression or a term finds, or a value a rule of the recognizer verified | 422 |
 | `embeddings` without a scope, or with token numbers (whatever `unreadable` says) | 400, 422 |
-| the name of a tool or of one of its members, an identifier, the `name` of a participant, that holds a known value or name word, or what an expression or a term finds ([what cannot be replaced](pseudonymization.md#names-of-tools-metadata-and-parts-that-are-never-changed)) | 422: a provider takes no token there |
+| the `name` of a participant that holds a known value or name word, what an expression or a term finds, a verified value or, under a policy with `person`, a person ([what cannot be replaced](pseudonymization.md#participant-names-metadata-and-parts-that-are-never-changed)) | 422: a provider takes no token there |
 | a whole JSON number, in a member that the gateway does not know, that holds a known value, what an expression or a term finds, or a verified value | 422: no token can stand in its place ([numbers](#numbers)) |
 | `X-Pandokos-Metadata-*` with a known value, what an expression or a term finds, or a verified value | 422 |
 | a JSON object with a member given twice, a body that is not UTF-8, or member names that are not lower-case letters, digits and `_` where the gateway does not know them | 422 |
 | batches, files, audio, images, moderation, fine-tuning, assistants | not routed for anyone: 404 |
 
 **Sent in clear, so write nothing personal there:** the definitions of tools and their schemas; `mcp_servers` and the
-settings of connectors; the keys of `metadata` and of the definitions; the names of the tools and functions that the history says were called;
-identifiers (`tool_call_id`, `call_id`, `id`); the members that hold a word of the protocol, among them `country` and
+settings of connectors; the keys of `metadata` and of the definitions; the names of tools, of functions and of their members, in the definitions and in the history (they are not read, and a
+term does not help); ids such as `tool_call_id`, `call_id`, `id`; the members that hold a word of the protocol, among them `country` and
 `timezone` of a location; the `name` of a message of a tool or a function; the readable summary
-of a reasoning item that also carries `encrypted_content`; **a name that nobody declared, written in the name of a tool, of a
-member or of a participant**; and a name not known yet inside a readable reasoning block.
-
-To check a set of tools against a policy, make one call with it: the refusal names the member, never the value.
+of a reasoning item that also carries `encrypted_content`; **the name of a participant that the recognizer does not find**;
+and a name not known yet inside a readable reasoning block.
 
 ### Numbers
 

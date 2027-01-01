@@ -821,8 +821,8 @@ and TM-135 to TM-151; in short, the threats are these.
 | Values reach logs, metrics, traces or the usage record | none holds a text, a token, a scope name or a marker code |
 
 **What stays open.** A name that the recognizer misses and nobody declared leaves in clear, and so does one in a readable
-reasoning block that the scope does not know yet. **A name that nobody declared, written in the name of a tool or of one
-of its members, reaches the provider**: identifiers are not sent to the recognizer
+reasoning block that the scope does not know yet. **The names of tools, of functions and of their members, and ids such
+as `tool_call_id`, are not read and reach the provider as they are**, as in version 0.7
 ([ADR 0115](../adr/0115-what-the-module-does-alone-and-who-decides-on-a-known-word.md)). The definitions of tools, the settings of connectors and the keys of
 documents are not analysed, nor are the parameters that a provider reads as numbers, nor a number with a fraction. A
 caller that may mark chooses, under `analyse: marked`, what is protected. A stream whose audit row cannot be written was
