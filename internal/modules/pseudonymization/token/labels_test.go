@@ -30,13 +30,13 @@ var cells = []struct {
 	{"identity_document", false, [5]string{"DOCUMENT", "DOCUMENTO", "DOCUMENT", "AUSWEIS", "DOCUMENTO"}},
 	{"id_code", false, [5]string{"IDCODE", "CODICE", "CODE", "KENNZAHL", "CODIGO"}},
 	{"date", false, [5]string{"DATE", "DATA", "DATE", "DATUM", "FECHA"}},
-	{"organization", false, [5]string{"ORGANIZATION", "ORGANIZZAZIONE", "ORGANISATION", "ORGANISATION", "ORGANIZACION"}},
+	{"organization", false, [5]string{"ORGANIZATION", "ORGANIZZAZIONE", "ORGANISATION", "ORGANISATION", "ORGANIZACION"}}, //nolint:misspell // words of other languages
 	{"account", false, [5]string{"ACCOUNT", "UTENZA", "IDENTIFIANT", "KENNUNG", "USUARIO"}},
 	{"secret", false, [5]string{"SECRET", "SEGRETO", "SECRET", "GEHEIMNIS", "SECRETO"}},
 	{"network_address", false, [5]string{"NETADDRESS", "INDIRIZZORETE", "ADRESSERESEAU", "NETZADRESSE", "DIRECCIONRED"}},
 	{"url", false, [5]string{"URL", "URL", "URL", "URL", "URL"}},
 	{"coordinates", false, [5]string{"COORDINATES", "COORDINATE", "COORDONNEES", "KOORDINATEN", "COORDENADAS"}},
-	{"vehicle", false, [5]string{"VEHICLE", "VEICOLO", "VEHICULE", "FAHRZEUG", "VEHICULO"}},
+	{"vehicle", false, [5]string{"VEHICLE", "VEICOLO", "VEHICULE", "FAHRZEUG", "VEHICULO"}}, //nolint:misspell // words of other languages
 }
 
 // TestLabelsOfEveryLanguage is T-2756: each cell of the table is the label written for its kind, is read back to it,
