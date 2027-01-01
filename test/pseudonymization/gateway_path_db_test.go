@@ -6,6 +6,7 @@ package pseudonymization_test
 import (
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,6 +22,7 @@ func TestGatewayEveryOperation(t *testing.T) {
 	g := newGateway(t)
 	a := g.bound(t, withNames())
 	g.ai.people("Zelmira Quantobelli")
+	g.ai.emails(slices.Concat([]string{address(7), address(30), address(31)}, addresses(20, 6))...)
 
 	// Each row of the scope table that a statement reads adds one to this sequence. The tenant has one scope, so the
 	// number that one read of the vault adds is that of a call of the direct API with nothing new, which reads once.
@@ -183,6 +185,7 @@ func TestGatewayBindingHolds(t *testing.T) {
 	// direct gives the listener its own way to the database, which the test can cut.
 	direct := func(t *testing.T, ttl string) (*gw, *relay) {
 		g := newGateway(t)
+		g.ai.emails(address(1))
 		to := net.JoinHostPort(g.d.Host, strconv.Itoa(g.d.Port))
 		way := newRelay(t, to)
 		g.proc.Stop(t)
@@ -229,6 +232,7 @@ func TestGatewayBindingHolds(t *testing.T) {
 	t.Run("an account with no policy costs one query a period", func(t *testing.T) {
 		t.Parallel()
 		g := newGateway(t, "PANDOKOS_CACHE_PRINCIPAL_TTL=4s")
+		g.ai.emails(address(1))
 		a := g.account(t)
 		clear(t, g, a)
 		defer g.revoke(t, "SELECT", "pandokos.pseudonymization_binding")()
@@ -241,6 +245,7 @@ func TestGatewayBindingHolds(t *testing.T) {
 	t.Run("a policy changed to protect more holds as a binding does", func(t *testing.T) {
 		t.Parallel()
 		g := newGateway(t)
+		g.ai.emails(address(1))
 		g.putPolicy(t, "grows", obj{"kinds": []string{"phone"}, "scope_required": false})
 		a := g.account(t)
 		g.bind(t, a.id, obj{"policy": "grows"})
@@ -258,6 +263,7 @@ func TestGatewayReasoning(t *testing.T) {
 	a := g.bound(t, withNames())
 	g.ai.people("Zelmira Quantobelli", "Ortensio Vallombra", "Isidoro Pennacchi")
 	g.register(t, "r", person("p1", "Ortensio Vallombra"))
+	g.ai.Canonical("email", address(9), address(9))
 
 	signed := func(text string) obj { return obj{"type": "thinking", "thinking": text, "signature": "c2lnbmF0dXJl"} }
 	unsigned := func(text string) obj { return obj{"type": "thinking", "thinking": text, "signature": ""} }
@@ -272,19 +278,22 @@ func TestGatewayReasoning(t *testing.T) {
 		return obj{"type": "reasoning", "id": "rs_1", "summary": []obj{{"type": "summary_text", "text": text}}}
 	}
 
-	// What passes: the block is byte for byte and the recognizer never sees it.
+	// What passes: the block is byte for byte. One that is sealed the recognizer never sees; one that can be read is
+	// asked about, as what is never changed is: only what a rule verified refuses there.
 	marker := "ragionamento riservato sul tema"
 	for name, c := range map[string]struct {
 		path  string
 		block obj
 		body  func(obj, string) obj
+		said  string
+		asked bool
 	}{
-		"thinking with a signature":  {msgPath, signed(marker + " uno Ortensio Vallombra"), messages},
-		"redacted thinking":          {msgPath, obj{"type": "redacted_thinking", "data": "b3BhY28="}, messages},
-		"thinking with no signature": {msgPath, unsigned(marker + " due"), messages},
-		"reasoning encrypted":        {respPath, obj{"type": "reasoning", "id": "rs_1", "encrypted_content": "b3BhY28=", "summary": []any{}}, responses},
-		"reasoning with an id alone": {respPath, obj{"type": "reasoning", "id": "rs_2"}, responses},
-		"reasoning that can be read": {respPath, readable(marker + " tre"), responses},
+		"thinking with a signature":  {msgPath, signed(marker + " uno Ortensio Vallombra"), messages, marker + " uno", false},
+		"redacted thinking":          {msgPath, obj{"type": "redacted_thinking", "data": "b3BhY28="}, messages, "", false},
+		"thinking with no signature": {msgPath, unsigned(marker + " due"), messages, marker + " due", true},
+		"reasoning encrypted":        {respPath, obj{"type": "reasoning", "id": "rs_1", "encrypted_content": "b3BhY28=", "summary": []any{}}, responses, "", false},
+		"reasoning with an id alone": {respPath, obj{"type": "reasoning", "id": "rs_2"}, responses, "", false},
+		"reasoning that can be read": {respPath, readable(marker + " tre"), responses, marker + " tre", true},
 	} {
 		t.Run("passes: "+name, func(t *testing.T) {
 			r := g.call(t, a, c.path, c.body(c.block, "Zelmira Quantobelli"), scopeHeader, "r")
@@ -292,8 +301,8 @@ func TestGatewayReasoning(t *testing.T) {
 			if !strings.Contains(g.up.last(t).body, jsonOf(c.block)) {
 				t.Error("the block was changed")
 			}
-			if g.ai.saw(marker) {
-				t.Error("the recognizer was given a reasoning block")
+			if c.said != "" && g.ai.saw(c.said) != c.asked {
+				t.Errorf("the recognizer was given the block: %v, want %v", !c.asked, c.asked)
 			}
 		})
 	}
@@ -301,7 +310,7 @@ func TestGatewayReasoning(t *testing.T) {
 	for name, held := range map[string]string{
 		"a value of the scope": "parla di Ortensio Vallombra",
 		"a value of this call": "parla di Isidoro Pennacchi",
-		"a checked pattern":    "scrive a " + address(9),
+		"a verified value":     "scrive a " + address(9),
 	} {
 		last := "Zelmira Quantobelli"
 		if name == "a value of this call" {
@@ -347,7 +356,7 @@ func TestGatewayReasoning(t *testing.T) {
 
 	t.Run("a scope followed to its successor refuses a reasoning block", func(t *testing.T) {
 		g.served(t, "the old scope", g.call(t, a, chatPath, bodyFor(chatPath, "Zelmira Quantobelli", false), scopeHeader, "old"), "Zelmira")
-		g.protected(t, "new", "Ortensio Vallombra") // a successor exists before a scope is retired into it
+		g.register(t, "new", person("p1", "Ortensio Vallombra")) // a successor exists before a scope is retired into it
 		g.retire(t, "old", "new")
 		before := g.up.count()
 		r := g.call(t, a, msgPath, messages(signed("x"), "ciao"), scopeHeader, "old")
@@ -362,10 +371,11 @@ func TestGatewayMetadataHeaders(t *testing.T) {
 	g := newGateway(t)
 	a := g.bound(t, withNames())
 	g.register(t, "m", person("p1", "Ortensio Vallombra"))
+	g.ai.Canonical("email", address(4), address(4)) // a value that a rule verified refuses where nothing is changed
 	call := func(value string) reply {
 		return g.call(t, a, chatPath, bodyFor(chatPath, "ciao", false), scopeHeader, "m", "X-Pandokos-Metadata-Note", value)
 	}
-	for name, value := range map[string]string{"a value of the scope": "per Ortensio Vallombra", "a checked pattern": address(4)} {
+	for name, value := range map[string]string{"a value of the scope": "per Ortensio Vallombra", "a verified value": address(4)} {
 		t.Run(name, func(t *testing.T) {
 			before := g.up.count()
 			g.refusedCall(t, name, call(value), before, 422, "content_not_protectable")
@@ -387,6 +397,7 @@ func TestGatewayMetadataHeaders(t *testing.T) {
 func TestGatewayScopeRequiredByDefault(t *testing.T) {
 	t.Parallel()
 	g := newGateway(t)
+	g.ai.emails(address(1))
 	for _, analyse := range []string{"all", "marked"} {
 		a := g.bound(t, obj{"kinds": []string{"email"}, "analyse": analyse})
 		body := bodyFor(chatPath, "scrivi a "+address(1), false)

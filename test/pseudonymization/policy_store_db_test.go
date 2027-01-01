@@ -175,7 +175,7 @@ func TestPolicyStore(t *testing.T) {
 	row := p.row(t, "standard")
 	if row.Counts != (psstore.Counts{Patterns: 1, Terms: 2, Allow: 1}) || row.Version != 2 || row.ContentLost || row.BoundAccounts != 0 ||
 		len(row.Policy.Content.Terms)+len(row.Policy.Content.Patterns)+len(row.Policy.Content.Allow) != 0 ||
-		len(row.Policy.Kinds) != 0 || row.Policy.Labels != "en" || row.CreatedAt.IsZero() {
+		len(row.Policy.Kinds) != 0 || row.CreatedAt.IsZero() {
 		t.Errorf("the row without its content: counts %v, version %d, %d kinds", row.Counts, row.Version, len(row.Policy.Kinds))
 	}
 	whole, err := p.s.Policy(p.ctx, p.id, "standard", true)
@@ -606,6 +606,7 @@ func TestPolicyReplacedWhileCallersProtect(t *testing.T) {
 	w := newWorld(t)
 	address, term := invented("u")+"@example.com", invented("Zq")
 	text := "Scrivi a " + address + " per " + term + "."
+	w.rec.emails(address)
 	both := obj{"default": true, "kinds": []string{"email"}, "terms": []obj{{"label": "PROJECT", "values": []string{term}}}}
 	neither := obj{"default": true, "kinds": []string{}}
 	put := func(body obj) {

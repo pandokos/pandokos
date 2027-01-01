@@ -727,11 +727,12 @@ func (w *world) policied(t testing.TB, c *apitest.Caller, scope, detect, text st
 }
 
 // T-2001: each cell of the direct API under a policy; policy and allowed in the answer; an exempt account's call is
-// that with no policy.
+// that with no policy, and no request says what is looked for.
 func TestTheDirectAPIUnderAPolicy(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	w.rec.people("Mario")
+	w.rec.emails("zeta@example.com")
 	owner := &apitest.Caller{API: w.api, Key: w.owner}
 	exemptID, exempt := w.caller(t, "pseudonymization:protect")
 	boundID, boundCaller := w.caller(t, "pseudonymization:protect")
@@ -739,7 +740,8 @@ func TestTheDirectAPIUnderAPolicy(t *testing.T) {
 	check := func(what string, c *apitest.Caller, scope, detect string, policy string, asked bool, gone, stays []string) {
 		t.Helper()
 		calls := w.rec.count.Load()
-		out, r := w.policied(t, c, scope, detect, text)
+		// A text of its own for each cell: the answer of the recognizer for one already asked about is remembered.
+		out, r := w.policied(t, c, scope, detect, text+" "+scope)
 		if r.Status != 200 {
 			t.Fatalf("%s: %d %q (fields %v)", what, r.Status, r.Problem(), fields(r))
 		}
@@ -764,31 +766,41 @@ func TestTheDirectAPIUnderAPolicy(t *testing.T) {
 			}
 		}
 	}
-	check("no policy", owner, "a", "", "", true, []string{"Mario"}, []string{"zeta@example.com", "Zefiro"})
-	check("no policy, all", owner, "a2", "all", "", true, []string{"Mario"}, []string{"zeta@example.com"})
-	check("no policy, known", owner, "b", "known", "", false, nil, []string{"Mario", "zeta@example.com"})
+	left := []string{"Mario", "zeta@example.com", "Zefiro"}
+	// With no policy only what the scope knows is replaced: nothing is asked for a scope that knows nothing, and
+	// for one that knows a name word its places are.
+	known := func(scope string) {
+		w.register(t, scope, person("p1", "Mario"))
+	}
+	check("no policy, nothing known", owner, "a", "", "", false, nil, left)
+	known("b")
+	check("no policy, known", owner, "b", "", "", true, []string{"Mario"}, []string{"zeta@example.com", "Zefiro"})
 
 	w.putPolicy(t, "names", obj{"default": true, "kinds": []string{"email", "person", "address"}, "terms": terms("PROJECT", "Zefiro"),
 		"allow": []string{"Studio Zefiro"}})
 	w.putPolicy(t, "plain", obj{"kinds": []string{"email"}})
 	check("a policy", owner, "c", "", "names", true, []string{"Mario", "zeta@example.com", "per Zefiro"}, []string{"Studio Zefiro"})
-	out, _ := w.policied(t, owner, "c", "all", text)
+	out, _ := w.policied(t, owner, "c", "", text)
 	if out.Allowed == nil || *out.Allowed != 1 {
 		t.Errorf("allowed %v, want 1", out.Allowed)
 	}
 	w.bind(t, boundID, obj{"policy": "plain"})
-	check("a policy without names", boundCaller, "d", "", "plain", false, []string{"zeta@example.com"}, []string{"Mario", "Zefiro"})
+	check("a policy without names", boundCaller, "d", "", "plain", true, []string{"zeta@example.com"}, []string{"Mario", "Zefiro"})
 	w.bind(t, exemptID, obj{"exempt": true})
-	check("an exempt account", exempt, "e", "", "", true, []string{"Mario"}, []string{"zeta@example.com", "Zefiro"})
-	check("an exempt account, known", exempt, "f", "known", "", false, nil, []string{"Mario", "zeta@example.com"})
+	check("an exempt account", exempt, "e", "", "", false, nil, left)
+	known("f")
+	check("an exempt account, known", exempt, "f", "", "", true, []string{"Mario"}, []string{"zeta@example.com", "Zefiro"})
 
+	// The member detect is gone: a request that has it is refused, whatever it says.
 	before := w.count(t, `SELECT count(*)::int FROM pandokos.pseudonymization_entry WHERE tenant_id = $1::uuid`, w.tid)
-	for what, c := range map[string]*apitest.Caller{"under the default": owner, "under a binding": boundCaller} {
-		calls := w.rec.count.Load()
-		_, r := w.policied(t, c, "g", "known", text)
-		refused(t, "known "+what, r, 400, "invalid_request")
-		if !slices.Equal(fields(r), []string{"detect"}) || w.rec.count.Load() != calls || strings.Contains(string(r.Body), "Mario") {
-			t.Errorf("known %s: fields %v", what, fields(r))
+	for what, c := range map[string]*apitest.Caller{"under the default": owner, "under a binding": boundCaller, "with no policy": exempt} {
+		for _, detect := range []string{"known", "all"} {
+			calls := w.rec.count.Load()
+			_, r := w.policied(t, c, "g", detect, text)
+			refused(t, detect+" "+what, r, 400, "invalid_request")
+			if w.rec.count.Load() != calls || strings.Contains(string(r.Body), "Mario") {
+				t.Errorf("%s %s: fields %v", detect, what, fields(r))
+			}
 		}
 	}
 	if w.count(t, `SELECT count(*)::int FROM pandokos.pseudonymization_entry WHERE tenant_id = $1::uuid`, w.tid) != before {
@@ -799,8 +811,11 @@ func TestTheDirectAPIUnderAPolicy(t *testing.T) {
 // T-2002: kinds, an expression, terms and an allow list, end to end; a JSON document stays valid and comes back equal.
 func TestProtectAndRestoreUnderAPolicy(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Rossi")
+	w.rec.Value("email", "zeta@example.com")
+	w.rec.Value("phone", "347 1234567")
+	w.rec.Value("tax_code", "RSSMRA85M01H501Q")
 	w.send(t, "PATCH", "/settings", obj{"country": "IT"})
 	w.putPolicy(t, "standard", obj{"default": true, "kinds": []string{"email", "phone", "tax_code", "person", "address"},
 		"patterns": []obj{{"label": "PRACTICE", "expression": "PR-[0-9]{6}"}}, "terms": terms("PROJECT", "Aurora", "Boreale"),

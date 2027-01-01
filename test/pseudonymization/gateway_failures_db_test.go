@@ -6,6 +6,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,7 @@ func TestGatewayDependencyFails(t *testing.T) {
 	g := newGateway(t, "PANDOKOS_CACHE_PRINCIPAL_TTL=1s", "PANDOKOS_CACHE_DATA_KEY_TTL=1s", "PANDOKOS_CACHE_CREDENTIAL_TTL=60s")
 	a := g.bound(t, obj{"kinds": []string{"email", "person"}, "terms": terms("PROJECT", "Aurora"), "scope_required": false})
 	g.ai.people("Zelmira Quantobelli")
+	g.ai.emails(append(addresses(1, 16), address(900))...)
 	n := 0
 	call := func(t *testing.T) reply {
 		n++
@@ -112,6 +114,7 @@ func TestGatewayClientGoesAway(t *testing.T) {
 	t.Parallel()
 	g := newGateway(t)
 	a := g.bound(t, withNames())
+	g.ai.emails(address(1), address(2))
 
 	t.Run("during the protection", func(t *testing.T) {
 		g.ai.slow(time.Second) // a text of this length takes over a minute
@@ -234,6 +237,7 @@ func TestGatewayLimitsOfValues(t *testing.T) {
 	t.Parallel()
 	g := newGateway(t)
 	a := g.bound(t, emails())
+	g.ai.emails(slices.Concat([]string{address(1)}, addresses(1000, 2001), addresses(5000, 2000))...)
 	entries := func() int {
 		return g.count(t, `SELECT count(*)::int FROM pandokos.pseudonymization_entry WHERE tenant_id = $1::uuid`, g.tid)
 	}

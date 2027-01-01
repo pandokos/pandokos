@@ -37,7 +37,7 @@ type answered struct{ scope, given, got string }
 // written and lists it; never another value.
 func TestRandomConcurrentCalls(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	words := []string{"Mario", "Giulia", "Paola", "Carlo", "Elena", "Rossi", "Bianchi", "Verdi"}
 	w.rec.people(words...)
 	w.protect(t, "s0", "Ciao.")
@@ -161,7 +161,7 @@ func (w *world) holdLock(t testing.TB, sql string, args ...any) (commit func(), 
 // T-1934: a held lock: 503 scope_busy with Retry-After within 2.5 s, nothing written; what takes no lock answers.
 func TestHeldLock(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario", "Giulia")
 	mario := w.protected(t, "contact-1", "Mario.")
 	before := w.api.SnapshotTenant(t, w.tid)
@@ -191,7 +191,7 @@ func TestHeldLock(t *testing.T) {
 // again, and the answer is that of a call made after the change.
 func TestChangeBetweenThePhases(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario Rossi", "Giulia")
 	w.register(t, "contact-1", person("person-1", "Mario Rossi"))
 	w.rec.once(func() {
@@ -271,7 +271,7 @@ func TestRetireAgainstTheGroup(t *testing.T) {
 // retired while it runs is scope_retired and writes nothing.
 func TestEraseAgainstWrites(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario", "Rossi", "Giulia")
 	w.register(t, "contact-1", person("person-1", "Mario Rossi"))
 	for i := range 40 {
@@ -311,7 +311,7 @@ func TestEraseAgainstWrites(t *testing.T) {
 		w.retire(t, "from", "into")
 		after = w.api.SnapshotTenant(t, w.tid)
 	})
-	r := w.post(t, "/protect", obj{"scope": "from", "texts": []obj{{"text": "Giulia."}}})
+	r := w.post(t, "/protect", obj{"scope": "from", "texts": []obj{{"text": "Ancora Giulia."}}})
 	refused(t, "a scope retired while the call runs", r, http.StatusConflict, "scope_retired")
 	if successor(r) != "into" {
 		t.Errorf("successor %q", successor(r))
@@ -325,7 +325,7 @@ func TestEraseAgainstWrites(t *testing.T) {
 // makes the call compute again, so no answer holds a token that does not restore; an entry touched first survives.
 func TestRetentionAgainstACall(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario", "Giulia")
 	mario := w.protected(t, "contact-1", "Mario.")
 	w.protect(t, "contact-1", "Giulia.")
@@ -383,7 +383,7 @@ func TestRetentionAgainstACall(t *testing.T) {
 // two calls that touch the same entries in opposite orders of their texts. No deadlock.
 func TestOneOrderOfLocks(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	words := []string{"Mario", "Giulia", "Paola", "Carlo", "Elena"}
 	w.rec.people(words...)
 	w.protect(t, "shared", strings.Join(words, " e ")+".")
