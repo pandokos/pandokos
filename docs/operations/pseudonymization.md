@@ -882,21 +882,26 @@ its calls until it is written with another label.
 A policy whose content cannot be opened, was lost with a key, or holds an expression this release does not accept is
 `409 policy_unusable` with no reason (write the policy again, which needs the permission to weaken).
 
-#### Names of tools, metadata and parts that are never changed
+#### Participant names, metadata and parts that are never changed
 
-Some things of a model call are read and **cannot be changed**: the names of tools and of their members, identifiers,
-the parts of a body that are kept as they are, and the values of `X-Pandokos-Metadata-*` headers. The call is refused
-(`422 content_not_protectable`, naming the member and never the value) when one of them holds:
+Some things of a model call are read and **cannot be changed**: the name of a participant (`messages[].name` and
+`input[].name`, but not that of a message of a tool or a function), the parts of a body that are searched and kept as
+they are (a readable reasoning block, and a whole number in a member that Pandokos does not know), and the values of
+`X-Pandokos-Metadata-*` headers. The call is refused (`422 content_not_protectable`, naming the member and never the
+value) when one of them holds:
 
 - a value or a name word that the scope knows;
 - what an expression or a term of the policy finds;
-- in metadata headers and kept parts only, a value the recognizer **verified** with a rule, such as a valid card
-  number or an e-mail address.
+- a value the recognizer **verified** with a rule, such as a valid card number or an e-mail address;
+- in the name of a participant only, what the recognizer finds as a person, when the policy lists `person`.
 
-What only the statistical model says refuses nothing there: on names of tools it was wrong too often. So **a name that
-nobody declared, written in the name of a tool, reaches the provider**. Put such a name in a term or an expression. A
-scope that knows a person called Mark refuses a tool called `mark_as_read`: rename the tool, or do not declare the
-word. **To check a set of tools**, make one call with it before you go live: the refusal names the member.
+A verified finding and a person are asked about only when the policy lists a kind, and a value of the allow list
+passes. What only the statistical model says of another kind refuses nothing. A scope that knows a person called Mark
+refuses a participant called `mark_bot`: change the name, or do not declare the word.
+
+**The names of tools, of functions and of their members, and ids such as `tool_call_id`, are not read.** They go to
+the provider as they are, as in version 0.7: **do not put personal data there**. A term or an expression does not
+help, since it does not run on them, and neither does declaring the value in a scope.
 
 | What | Limit | Over it |
 |---|---|---|
@@ -1021,7 +1026,7 @@ None of the places C-1 to C-8 below is in the export: names of participants, rea
 
 | | What leaves in clear | Where it is then found |
 |---|---|---|
-| C-1 | a participant's name that no known value and no term or expression of the policy matches | at the provider |
+| C-1 | a participant's name that no known value, term or expression matches and in which the recognizer finds no person and no verified value | at the provider |
 | C-2 | in a readable reasoning block, a name the scope does not know yet | at the provider |
 | C-3 | anything in a signed or encrypted reasoning block | at the provider |
 | C-4 | anything in the definition of a tool or a schema | at the provider |
@@ -1032,14 +1037,16 @@ None of the places C-1 to C-8 below is in the export: names of participants, rea
 
 To read the rows:
 
-- **C-1.** A value that only the statistical model finds, such as a name that nobody declared, is not enough to refuse:
-  see [what cannot be replaced](#names-of-tools-metadata-and-parts-that-are-never-changed).
+- **C-1.** A name that the recognizer misses, any name under a policy without `person`, and what only the statistical
+  model says of another kind are not enough to refuse: see
+  [what cannot be replaced](#participant-names-metadata-and-parts-that-are-never-changed).
 - **C-2.** In the mode of the marked parts reasoning is not searched at all, so a known value leaves in clear too.
 - **C-6.** A key of `metadata` is sent as written whatever its form, so a name or an e-mail address there is in clear.
   A key of a JSON document that a tool is given is different: it is searched like a value and gets a token (in the
   marked mode, only inside a marker).
 - **C-8.** Identifiers such as `tool_call_id`, `call_id` or the `id` of a block, and the names of tools, functions and
-  servers, are never changed and are not sent to the recognizer. Put no personal value there.
+  servers, are not read: nothing is searched or asked there, and a term or an expression does not run on them. Put no
+  personal value there.
 - **Numbers.** A whole JSON number in a member that Pandokos does not know is searched for known values, terms,
   expressions and verified findings by its digits, and refuses the call when one is found. These leave in clear: a parameter that the provider
   reads as a number (`max_tokens`, `seed`, an index, a score), which is not searched; a number with a fraction, which is

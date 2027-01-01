@@ -359,8 +359,9 @@ func TestWithoutARecognizer(t *testing.T) {
 	expect(t, "down, with nothing to ask", w.one(t, "sign this"), "sign this")
 }
 
-// T-2762: what is certain refuses an identifier; a name the recognizer would find does not, and nothing is asked
-// about an identifier.
+// T-2762: what is certain refuses an identifier; one that is no participant's name is not asked about, so a name the
+// recognizer would find does not refuse it. The members below stand for any such identifier: the families give only
+// the names of participants, and never read the name of a tool.
 func TestIdentifiersAreNotAsked(t *testing.T) {
 	w := asking(t, []string{"person", "phone"})
 	w.declare(t, scope.Person{ID: "p1", Names: []scope.Name{{Given: "Mark", Family: "Rossi"}},
@@ -453,4 +454,53 @@ func TestDeclaredNames(t *testing.T) {
 	expect(t, "a particle", w.one(t, "De"), "<NAME_3>")
 	expect(t, "after an apostrophe", w.one(t, "D' Angelo"), "<NAME_7>")
 	expect(t, "given and family", w.one(t, "Van Dyke and Anne Marie"), "<SURNAME_10> and <NAME_9>")
+}
+
+// T-2762: the name of a participant is asked about with what is kept. A person refuses it, and what a rule verified;
+// what is only a guess of another kind does not, and the allow list holds. No other identifier is sent.
+func TestNamesOfParticipants(t *testing.T) {
+	const verified, unverified, allowed = "id 99 100 101", "id 55 66 77", "Ivo Brandt"
+	w := asking(t, []string{"person", "phone"}, func(p *policy.Policy) { p.Content.Allow = []string{allowed} })
+	w.recognizer.Person("Olaf Quist")
+	w.recognizer.Person(allowed)
+	w.recognizer.Canonical("phone", verified, "+4499100101")
+	w.recognizer.Value("phone", unverified)
+	named := func(member, value string) psgateway.Call {
+		c := call("s1", "hello")
+		c.Identifiers = []psgateway.Identifier{{Member: "messages[].name", Value: "ping"}, {Member: member, Value: value},
+			{Member: member, Value: value}}
+		return c
+	}
+	for _, member := range []string{"messages[].name", "input[].name"} {
+		for _, value := range []string{"Olaf Quist", verified} {
+			refused(t, w, member+" "+value, named(member, value),
+				psgateway.Refusal{Code: "content_not_protectable", Reason: "identifier", Member: member})
+		}
+		for _, value := range []string{unverified, allowed} {
+			begin(t, w.Gateway, named(member, value))
+		}
+	}
+	for _, a := range w.recognizer.Asked() {
+		// The text, the name before and the name, each once.
+		if a.Texts > 3 {
+			t.Errorf("asked %+v", a)
+		}
+	}
+	tool := asking(t, []string{"person"})
+	tool.recognizer.Person("Olaf Quist")
+	begin(t, tool.Gateway, named("tools[0].function.name", "Olaf Quist"))
+	if asked := tool.recognizer.Asked(); len(asked) != 1 || asked[0].Texts != 2 {
+		t.Errorf("another identifier was sent: %+v", asked)
+	}
+	// With no kinds nothing is asked about it.
+	none := asking(t, []string{})
+	none.recognizer.Person("Olaf Quist")
+	begin(t, none.Gateway, named("messages[].name", "Olaf Quist"))
+	// Under marked parts the name is asked about all the same.
+	marked := asking(t, []string{"person"}, func(p *policy.Policy) { p.Analyse = "marked" })
+	marked.recognizer.Person("Olaf Quist")
+	c := named("messages[].name", "Olaf Quist")
+	c.Texts[0].Value, c.Marker = "<<pandokos:C:protect>>hello<<pandokos:C:end>>", "C"
+	refused(t, marked, "marked", c,
+		psgateway.Refusal{Code: "content_not_protectable", Reason: "identifier", Member: "messages[].name"})
 }

@@ -54,7 +54,8 @@ type Left struct{ ID, InClear, FoundIn, DecidedBy string }
 
 // Residual are the places where a value of a protected account leaves in clear by design.
 var Residual = []Left{
-	{"C-1", "a participant's name that no known value and no term or expression of the policy matches", "at the provider", "sprint 16.4, 6.4"},
+	{"C-1", "a participant's name that no known value, term or expression matches and in which the recognizer finds no person and no verified value",
+		"at the provider", "sprint 16.4, 6.4"},
 	{"C-2", "in a readable reasoning block, a name the scope does not know yet", "at the provider", "sprint 16.4, 6.4"},
 	{"C-3", "anything in a signed or encrypted reasoning block", "at the provider", "S-8"},
 	{"C-4", "anything in the definition of a tool or a schema", "at the provider", "S-8"},

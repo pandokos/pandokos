@@ -357,6 +357,8 @@ Files: `psgateway/{gateway,protect,marked}.go`, `psadmin/protect.go`, the root p
    place; kept parts and metadata values join the texts of the question, and a finding with `Canonical` there
    refuses the call (§5.8); `firstValue` keeps its meaning with what is left of the stages. This is its own commit,
    so that M-5 can be decided the other way in one place.
+   *Corrected on 2027-01-01, while building: M-5 is withdrawn, and the names of participants join the kept parts
+   (`sprint.md` §5.8).*
 4. `psadmin/protect.go`: `language`, `country`; `detect` removed from the document and the code; no policy is
    `Baseline()`; the statuses of §5.4; the counts (`:214`) in the order of the kinds of the vault.
 5. T-2769, T-2770 pass with the fake of part F.
