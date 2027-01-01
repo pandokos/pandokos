@@ -562,8 +562,8 @@ and for each kind whether a policy of the tenant can list it. Its `languages` ar
 `similar_languages` those of them where the setting `similar_words` of a scope acts.
 
 `registerPeople` looks at no form: a declared value is refused only when it is empty or too long. A name given as
-`text` is looked for whole and always replaced; `given` and `family` are each looked for, and judged by the recognizer
-when found alone ([declared people](../operations/pseudonymization.md#6-declared-people)).
+`text` is one word, looked for whole; `given` and `family` are each looked for. With a recognizer each is judged where
+it stands; without one every occurrence is replaced ([declared people](../operations/pseudonymization.md#6-declared-people)).
 
 `listScopes`, `listPolicies` and `listPolicyBindings` take `limit` and `cursor`; the cursor is the `next_cursor`
 of the page before, and is left out for the first page.

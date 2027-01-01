@@ -73,8 +73,9 @@ judged by Italian lists, and two places could disagree on what a value is.
 15. **A name given as one text is one word, whole.** Dividing needs a list of particles, which the program no longer
     has: asked about "di", "de", "la" and "della" as known words in ordinary sentences, the recognizer said `name` 34
     times in 42. `given` and `family` are one word each.
-16. **A whole declared name is always replaced; a name word found alone is judged.** Nothing the application declared
-    is left in clear on a verdict, but a single word of a name it gave in parts.
+16. **A known word of a name is judged, also a whole name given as one text** (decision 2, without exceptions). Found
+    whole it is one candidate, and there is no stage of its own for whole names. Without a recognizer every occurrence
+    is replaced. A term of a policy and a value of `others` are no name words and are never judged.
 17. **A declared value is restored as declared**: no capitals are added.
 18. **No declared value is refused for its form.** The program does not know what a phone is. A declared bank account
     is a `bank_account`; when the scope already holds it as the `iban` of version 0.7, that entry is used, so that
@@ -123,7 +124,11 @@ of a design, on a few hundred invented values for each case, run once on the rec
 - A declared value with a digit that differs from another by its separators alone is the same value: an address, a
   value of `others`, a term, a name with a digit. An application that needs the difference keeps its scope `exact`, or
   writes dates with their zeros.
-- A whole declared name that is also an ordinary word ("Rosa" declared alone) is replaced everywhere.
+- A declared name that is an ordinary word can be judged not a name, and then stays in clear: of nicknames that are
+  ordinary words, used in lower case as the person, 5 of 256 in a measure of this design. `ordinary_left` counts them.
+  In return an ordinary use in lower case is rightly left (14 of 24); with a capital it is replaced anyway (24 of 24).
+  An application that wants a value replaced with no judgement gives it as a term of the policy, or declares it in
+  `others` instead of as a name.
 - An address stored by version 0.7 is found only with the signs it was stored with.
 - A binary of the release of decisions 1 to 9 alone cannot read the rows of the third form: these changes do not roll.
 - Without a recognizer, or in a language without lists, similar words do nothing. Links already stored go on
@@ -142,8 +147,9 @@ of a design, on a few hundred invented values for each case, run once on the rec
   another writing would then get a second token, which erasing its person does not erase.
 - **Dividing a declared name**: with the particles in the program, which is the list the program gave up, or by asking
   the recognizer for the parts at `register`, which makes declaring depend on it.
-- **Judging a whole declared name** like a single word. It leaves a declared value in clear on a verdict.
-- **A setting to turn the verdict off for a scope.** The way a person is declared already chooses.
+- **Always replacing a whole declared name.** A name that is also a common word ("Rosa") would take every such word
+  of a text, which is what the verdict is there to avoid.
+- **A setting to turn the verdict off for a scope.** A term of a policy and `others` already give a value with no judgement.
 - **Every canonical form as written**, or every canonical form given: the first parts a declared phone from the same
   number found, the second makes two e-mail addresses one.
 - **Reading a stored `name` as `person`.** A silent translation would protect differently from what was written.

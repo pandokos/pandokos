@@ -122,15 +122,13 @@ type SimilarWord struct{ Given, TakenFor string } // two tokens, as v0.7
 // ProtectReport gets SimilarWords []SimilarWord; State gets the index of similar words, nil until asked.
 // Similar gives the number of the one stored name word that is one slip from word, and whether there is one.
 func (s *State) Similar(word string) (number int, ok bool)
-// Whole reports whether these name words, in this order, are every word of a declared name of an active person.
-func (s *State) Whole(words []Ref) bool
 
 // package recognizer
 type Mark uint8 // Known, Similar
 type Candidate struct{ Start, End int; Mark Mark } // the zero Mark is Known
 ```
 
-`Similar` and `Whole` return zero values here; the new members are read by nobody yet. `State` already drops the index
+`Similar` returns zero values here; the new members are read by nobody yet. `State` already drops the index
 of similar words (`slips`) when a name word comes or goes: S gives the type its members and builds it when asked.
 
 Verification: `go build ./... && go vet ./... && go test ./internal/modules/pseudonymization/canon/`.
@@ -262,7 +260,7 @@ answer; the fake records the marks it was sent; a `similar` candidate in a quest
 
 ---
 
-## Part N — Declared values and whole names
+## Part N — Declared values
 
 After V is merged. Tests first: T-2784, T-2791, T-2792, the second half of T-2781, T-2782, in
 `scope/register_test.go` and `scope/protect_test.go`.
@@ -280,8 +278,7 @@ After V is merged. Tests first: T-2784, T-2791, T-2792, the second half of T-278
    value's token only when `keyOf`, with the nature of that value, gives that value's key (§5.3). What is shown is the writing with its white
    space joined; a canonical form of a part of a person is shown as 17.2 decided. `canon.Shown` for names is no
    longer called.
-5. `State.Whole` (part I) is written here from `personNamed` (`:179-203`): the same words and orders, and true
-   also when more than one person declared them. `run` (`:101-143`) is unchanged in what it writes.
+5. `personNamed` (`:179-203`) and `run` (`:101-143`) are unchanged in what they write.
 6. `keyOfKind` (part V) is deleted.
 7. `api/openapi/admin.v1.yaml`: the descriptions of §5.9 for `DeclaredName`, `DeclaredPerson` and
    `ProtectResponse.ordinary_left`; `make generate`. `psadmin/people.go` changes only if a refusal it mapped is
@@ -297,9 +294,9 @@ After K, V, S, F and N are merged. Tests first, in one commit, failing: T-2785, 
 of T-2789, T-2797, and T-R280 in `test/repo/kept_out_test.go`.
 
 1. **Candidates.** 17.2 asks two questions: the kinds, with no candidate; then, with no kinds, the verdicts of the
-   known and the learnt words that no finding touches. The known words that stand together, parted by one space, are
-   asked of `State.Whole`; a whole name is a finding of the first stage (with the values in `claimAll`, not with the
-   name words), with no candidate; the others are `Known` candidates, as 17.2. When §5.7 conditions 1 and 2 hold for
+   known and the learnt words that no finding touches. Every name word is a `Known` candidate, as 17.2, also one of
+   several words (a name given as one text); there is no stage for whole names, and the `State.Whole` that part I
+   declared is deleted. When §5.7 conditions 1 and 2 hold for
    the text, `similar` adds its places to the second question as `Similar` candidates, **under a finding or not**
    (the role of §5.7 needs them). The candidates of a text stay sorted and do not overlap. `Request` gets what
    `similar` and condition 2 need: the state and the catalogue held. `psgateway/cut.go` keeps the mark of a
@@ -312,10 +309,9 @@ of T-2789, T-2797, and T-R280 in `test/repo/kept_out_test.go`.
    in `ProtectReport.SimilarWords`; with no such word, a new name word. `name` → a name word like a part of a
    finding; `not_a_name` → nothing. A place that was not asked gets none of the three. The code of v0.7 that wrote a
    link (`name` of `scope/protect.go` at v0.7.0) is the model; it now runs on a verdict and not on a guess.
-4. **A `person` finding over a whole declared name** keeps its parts outside the name (§5.6).
+4. **A `person` finding over a declared name** needs no rule of its own: T-2786 proves the one between stages.
 5. **With no recognizer configured**: no `Similar` candidate is made, and every name word is replaced, as 17.2.
-   **Configured and down**: a call is refused when it has a candidate of either mark, and passes when it has
-   whole names alone and no kinds.
+   **Configured and down**: a call is refused when it has a candidate of either mark.
 6. `psadmin/protect.go`: `ordinary_left` counts the `Known` candidates judged `not_a_name`; `protectAnswer` fills
    `similar_words` again; the record `pseudonymization.similar_word` is written as it is (`:142-150`).
    `psadmin/kinds.go`: `similar_languages` (§5.9).
@@ -326,7 +322,7 @@ of T-2789, T-2797, and T-R280 in `test/repo/kept_out_test.go`.
    still called them; nothing is kept for a caller, the caller is changed.
 9. `test/repo/kept_out_test.go`: T-R277 loses its exception; T-R280 as §8.
 
-Commits, in this order, each building: `detect: whole names are not judged`, `detect: similar words are judged by
+Commits, in this order, each building: `detect: a name given as one text is judged`, `detect: similar words are judged by
 the recognizer`, `admin API: the words left and the languages of similar words`, `telemetry: verdicts`,
 `canon: no form of a value is left`, `repo: nothing in the comparison names a kind`.
 
@@ -356,7 +352,7 @@ Started with the design, finished after J (the names of members and metrics are 
 1. `docs/requirements/README.md`: PSN-04, PSN-11, PSN-14 as §3, each with "Amended on" and the date of the commit;
    the paragraph at the end of the file that lists the amendments gets its line.
 2. `docs/adr/0115-…`: the second section, "What the module does alone": D-1 to D-12 of §7 as decisions, the
-   alternatives of the open points M-1 to M-3 under "Alternatives considered", and in "History" that ADR 0103
+   alternatives of the open points M-1 and M-2 under "Alternatives considered", and in "History" that ADR 0103
    (points 2, 5, 6, 7) and ADR 0104 are amended. If part 0 found no ADR 0115, it is written whole, with the
    decisions of 17.2 taken from its sprint.md §7.
 3. `docs/adr/0103-…` and `0104-…`: one line each under "History", pointing at 0115. Their text is not rewritten.
@@ -365,16 +361,19 @@ Started with the design, finished after J (the names of members and metrics are 
    `similar_words` as they now are; the metric.
 5. `docs/operations/pseudonymization-integration.md`: "How to declare a person": pieces or whole, with the three
    nicknames as the example, and **beside it**: without a recognizer, a single word of a name declared as one
-   text stays in clear; a value alone in its member; an e-mail address is compared with every sign; an exact
+   text stays in clear; a declared name that is an ordinary word can be judged not a name, and a term of the policy
+   or `others` gives a value with no judgement; a value alone in its member; an e-mail address is compared with every sign; an exact
    scope for the other values where a sign matters (M-1).
 6. `docs/reference/admin-api.md`, `metrics.md`: as generated or listed.
 7. The limits, in the section the guide already has for them: a name given as one text is not found word by word,
    and without a recognizer a single word of it stays in clear; an address stored by v0.7 is found only with the
    signs it was stored with;
-   similar words need a recognizer and a language with lists; a declared value is not checked for its form.
+   similar words need a recognizer and a language with lists; a declared value is not checked for its form; a
+   declared name can stay in clear on a verdict, with the figures of §5.6.
 
 No document names a sprint, a plan or this design but the ADR's history, and none gives a figure of §11 as a
-figure of the product: they are measures of a design.
+figure of the product: they are measures of a design. Where the guide states the cost of the verdict it gives the
+figures of §5.6 and says so.
 
 Verification: `go test ./test/repo/` (the tests of links and of the documents), `make secrets`.
 
@@ -404,3 +403,5 @@ first: can any text make a token restore to a value other than the one it replac
 - **A declared account that the vault holds under `iban`**, the kind v0.7 wrote, with that key, uses that entry
   (`scope/register.go`, one place): a second entry would outlive the erasure of the person (PSN-08).
 - **`Form` keeps every number**, not only the decimal digits.
+- **The maintainer rejected "a whole declared name is always replaced"** (M-3): a name given as one text is judged
+  like any known word (sprint.md §5.6, T-2785, T-2786, T-2798). No setting (M-3b).
