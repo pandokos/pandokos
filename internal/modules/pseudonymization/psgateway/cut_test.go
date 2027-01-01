@@ -145,14 +145,19 @@ func TestJoinFindings(t *testing.T) {
 	finding := func(start, end int, kind, canonical string, parts ...recognizer.Part) recognizer.Finding {
 		return recognizer.Finding{Start: start, End: end, Kind: kind, Canonical: canonical, Parts: parts}
 	}
+	// One that lost the form a rule verified is marked as verified.
+	verifiedAt := func(f recognizer.Finding) recognizer.Finding {
+		f.Verified = true
+		return f
+	}
 	for what, x := range map[string]struct{ first, second, want recognizer.Finding }{
 		"a person, the longer, and another kind": {
 			finding(2, 8, "place", "SHORT"), finding(1, 9, "person", "", part(1, 4), part(5, 9)),
-			finding(2, 14, "place", ""),
+			verifiedAt(finding(2, 14, "place", "")),
 		},
 		"a person, the shorter, and another kind": {
 			finding(0, 9, "address", "LONG"), finding(1, 7, "person", "", part(1, 4)),
-			finding(0, 12, "address", ""),
+			verifiedAt(finding(0, 12, "address", "")),
 		},
 		"a person that starts first, the shorter": {
 			finding(4, 8, "person", "", part(4, 8)), finding(1, 9, "address", ""),
@@ -160,7 +165,7 @@ func TestJoinFindings(t *testing.T) {
 		},
 		"another kind that covers the person": {
 			finding(1, 9, "person", "", part(5, 9)), finding(0, 9, "place", "SHORT"),
-			finding(1, 14, "place", ""),
+			verifiedAt(finding(1, 14, "place", "")),
 		},
 		"the form of all that is covered": {
 			finding(2, 10, "phone", "WHOLE"), finding(0, 4, "place", ""),
@@ -168,7 +173,7 @@ func TestJoinFindings(t *testing.T) {
 		},
 		"the form of a part of what is covered": {
 			finding(2, 8, "phone", "SHORT"), finding(1, 9, "phone", "LONG"),
-			finding(2, 14, "phone", ""),
+			verifiedAt(finding(2, 14, "phone", "")),
 		},
 	} {
 		got := join(twoParts, theTwo, nil, []recognizer.Result{
