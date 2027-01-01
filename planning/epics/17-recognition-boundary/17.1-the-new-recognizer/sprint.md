@@ -751,3 +751,176 @@ chosen on `tuning.jsonl` alone; `holdout` and `final` were then only scored, by 
 | T-R275 asks for the U.S. Census Bureau among the sources | It is not a source: the English lists come from the Office for National Statistics alone. The test is corrected |
 | The page of the contract: "Mario Rossi, Anna Conti, Luca Neri" comes back as one person, with "Mario" and "Rossi" both surnames, because every comma is read as in "Family, Given" | Corrected: a list of people is an ordinary text, and what the names teach Pandokos depends on the roles. A comma is that of "Family, Given" only when it is the only one of the finding and what stands before it is one part, or holds no part that the lists give as a first name. Any other comma divides, like `;`. Without lists the last condition cannot be read, and a single comma does not divide |
 | §5.2: the example shows "dott." inside the person | The image leaves it out; the page of the contract shows the real answer |
+
+## 13. As built
+
+Figures of the last run, 2027-01-01, on the final image. They replace the early figures of §12. The floors of
+`test/recognizer2/floors.json` are these figures less one point (harmless words: plus one).
+
+**Machine of every figure and time below**: a virtual machine, Intel Xeon at 2.60 GHz, 4 CPUs, 15 GB, without swap;
+not the reference server of v0.7 (O-4). The container has 1,000 MB of memory with no swap. The times of a request are
+taken with the recognizer held to 2 CPUs; the measures of quality ran on the 4.
+
+### By kind, language and country (T-2733)
+
+Each cell: replaced / right label / harmless words marked, in 100. The nine measured kinds asked together;
+`identity_document` is not asked, and its row says what the other kinds replace of it.
+
+| Kind | it-IT | en-GB | en-US | fr-FR | de-DE | es-ES |
+|---|---|---|---|---|---|---|
+| `person` | 99.4 / 95.7 / 0.96 | 99.8 / 96.9 / 0.33 | 99.8 / 96.7 / 0.27 | 94.3 / 92.2 / 0.66 | 96.5 / 95.0 / 0.98 | 99.2 / 96.5 / 0.54 |
+| `address` | 97.6 / 96.8 / 1.87 | 99.6 / 99.6 / 0.50 | 98.1 / 96.9 / 0.47 | 99.2 / 98.8 / 1.50 | 98.4 / 97.6 / 1.69 | 99.2 / 98.8 / 1.38 |
+| `place` | 97.6 / 87.1 / 0.29 | 99.2 / 95.2 / 0.25 | 100.0 / 94.1 / 0.20 | 99.6 / 96.0 / 0.23 | 98.8 / 96.4 / 0.16 | 98.8 / 96.9 / 0.26 |
+| `email` | 100.0 / 100.0 / 0.10 | 100.0 / 100.0 / 0.14 | 100.0 / 100.0 / 0.15 | 100.0 / 100.0 / 0.07 | 100.0 / 100.0 / 0.07 | 100.0 / 100.0 / 0.12 |
+| `phone` | 100.0 / 97.6 / 0.41 | 100.0 / 99.6 / 0.63 | 99.6 / 99.2 / 0.84 | 100.0 / 100.0 / 0.31 | 100.0 / 99.2 / 0.41 | 100.0 / 96.5 / 0.48 |
+| `card` | 100.0 / 99.2 / 0.56 | 100.0 / 99.2 / 0.63 | 100.0 / 100.0 / 0.54 | 100.0 / 100.0 / 0.34 | 100.0 / 99.6 / 0.50 | 100.0 / 99.2 / 0.45 |
+| `id_code` | 99.4 / 98.6 / 1.30 | 98.2 / 95.9 / 0.34 | 100.0 / 94.5 / 0.35 | 99.6 / 96.2 / 1.19 | 99.8 / 97.4 / 1.42 | 99.0 / 96.0 / 1.10 |
+| `tax_code` | 99.6 / 99.6 / 0.00 | 100.0 / 98.0 / 0.07 | 100.0 / 94.5 / 0.00 | 100.0 / 97.1 / 0.03 | 100.0 / 95.9 / 0.00 | 98.8 / 93.1 / 0.00 |
+| `vat` | 99.2 / 97.5 / 0.01 | 96.3 / 93.9 / 0.01 |  | 99.2 / 95.3 / 0.02 | 99.6 / 98.8 / 0.01 | 99.2 / 98.8 / 0.09 |
+| `identity_document` | 91.8 / 85.2 / 0.00 | 99.6 / 92.7 / 0.00 | 90.4 / 84.4 / 0.00 | 99.2 / 86.2 / 0.00 | 97.9 / 92.5 / 0.00 | 98.0 / 87.8 / 0.00 |
+
+| | it-IT | en-GB | en-US | fr-FR | de-DE | es-ES |
+|---|---|---|---|---|---|---|
+| Lowest replaced, measured kinds | 97.6 | 96.3 | 98.1 | 94.3 | 96.5 | 98.8 |
+| Highest harmless, measured kinds | 1.87 | 0.63 | 0.84 | 1.50 | 1.69 | 1.38 |
+
+`measured.toml` lists the nine kinds in the six pairs (`vat` has no `en-US`).
+
+### All nineteen kinds together
+
+The same texts and cells, every kind asked. No committed test computes these figures: `make recognizer2-measure` runs
+T-2733 and T-2734 only, and this table comes from a test written for the run and not kept. Nothing asserts them.
+
+| Kind | it-IT | en-GB | en-US | fr-FR | de-DE | es-ES |
+|---|---|---|---|---|---|---|
+| `person` | 99.4 / 95.7 / 0.91 | 100.0 / 96.5 / 0.31 | 99.8 / 96.5 / 0.25 | 94.3 / 92.2 / 0.63 | 96.5 / 95.0 / 0.87 | 99.2 / 95.9 / 0.50 |
+| `address` | 97.6 / 96.8 / 1.84 | 99.6 / 99.6 / 0.49 | 98.1 / 96.9 / 0.47 | 99.2 / 98.8 / 1.47 | 98.4 / 97.6 / 1.66 | 99.2 / 98.4 / 1.34 |
+| `place` | 97.6 / 87.1 / 0.28 | 99.2 / 94.4 / 0.23 | 100.0 / 93.7 / 0.17 | 99.6 / 96.0 / 0.17 | 98.8 / 96.4 / 0.16 | 98.8 / 96.5 / 0.23 |
+| `email` | 100.0 / 100.0 / 0.09 | 100.0 / 100.0 / 0.11 | 100.0 / 100.0 / 0.12 | 100.0 / 100.0 / 0.06 | 100.0 / 100.0 / 0.04 | 100.0 / 100.0 / 0.10 |
+| `phone` | 100.0 / 97.6 / 0.26 | 100.0 / 99.6 / 0.31 | 99.6 / 99.2 / 0.52 | 100.0 / 99.6 / 0.18 | 100.0 / 99.2 / 0.31 | 100.0 / 96.5 / 0.26 |
+| `card` | 100.0 / 99.2 / 0.42 | 100.0 / 98.0 / 0.50 | 100.0 / 100.0 / 0.41 | 100.0 / 100.0 / 0.24 | 100.0 / 98.4 / 0.36 | 100.0 / 99.2 / 0.36 |
+| `bank_account` | 99.6 / 87.3 / 0.29 | 97.2 / 69.5 / 0.29 | 100.0 / 43.2 / 0.32 | 100.0 / 89.8 / 0.16 | 100.0 / 86.5 / 0.22 | 100.0 / 86.8 / 0.18 |
+| `date` | 86.9 / 85.0 / 1.45 | 90.1 / 89.6 / 0.87 | 87.6 / 87.4 / 1.83 | 84.4 / 84.0 / 1.29 | 82.0 / 75.4 / 1.59 | 74.8 / 74.8 / 1.30 |
+| `organization` | 78.3 / 22.5 / 0.01 | 92.5 / 49.6 / 0.02 | 95.8 / 59.3 / 0.01 | 83.9 / 11.2 / 0.06 | 84.6 / 19.4 / 0.00 | 73.9 / 22.6 / 0.02 |
+| `account` | 85.2 / 56.0 / 0.67 | 88.0 / 71.6 / 1.50 | 88.9 / 72.2 / 1.29 | 92.3 / 63.2 / 0.89 | 89.7 / 55.5 / 0.54 | 85.8 / 58.5 / 0.80 |
+| `secret` | 96.1 / 59.4 / 0.48 | 98.8 / 77.6 / 0.52 | 97.6 / 75.6 / 0.65 | 97.4 / 60.5 / 0.47 | 96.9 / 61.2 / 0.66 | 99.2 / 64.5 / 0.46 |
+| `network_address` | 100.0 / 89.2 / 0.35 | 100.0 / 91.0 / 0.26 | 100.0 / 88.8 / 0.28 | 100.0 / 90.9 / 0.24 | 99.7 / 91.8 / 0.29 | 100.0 / 91.5 / 0.28 |
+| `url` | 100.0 / 100.0 / 0.04 | 94.6 / 94.6 / 0.04 | 92.9 / 92.9 / 0.03 | 100.0 / 100.0 / 0.06 | 100.0 / 100.0 / 0.04 | 100.0 / 100.0 / 0.03 |
+| `coordinates` | 73.2 / 70.1 / 0.02 | 82.7 / 82.3 / 0.11 | 83.9 / 83.1 / 0.14 | 73.8 / 72.3 / 0.04 | 77.9 / 71.7 / 0.05 | 75.3 / 74.1 / 0.04 |
+| `vehicle` | 96.5 / 13.3 / 0.33 | 100.0 / 98.4 / 0.56 | 94.3 / 32.6 / 0.50 | 99.2 / 22.3 / 0.38 | 82.7 / 20.3 / 0.56 | 96.6 / 12.7 / 0.34 |
+| `id_code` | 99.6 / 98.3 / 1.20 | 100.0 / 95.3 / 0.26 | 100.0 / 92.9 / 0.32 | 99.8 / 95.8 / 1.09 | 100.0 / 96.9 / 1.29 | 99.4 / 95.8 / 0.99 |
+| `tax_code` | 100.0 / 99.6 / 0.01 | 100.0 / 97.6 / 0.08 | 100.0 / 92.9 / 0.00 | 100.0 / 96.7 / 0.03 | 100.0 / 95.5 / 0.01 | 99.6 / 93.1 / 0.00 |
+| `vat` | 99.2 / 97.1 / 0.01 | 100.0 / 93.1 / 0.04 |  | 99.6 / 94.9 / 0.03 | 100.0 / 98.4 / 0.04 | 99.2 / 98.4 / 0.10 |
+| `identity_document` | 97.1 / 83.5 / 0.00 | 99.6 / 92.7 / 0.05 | 99.6 / 77.2 / 0.00 | 99.6 / 85.8 / 0.00 | 100.0 / 88.8 / 0.00 | 98.8 / 87.4 / 0.01 |
+
+### Italian against v0.7 (T-2734)
+
+| Set | v0.7 | The gate | As built |
+|---|---|---|---|
+| Final, names (1,090) | 1,032 | 1,022 or more | 1,034 |
+| Final, addresses (1,100) | 1,065 | 1,054 or more | 1,077 |
+| Holdout, names (1,282) | 1,228 | 1,216 or more | 1,221 |
+| Holdout, addresses (999) | 986 | 977 or more | 989 |
+| Harmless words, final | 277 | reported | 655 |
+| Harmless words, holdout | 132 | reported | 501 |
+
+### Parts, roles and verdicts (T-2739, T-2740)
+
+In 100. "Kept" is a part of a name, pointed at as a known word, judged a name; "released" is an ordinary use of such a
+word judged not a name.
+
+| Language | People | With the parts | With the roles | Names | Kept | Ordinary uses | Released |
+|---|---|---|---|---|---|---|---|
+| de | 481 | 96.3 | 91.1 | 656 | 100.00 | 73 | 5.5 |
+| en | 965 | 99.4 | 88.9 | 1,310 | 100.00 | 368 | 25.5 |
+| es | 485 | 98.1 | 83.1 | 664 | 100.00 | 77 | 46.8 |
+| fr | 488 | 94.3 | 91.8 | 666 | 100.00 | 102 | 16.7 |
+| it | 464 | 98.1 | 90.9 | 631 | 100.00 | 117 | 49.6 |
+
+The titles of T-2738 pass in the five languages.
+
+### Time (T-2741) and memory (T-2742)
+
+Five runs of `make recognizer2-budget` with `PANDOKOS_TEST_BUDGET=assert`, alone on the machine, the recognizer on 2
+CPUs of the Xeon above; the five runs passed. Time at the 95th percentile, lowest and highest of the five. No request
+failed.
+
+| Load, measured kinds, `it` and `IT` | p95 |
+|---|---|
+| A chat message of 85 characters | 46 to 74 ms |
+| A chat message of 200 characters | 83 to 91 ms |
+| 1,500 characters of prose | 405 to 724 ms |
+| 1,500 characters of codes | 2.1 to 3.6 s |
+| A request at the limit, 20,000 characters of prose | 7.1 to 9.3 s |
+| `tax_code` alone, the chat message | 1 to 2 ms |
+| Chat messages at 1, 2 and 5 a second | 47 to 77 ms |
+
+Memory, five callers each with a request at the limit of text of many tokens (all answered `504`): the container was
+never killed. The peak of its control group was 814 or 815 MiB in four runs and **1,000 MiB, the whole limit, in the
+first**; that figure also counts the files the kernel holds in its cache and gives back under pressure. The server's own
+peak was 847 or 848 MiB in every run. The image is 973 MB on disk, 357 MB compressed.
+
+### Limits
+
+`max_total_chars` and `max_text_chars` are 20,000 (O-9), `max_texts` 256, `max_candidates` 4,096, `max_body_bytes`
+1,048,576. With every kind, on 2 CPUs of the Xeon above, five requests of prose of 20,000 characters took from 16.1 to
+28.5 s across several runs; the default time is 30 s. T-2743 passes.
+
+### Cells of a table
+
+The rule is kept. On the `choose` halves, `place` with the right label, without and with it: it-IT 90.5 and 90.9, en-GB
+90.4 and 91.7, en-US 90.2 and 92.7, fr-FR 92.3 and 93.9, de-DE 91.0 and 92.2, es-ES 89.6 and 95.2. No value of a measured
+kind is less replaced and no kind loses its label.
+
+### The gate
+
+| Bar | Figure | Verdict |
+|---|---|---|
+| Every measured kind replaced 90 in 100 or more, each pair | lowest 94.3 (`person`, fr-FR) | **met** |
+| Harmless words 3 in 100 or fewer, each kind and pair | highest 1.87 (`address`, it-IT) | **met** |
+| Italian names and addresses within one point of v0.7 | the four counts above the bar | **met**, with 2.4 and 3.8 times the harmless words of v0.7 (final, holdout) |
+| A chat message in 100 ms at the 95th percentile | 46 to 74 ms on the Xeon above, 2 CPUs | **met on this machine**, not measured on the server of v0.7 |
+| 1,000 MB | never killed; the server's own peak 848 MiB | **met** |
+| Names kept 99 in 100 or more (verdicts) | 100.00 in the five languages | **met** |
+
+### Deviations from the design and the plan
+
+The decisions taken while implementing are in the last table of §12. Beside them:
+
+- Three street shapes, of Italy, Spain and France, were slow on white space and were rewritten, beside the two of §5.3.
+- The measure of the nineteen kinds together has no committed test.
+- The images here were built with `--build-context` for the model, the packages and the lists, since a download inside a
+  Docker build fails on this machine's proxy. With the lists given this way the stage that checks their sums does not
+  run; they were checked against `lists.lock` by hand. The texts of the measures are those built earlier in the sprint,
+  checked against `texts.lock`.
+
+### Open
+
+- **A title or a suffix written after a comma becomes a person of its own.** In the image, "John Smith, Jr." gives John
+  (`given`) Smith (`family`) and a second person "Jr" with the role `given`; "…, PhD" and "…, dott." do the same. A
+  suffix is known as one only after a name in the same stretch, and the comma now ends the stretch. Before the comma rule
+  "Jr" was a `title` inside the one person. The word would be replaced and learnt as a name. The test of the rule did not
+  see it: its finding covered the final dot, which a finding of the image does not. Not corrected: it needs a decision.
+- A list that holds "Family, Given" pairs ("Rossi, Mario, Conti, Anna") comes back as one person for each word.
+- The archive of the lists, `recognizer-lists-1`, is not published (O-1): until it is, a build without
+  `--build-context lists=…` fails, the job of CI included.
+
+### Not run
+
+- The job `recognizer2` of CI has not run on GitHub; with it, the build that downloads the model, the packages and the
+  lists.
+- The tests with a database (`go test ./...` in full): no Go code of the product changed; left to CI.
+- Nothing on the reference server of v0.7.
+- Issues 265 to 269 are open: titles and lists are as they were.
+
+### Definition of done (§10)
+
+| Item | State |
+|---|---|
+| Every test of §9 passes in CI, T-2741 asserted on the reference server | **Open.** All pass on the machine above, T-2741 asserted there; CI has not run |
+| The gate answered with figures and a verdict | Done, above |
+| `main` is v0.7: no file of `recognizer/`, `internal/`, `cmd/`, `deploy/`, `release.yml` changed; the jobs that existed pass unchanged | No such file changed and no existing job edited; **that they pass is not yet seen** |
+| Canary tests, `make secrets`, T-R274 pass | Done |
+| ADR 0113 and 0114; the page of contract version 2 | Done |
+| Limits measured, the two slow shapes gone, the reservation on `place` resolved | Done |
+| Section 13 | Done |
