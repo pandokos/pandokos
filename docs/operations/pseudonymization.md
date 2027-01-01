@@ -128,9 +128,9 @@ written. Values of `addresses`, of `emails` and of `others` are never made one b
 
 The recognizer answers one request of at most 20,000 characters at a time. Pandokos cuts long texts and asks in
 smaller requests, so the limits of a call are those of [section 12](#12-limits-and-errors). The time is what a long
-call costs. With an earlier build of the recognizer on 2 CPUs, a chat message of 85 characters took 42 to 45 ms at the 95th percentile,
-1,500 characters of prose 390 to 400 ms, and 20,000 characters of prose 6.8 to 7.3 s with the measured kinds; with
-every kind, 16 to 28.5 s. On the machine of CI the measured kinds took more than twice their times. Text full of codes, emoji or Chinese is several times slower
+call costs. On the reference machine, with the recognizer on 2 CPUs, a chat message of 85 characters took 34 to 56 ms at the 95th percentile,
+1,500 characters of prose 0.3 to 0.5 s, and 20,000 characters of prose 5.1 to 8.4 s with the measured kinds; with
+every kind, 16 to 28.5 s on another machine. On the slower machine of CI the measured kinds took more than twice their times. Text full of codes, emoji or Chinese is several times slower
 ([figures and machine](recognizer.md#coverage-and-resources)).
 
 A call that takes too long gets `504 recognizer_timeout` from the direct API, or `503 protection_unavailable` for a
@@ -1074,12 +1074,26 @@ installation will see. Kinds that are declared have no figure.
 [integration guide](pseudonymization-integration.md#2-tell-the-model-how-to-write-tokens): 1 of 1,202 answers with
 `claude-haiku-5-5`, a token that the model did not finish, and none of 1,202 with `gpt-6-luna`.
 
-**Not measured.** The time and memory budgets are **not measured on a quiet machine**: see
-[for whoever runs the installation](#for-whoever-runs-the-installation).
+**The time of Pandokos alone**, with a recognizer that answers at once, on the reference machine on 2027-01-01 (`TestCallBudget`, three runs).
+Each call holds one short text. Milliseconds at the 95th percentile; beside them what the design had set itself, and **in bold** what is over it:
+
+| Call | Design, 100 entries | Measured, one caller | 8 callers at once | Design, 10,000 entries | Measured, one caller | 8 callers at once |
+|---|---|---|---|---|---|---|
+| `protect`, nothing new | 10 | 9 to 10 | **26 to 44** | 60 | **103 to 119** | **393 to 440** |
+| `protect`, three new values | 20 | 17 to 18 | **117 to 135** | 70 | **140 to 156** | **1,092 to 1,184** |
+| `restore` | 15 | 7 | **21 to 23** | 15 | 7 to **17** | **38 to 41** |
+| `check` | 8 | 5 to 7 | **14 to 18** | 8 | 6 to **16** | **16 to 40** |
+
+A scope of some hundred entries costs little. One near its limit costs a tenth of a second or more for each `protect`, and with eight callers at once that add
+values, more than a second: calls that add values to one scope wait for one another. Version 0.7, on this machine, took 75 to 93 ms for a `protect` with
+nothing new, 10,000 entries and one caller, and 0.8 to 1.0 s with eight callers that add values.
+
+Twenty expressions and 2,000 terms add 1 to 4 ms to a chat message (design: 3) and 13 to 20 ms to the largest call (500). The six kinds
+add up to 1.3 ms to a chat message (1) and up to 2.3 ms to the largest call (30).
 
 ### For whoever runs the installation
 
-Two commands are ready. `make budget` has no result yet; that of `make live` is above.
+`make budget` measures the times above on your machine. The result of `make live` is above.
 
 ```sh
 read -rs ANTHROPIC_API_KEY && read -rs OPENAI_API_KEY && export ANTHROPIC_API_KEY OPENAI_API_KEY
