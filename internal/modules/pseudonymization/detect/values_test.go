@@ -145,3 +145,24 @@ func BenchmarkScanFind(b *testing.B) {
 		}
 	}
 }
+
+// A value declared in others is compared as written, capitals apart: its signs count, so that two values that differ
+// by one are two, and each comes back as itself.
+func TestOtherValuesAreAsWritten(t *testing.T) {
+	v := newVault()
+	plan, _, err := v.state.Register([]scope.Person{{ID: "c1", Others: []scope.Value{{Label: "PRACTICE", Text: "AB-1-11"},
+		{Label: "PRACTICE", Text: "AB-11-1"}, {Label: "BIRTH", Text: "1.12.1980"}, {Label: "BIRTH", Text: "11.2.1980"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.apply(plan)
+	const text = "ab-1-11, AB-11-1, 1.12.1980, 11.2.1980"
+	out, back := protectUnder(t, marking(), ruled(t, nil), v, text+", AB 1 11, AB111, 1121980")
+	const want = "<PRACTICE_1>, <PRACTICE_2>, <BIRTH_1>, <BIRTH_2>, AB 1 11, AB111, 1121980"
+	if out != want {
+		t.Errorf("sent %q", out)
+	}
+	if back != strings.Replace(text, "ab-", "AB-", 1)+", AB 1 11, AB111, 1121980" {
+		t.Errorf("restored %q", back)
+	}
+}
