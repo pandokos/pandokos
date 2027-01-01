@@ -6,6 +6,7 @@ import regex
 
 from _fakes import MODULES, limits, serving, words_of
 import engine
+import names
 import resolve
 from modules import Modules, Rule
 
@@ -68,6 +69,16 @@ class Hostile(unittest.TestCase):
         resolve.settle(text, words, found, [], {"date"}, "IT")
         self.assertLess(time.monotonic() - began, 0.5)
         self.assertGreater(len(found), 2000)
+
+    def test_people_on_as_many_commas_as_a_text_holds(self):
+        modules = Modules(MODULES)
+        for unit in ("Anna,", "Anna Rossi, ", ","):
+            for code, language in modules.languages.items():
+                with self.subTest(unit=unit, language=code):
+                    text = (unit * limits.MAX_TEXT_CHARS)[:limits.MAX_TEXT_CHARS]
+                    began = time.monotonic()
+                    self.assertGreater(len(list(names.people(text, 0, len(text), language, frozenset()))), 1000)
+                    self.assertLess(time.monotonic() - began, BOUND)
 
     def test_a_shape_that_passes_its_time_is_internal(self):
         self.assertEqual(engine.SHAPE_SECONDS, 1)

@@ -6,6 +6,7 @@ import math
 import re
 
 WORD = re.compile(r"[^\s,]+")
+NEXT = re.compile(r"\s*([^\s,]+)")
 INITIAL = re.compile(r"[^\W\d_]\.?(?:-?[^\W\d_]\.)*")
 CUT = re.compile(r"[\n\r\t;:|!?\"<>{}\[\]()\u00ab\u00bb\u201c\u201d\u201e]+")
 
@@ -24,8 +25,8 @@ def people(text, start, end, language, particles):
     and has before it one part or no first name; without lists no first name is known, so a single comma never
     divides."""
     for a, b in pieces(text, start, end):
-        commas = [i for i in range(a, b) if text[i] == ","
-                  and next(iter(WORD.findall(text, i + 1, b)), "").lower().rstrip(".") not in language.suffixes]
+        commas = [i for i in range(a, b) if text[i] == "," and not (
+            (word := NEXT.match(text, i + 1, b)) and word[1].lower().rstrip(".") in language.suffixes)]
         if len(commas) == 1:
             before = divide(text, a, commas[0], language, particles) if language.listed else None
             family = [text[p["start"]:p["end"]].lower() for p in before[2] if p["role"] != "title"] if before else []
