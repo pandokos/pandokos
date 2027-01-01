@@ -2,8 +2,6 @@ package psgateway
 
 import (
 	"container/list"
-	"crypto/aes"
-	"crypto/cipher"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -15,6 +13,7 @@ import (
 	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 )
 
@@ -97,18 +96,16 @@ func (m *recognizedMemory) hash(use byte, id tenant.ID, digest string, q partQue
 	return out
 }
 
-// sealer is AES-256-GCM under the key that only this question gives.
-func (m *recognizedMemory) sealer(id tenant.ID, digest string, q partQuestion) cipher.AEAD {
+// sealer seals and opens the answer to a question, under the key that only this question gives.
+func (m *recognizedMemory) sealer(id tenant.ID, digest string,
+	q partQuestion) (seal func(plaintext, aad []byte) []byte, open func(sealed, aad []byte) ([]byte, error)) {
 	key := m.hash(toSeal, id, digest, q)
-	block, err := aes.NewCipher(key[:])
+	defer clear(key[:])
+	seal, open, err := psstore.SealInMemory(key[:])
 	if err != nil {
 		panic(err) // the key has 32 bytes
 	}
-	aead, err := cipher.NewGCMWithRandomNonce(block)
-	if err != nil {
-		panic(err) // the block is of AES
-	}
-	return aead
+	return seal, open
 }
 
 // digest is that of the recognizer whose answers are held.
@@ -143,7 +140,8 @@ func (m *recognizedMemory) get(id tenant.ID, digest string, q partQuestion) (rec
 	if r == nil {
 		return recognizer.Result{}, false
 	}
-	data, err := m.sealer(id, digest, q).Open(nil, nil, r.sealed, r.key[:])
+	_, open := m.sealer(id, digest, q)
+	data, err := open(r.sealed, r.key[:])
 	var result recognizer.Result
 	if err != nil || json.Unmarshal(data, &result) != nil {
 		return recognizer.Result{}, false
@@ -176,7 +174,8 @@ func (m *recognizedMemory) put(id tenant.ID, digest string, q partQuestion, resu
 		return // numbers and strings: it cannot happen
 	}
 	r := &remembered{key: memoryKey(m.hash(toFind, id, digest, q)), at: m.now()}
-	r.sealed = m.sealer(id, digest, q).Seal(nil, nil, data, r.key[:])
+	seal, _ := m.sealer(id, digest, q)
+	r.sealed = seal(data, r.key[:])
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.turn(digest)
