@@ -194,7 +194,8 @@ func TestKnownValueInASecret(t *testing.T) {
 		labelled("TICKET", "abc123"), remainder(want{part: "!!", kind: "secret"}))
 }
 
-// The answers of some views of a call are those of those views, and a finding that a rule verified is reported.
+// The answers of some views of a call are those of those views, and of what is certain there are the findings that a
+// rule verified alone.
 func TestSpans(t *testing.T) {
 	d := marking(of("phone", "111 222"), verified(of("email", "a@b.it"), "a@b.it"))
 	p := &detect.Pipeline{Recognizer: d}
@@ -204,9 +205,34 @@ func TestSpans(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if spans.Verified(0) || !spans.Verified(1) || spans.Verified(2) || (detect.Spans{}).Verified(0) {
-		t.Error("what was verified")
+	got, _, _ := p.Find(vs, spans.Certain(), scan(t, p, vs, r), scope.Known{}, near)
+	if len(got[0]) != 0 || len(got[2]) != 0 {
+		t.Error("a finding that no rule verified is certain")
 	}
-	got, _, _ := p.Find(vs[1:], spans.Part(1, 3), scan(t, p, vs[1:], r), scope.Known{}, near)
+	expect(t, "what was verified", vs[1], got[1], email("a@b.it"))
+	got, _, _ = p.Find(vs[1:], spans.Part(1, 3), scan(t, p, vs[1:], r), scope.Known{}, near)
 	expect(t, "the second view", vs[1], got[0], email("a@b.it"))
+	(detect.Spans{}).Certain()
+}
+
+// A view that is only searched has no candidate, and the words of the names found in it are asked nowhere.
+func TestViewsThatAreSearched(t *testing.T) {
+	d := marking(of("person", "Olaf"))
+	p := &detect.Pipeline{Recognizer: d}
+	known := scope.Known{Mode: canon.Normalized, Names: []string{canon.Key(canon.Name, canon.Normalized, "Ada")}}
+	_, err := p.Recognize(context.Background(), "all", views(t, "hello Olaf said Ada", "Ada and Olaf", "Olaf"),
+		detect.Request{Kinds: []canon.Kind{"person"}, Known: known, Searched: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range d.asked() {
+		for i, text := range q.Texts {
+			if text != "hello Olaf said Ada" && len(q.Candidates) > 0 && len(q.Candidates[i]) > 0 {
+				t.Errorf("a searched text has candidates")
+			}
+		}
+	}
+	if len(d.asked()) != 1 {
+		t.Errorf("%d questions", len(d.asked()))
+	}
 }
