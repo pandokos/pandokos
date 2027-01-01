@@ -117,11 +117,14 @@ type Item struct {
 	Values   int      `json:"values,omitempty"`
 }
 
-// Notes are counts of what the upgrade does by itself. A nil count no longer applies.
+// Notes are counts of what the upgrade does by itself, where a nil count no longer applies, and what is lost that
+// no database shows.
 type Notes struct {
 	Translated      *int `json:"translated,omitempty"`
 	TenantsLanguage *int `json:"tenants_language,omitempty"`
 	TenantsLabels   *int `json:"tenants_labels,omitempty"`
+	// DirectKnownOnly is said of every installation: who calls protect naming no policy cannot be known.
+	DirectKnownOnly bool `json:"direct_protect_known_only"`
 }
 
 // Report is the answer of the check.
@@ -193,12 +196,13 @@ func Check(in Input) (Report, error) {
 			labels++
 		}
 	}
+	r.Notes.DirectKnownOnly = true
 	// Stable: the items of one policy stay in the order they were judged in.
 	slices.SortStableFunc(r.Items, func(a, b Item) int {
 		return cmp.Or(cmp.Compare(a.Tenant, b.Tenant), cmp.Compare(a.TenantID, b.TenantID), cmp.Compare(a.Policy, b.Policy))
 	})
 	if in.Schema < Upgraded {
-		r.Notes = Notes{Translated: &translated, TenantsLanguage: &language, TenantsLabels: &labels}
+		r.Notes.Translated, r.Notes.TenantsLanguage, r.Notes.TenantsLabels = &translated, &language, &labels
 	}
 	return r, nil
 }
@@ -263,6 +267,10 @@ func (r Report) Text() string {
 	}
 	if r.Schema >= Upgraded {
 		b.WriteString("note: the database is upgraded: what is protected less can no longer be told\n")
+	}
+	if r.Notes.DirectKnownOnly {
+		b.WriteString("note: a call of protect that names no policy replaced names and addresses in v0.7 where a recognizer " +
+			"was configured; this release replaces there only the values the scope knows\n")
 	}
 	fmt.Fprintf(&b, "refused: %d  less: %d\n", count[Refused], count[Less])
 	return b.String()
