@@ -6,7 +6,7 @@ back with tokens, sends those wherever it needs, and restores the answer. The ga
 model calls of an account with a [policy](#14-policies): see [protected model calls](protected-calls.md). Who writes an
 application starts from the [integration guide](pseudonymization-integration.md). From release v0.7
 ([ADR 0103](../adr/0103-the-token-vault-scopes-tokens-per-word-the-register-and-erasure.md)). **Release 1.0 reads no
-policy, stored value or token of release 0.x**: they are removed before the upgrade ([upgrade guide](upgrade.md)).
+policy, stored value or token of release 0.x**: they are removed before the upgrade ([upgrade guide](upgrade.md#pseudonymization-data-of-0x)).
 
 **Pseudonymized data is still personal data** (GDPR, article 4(5)). The module lowers the risk. It does not guarantee
 that no personal data is sent, and it does not remove any obligation.
@@ -128,9 +128,9 @@ written. Values of `addresses`, of `emails` and of `others` are never made one b
 
 The recognizer answers one request of at most 20,000 characters at a time. Pandokos cuts long texts and asks in
 smaller requests, so the limits of a call are those of [section 12](#12-limits-and-errors). The time is what a long
-call costs. With the recognizer on 2 CPUs, a chat message of 85 characters took 42 to 45 ms at the 95th percentile,
+call costs. With an earlier build of the recognizer on 2 CPUs, a chat message of 85 characters took 42 to 45 ms at the 95th percentile,
 1,500 characters of prose 390 to 400 ms, and 20,000 characters of prose 6.8 to 7.3 s with the measured kinds; with
-every kind, 16 to 28.5 s. Text full of codes, emoji or Chinese is several times slower
+every kind, 16 to 28.5 s. On the machine of CI the measured kinds took more than twice their times. Text full of codes, emoji or Chinese is several times slower
 ([figures and machine](recognizer.md#coverage-and-resources)).
 
 A call that takes too long gets `504 recognizer_timeout` from the direct API, or `503 protection_unavailable` for a
@@ -720,7 +720,8 @@ A **policy** says what is personal data for your tenant: the kinds to look for, 
 values never to replace, and settings. It applies to calls of `protect` and to calls to models.
 
 The policy of a call is, in this order: the policy the calling service account is **bound** to; none, if the account is
-**exempt**; the tenant's **default** policy; none. A user with a session has no binding. Nothing in a request chooses a
+**exempt**; the tenant's **default** policy; none. A change holds for the next call where the gateway gets the notifications
+of the database, and within `cache.principal_ttl` (30 s, at most 60) where it does not. A user with a session has no binding. Nothing in a request chooses a
 policy. Without a policy the direct API replaces only what the scope knows, and a model call is not protected. A value
 that a scope already knows is replaced whatever the policy lists. The answer of `protect` names the policy applied in
 `policy` and counts in `allowed` the values the allow list left.
@@ -846,6 +847,11 @@ the text wins.
 
 A marked part with its own values is read with them. The labels follow the language of the call (tenant, then header or
 member), never that of a marker: one call writes one vocabulary. `register`, `restore` and `check` take neither.
+
+**The caller chooses, and the choice counts.** A national kind is looked for only as it is in the country of the call: a
+program that names another country than the one of its texts gets the codes of that one, and those of yours can leave in clear.
+The same holds for phone numbers written in national form and for addresses. The language and the country of the tenant count
+in the same way: whoever holds `pseudonymization:manage` can change them, and needs no permission to weaken a policy.
 
 ### Your own expressions
 

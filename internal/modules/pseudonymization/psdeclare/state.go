@@ -128,7 +128,11 @@ func stored(a adminapi.PseudonymizationPolicy) *policy.Policy {
 	p := &policy.Policy{Name: a.Name, Description: a.Description, Default: a.Default,
 		Unreadable: string(a.Unreadable), ExemptModels: a.ExemptModels,
 		Analyse: string(a.Analyse), ScopeRequired: a.ScopeRequired}
-	p.SetWritten(a.Kinds)
+	kinds := make([]string, len(a.Kinds))
+	for i, k := range a.Kinds {
+		kinds[i] = string(k)
+	}
+	p.SetWritten(kinds)
 	return p
 }
 

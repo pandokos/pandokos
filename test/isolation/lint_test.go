@@ -508,8 +508,8 @@ func TestDefaultSpecMatchesDesign(t *testing.T) {
 			},
 			"pseudonymization_policy": {
 				"pandokos_gateway": {"SELECT"},
-				"pandokos_admin":   {"DELETE", "INSERT", "SELECT", "UPDATE(allowed,analyse,content_lost,description,exempt_models,is_default,key_version,kinds,labels,ordinary_words,patterns,scope_required,sealed,terms,unreadable,updated_at,version)"},
-				"pandokos_worker":  {"DELETE", "SELECT(allowed,analyse,content_lost,created_at,description,exempt_models,id,is_default,key_version,kinds,labels,name,ordinary_words,patterns,scope_required,tenant_id,terms,unreadable,updated_at,version)"},
+				"pandokos_admin":   {"DELETE", "INSERT", "SELECT", "UPDATE(allowed,analyse,content_lost,description,exempt_models,is_default,key_version,kinds,patterns,scope_required,sealed,terms,unreadable,updated_at,version)"},
+				"pandokos_worker":  {"DELETE", "SELECT(allowed,analyse,content_lost,created_at,description,exempt_models,id,is_default,key_version,kinds,name,patterns,scope_required,tenant_id,terms,unreadable,updated_at,version)"},
 			},
 			"pseudonymization_binding": {
 				"pandokos_gateway": {"SELECT"},

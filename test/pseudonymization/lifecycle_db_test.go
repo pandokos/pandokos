@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/kernel/lifecycle"
 	"github.com/pandokos/pandokos/internal/kernel/module"
@@ -247,26 +249,7 @@ func TestMoveCarriesTheVault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	open := func(domain vault.Domain, version string) (dk *vault.DataKey, err error) {
-		v, err := strconv.Atoi(version)
-		if err != nil {
-			return nil, err
-		}
-		err = d.Open(t, store.RoleAdmin).WithTenant(ctx, id, func(ctx context.Context, tx store.Tx) error {
-			var kek string
-			var wrapped []byte
-			if err := tx.QueryRow(ctx, `SELECT kek_version, wrapped_key FROM pandokos.tenant_data_key WHERE version = $1`, v).Scan(&kek, &wrapped); err != nil {
-				return err
-			}
-			raw, err := keys.UnwrapDataKey(ctx, tx, id, int32(v), kek, wrapped) //nolint:gosec // a version of a key
-			if err != nil {
-				return err
-			}
-			dk, err = vault.NewDataKey(raw, domain, id, int32(v)) //nolint:gosec // as above
-			return err
-		})
-		return dk, err
-	}
+	open := opener(t, d, keys, id)
 	bundle := func(entries []byte) string {
 		dir := t.TempDir()
 		for name, content := range files {
@@ -297,6 +280,31 @@ func TestMoveCarriesTheVault(t *testing.T) {
 		t.Error("CheckSecrets accepts a swapped value")
 	} else if strings.Contains(err.Error(), "Mario") || strings.Contains(err.Error(), "Giulia") {
 		t.Error("the error holds a value")
+	}
+}
+
+// opener opens the data keys of a tenant, as the check of a bundle asks for them.
+func opener(t *testing.T, d *dbtest.Database, keys *vault.Keyring, id tenant.ID) func(vault.Domain, string) (*vault.DataKey, error) {
+	ctx := ctxFor(t)
+	return func(domain vault.Domain, version string) (dk *vault.DataKey, err error) {
+		v, err := strconv.Atoi(version)
+		if err != nil {
+			return nil, err
+		}
+		err = d.Open(t, store.RoleAdmin).WithTenant(ctx, id, func(ctx context.Context, tx store.Tx) error {
+			var kek string
+			var wrapped []byte
+			if err := tx.QueryRow(ctx, `SELECT kek_version, wrapped_key FROM pandokos.tenant_data_key WHERE version = $1`, v).Scan(&kek, &wrapped); err != nil {
+				return err
+			}
+			raw, err := keys.UnwrapDataKey(ctx, tx, id, int32(v), kek, wrapped) //nolint:gosec // a version of a key
+			if err != nil {
+				return err
+			}
+			dk, err = vault.NewDataKey(raw, domain, id, int32(v)) //nolint:gosec // as above
+			return err
+		})
+		return dk, err
 	}
 }
 
@@ -624,5 +632,96 @@ func TestRecoveryMarksThePolicies(t *testing.T) {
 	}
 	if a, err := s.AppliedPolicy(ctx, id, account); err != nil || a.Policy == nil || len(a.Policy.Content.Terms) != 1 {
 		t.Errorf("after it is written again: %v", err)
+	}
+}
+
+// T-2825: a policy travels in a move with the columns of the schema, which has neither of the members that only 0.x
+// used, and the check of a bundle reads its sealed content by those positions.
+func TestMoveCarriesThePolicy(t *testing.T) {
+	t.Parallel()
+	part := vaultLifecycle(t).Move
+	const table = "pseudonymization_policy"
+	var policies move.Table
+	for _, tb := range move.Inventory([]move.Part{part}) {
+		if tb.Name == table {
+			policies = tb
+		}
+	}
+	d := newDB(t)
+	w := worldOn(t, d, newServer(t, d, newRecognizer(t)))
+	d.CompleteUpgrade(t)
+	w.putPolicy(t, "main", obj{"default": true, "kinds": []string{"email"},
+		"terms": []obj{{"label": "PROJECT", "values": []string{"Aurora"}}}})
+	ctx := ctxFor(t)
+	var catalogue []string
+	if err := d.Super(t).QueryRow(ctx, `SELECT array_agg(column_name::text ORDER BY ordinal_position) FROM information_schema.columns
+		WHERE table_schema = 'pandokos' AND table_name = $1`, table).Scan(&catalogue); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(part.Columns[table], catalogue) {
+		t.Errorf("the columns of a policy are %v, the catalogue's %v", part.Columns[table], catalogue)
+	}
+	for _, gone := range []string{"ordinary_words", "labels"} {
+		if slices.Contains(catalogue, gone) || strings.Contains(policies.Export+policies.Import, gone) {
+			t.Errorf("a move still names %s", gone)
+		}
+	}
+	id, err := tenant.ParseID(w.tid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := d.Copy(t)
+	dst.SuperExecReplica(t, "empty the policies", `DELETE FROM pandokos.`+table)
+	var buf bytes.Buffer
+	copyIn := func(db *dbtest.Database, run func(tx pgx.Tx) error) {
+		t.Helper()
+		tx, err := db.Super(t).Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(ctx) //nolint:errcheck // after a commit there is nothing to undo
+		for _, q := range []string{`SELECT pg_catalog.set_config('app.tenant_id', '` + w.tid + `', true)`, `SET LOCAL session_replication_role = replica`} {
+			if _, err := tx.Exec(ctx, q); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := run(tx); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	copyIn(d, func(tx pgx.Tx) error {
+		_, err := tx.Conn().PgConn().CopyTo(ctx, &buf, policies.Export)
+		return err
+	})
+	exported := buf.String()
+	copyIn(dst, func(tx pgx.Tx) error {
+		_, err := tx.Conn().PgConn().CopyFrom(ctx, &buf, policies.Import)
+		return err
+	})
+	if src, got := d.TableDigests(t, id)[table], dst.TableDigests(t, id)[table]; src == "" || src != got {
+		t.Error("the policy differs after the move")
+	}
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, filepath.FromSlash(move.TenantTablePath(w.tid, table)))
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(exported), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The check reads the entries first: an empty file of them.
+	if err := os.WriteFile(filepath.Join(filepath.Dir(path), filepath.Base(move.TenantTablePath(w.tid, "pseudonymization_entry"))), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	keys, err := vault.NewKeyring(vault.KeyringOptions{Provider: vaulttest.ProviderFor(t, d), DB: d.Open(t, store.RoleAdmin)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := part.CheckSecrets(dir, w.tid, opener(t, d, keys, id)); err != nil || n != 1 {
+		t.Errorf("CheckSecrets opens %d contents: %v", n, err)
 	}
 }

@@ -17,6 +17,16 @@ can grow. A removal waits for 2.0.
 | **Model calls** ([gateway guide](../operations/gateway.md)), **brokered calls** ([connections guide](../operations/connections.md#10-calling-through-a-connection)) and **pseudonymization** ([guide](../operations/pseudonymization.md)) | The paths, the headers that start with `X-Pandokos-`, the error codes of Pandokos, and how a caller is authenticated. Of a model call, Pandokos changes only what the [gateway guide](../operations/gateway.md#3-what-pandokos-changes-in-a-request) lists; everything else that is forwarded is forwarded as it is | What a provider or an external API changes. Which headers are forwarded, in addition to those of today. Which members of a request are refused because they get around a limit or the protection. The text of a message |
 | **Events** ([reference](events.md)) | The types that end in `.v1` and their members, the envelope, the signature, and the delivery: at least once, with an `id` that stays the same, while the receiver accepts the event within the attempts and the retention that you configure. After the last attempt a tenant's event becomes a dead letter that can be replayed, and an event of an organization's webhook is skipped ([events guide](../operations/events.md#3-delivery-retries-dead-letters-replay-and-rewind)) | New types, and new members in `data` and in the envelope. The published schema of a `.v1` type gets the new members too: do not refuse an event because an older copy of the schema does not have a member. A new meaning is a new type, `.v2`, sent beside `.v1` |
 
+### Pseudonymization
+
+| Surface | Stable | Can change in a minor version |
+|---|---|---|
+| **Policies** ([guide](../operations/pseudonymization.md#14-policies)) | The names of the kinds and the members of a policy | New kinds, languages and countries; optional members |
+| **Tokens** ([labels](../operations/pseudonymization.md#the-kinds)) | A token written by 1.x is restored by 1.x while its value is in the vault. The words of the labels are not changed, and not given to another kind | Labels for a new kind or language. Only the words of 1.0 are promised: a release that adds a word can meet a label of your own |
+
+**1.0 starts this promise.** It reads no policy, stored value or token of 0.x: they are removed before the upgrade
+([upgrade guide](../operations/upgrade.md#pseudonymization-data-of-0x)).
+
 ### Files
 
 | Surface | Stable | Can change in a minor version |
@@ -37,7 +47,7 @@ move between cells that run the same version ([move guide](../operations/organiz
 | **Command line** | The commands, the flags, the exit codes and the output of `-o json` | The text for people. New commands, flags and members of the JSON output |
 | **Metrics** ([reference](metrics.md)) | The names, the units, the kinds, and the names and the listed values of the attributes. This includes the names that come from the OpenTelemetry conventions | New instruments, attributes and values. The buckets of a histogram |
 | **Logs** ([reference](logs.md)) | The message and the names of the fields of every line that can have the level `warn` or `error` | Lines that have only the levels `info` and `debug`. New lines and new fields |
-| **Recognizer** ([contract](recognizer-contract.md)) | Version 1 of the contract | Which text is found. A new model changes it, and the release page says so |
+| **Recognizer** ([contract](recognizer-contract.md)) | Version 2 of the contract | Which text is found. A new model changes it, and the release page says so |
 
 ### Upgrades
 

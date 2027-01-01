@@ -8184,11 +8184,10 @@ func (v *PseudonymizationPattern) Validate() []FieldError {
 
 // PseudonymizationPolicy is a schema of the administration API.
 type PseudonymizationPolicy struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Default     bool   `json:"default"`
-	// A policy written before release 1.0 may hold name or iban.
-	Kinds []string `json:"kinds"`
+	Name        string                       `json:"name"`
+	Description string                       `json:"description"`
+	Default     bool                         `json:"default"`
+	Kinds       []PseudonymizationPolicyKind `json:"kinds"`
 	// Whether the installation can apply the policy now.
 	Usable bool `json:"usable"`
 	// Why it cannot: recognizer_not_configured, recognizer_unavailable, kind_unknown, country_required or label_reserved.
@@ -8216,6 +8215,11 @@ var nestedPseudonymizationPolicy []nestedSpec
 // Validate returns the rules of the document that v breaks. A message never repeats a value.
 func (v *PseudonymizationPolicy) Validate() []FieldError {
 	var errs []FieldError
+	for _, item := range v.Kinds {
+		if !item.Valid() {
+			errs = append(errs, FieldError{Field: "kinds", Message: "every item must be one of person, address, place, email, phone, card, bank_account, tax_code, vat, identity_document, id_code, date, organization, account, secret, network_address, url, coordinates, vehicle"})
+		}
+	}
 	if !v.Unreadable.Valid() {
 		errs = append(errs, FieldError{Field: "unreadable", Message: "must be one of refuse, allow"})
 	}

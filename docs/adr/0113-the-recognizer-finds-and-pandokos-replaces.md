@@ -1,6 +1,6 @@
 # 0113. The recognizer finds and Pandokos replaces: contract version 2, an engine without Presidio, modules as data
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-31
 
 Amends [ADR 0102](0102-the-recognizer-a-second-container-its-contract-the-model-and-how-it-was-chosen.md). Requirement
@@ -75,3 +75,4 @@ model also read it worse than reading it directly: on average over five language
 ## History
 
 - 2026-12-31: proposed, for release v1.0.0.
+- 2027-01-01: accepted by the maintainer.

@@ -73,7 +73,8 @@ candidates of a text are sorted and do not overlap, each lies inside its text an
 several words ("De Luca"). A request holds at most `max_candidates`.
 
 `timeout_ms` counts from the arrival of the request, the wait in the queue included. It is read between two parts of a
-long text and between two texts; when it has passed the answer is `504 timeout`.
+long text and between two texts; when it has passed the answer is `504 timeout`. A caller that goes away does not end
+its request: it keeps its place in the queue until it is served or its own time has passed.
 
 ### Kinds
 
@@ -112,21 +113,27 @@ and promises no figure.
 - `canonical` is one way to write a value, there only when a rule verified it: `phone` in E.164 form (with a `country`
   or a `+`), `email` in lower case, `bank_account`, `card` and the national codes without signs, in capitals and in
   the compact form of their check. A code that has no check digit is verified by its form alone. A finding with
-  `canonical` covers exactly that value.
+  `canonical` covers exactly that value. A phone with an extension has none, since the form has no place for the
+  extension: the same number with two extensions is two values, each as it is written.
 - `parts` is there only for `person`: see below.
 - `verdicts` is there exactly when the request has `candidates`: for each text one verdict for each of its candidates,
   in order.
 - `digest` identifies the recognizer and `model` names the model, in every answer.
 
-**One finding for each word.** When two things are found in one place, it is decided on whole words:
+**One finding for each word.** What a rule finds that starts or ends inside a run of Latin letters and digits is not a
+value of that rule: `giulia.romano` is no web address ending in `.ro`, and the model decides on it. A letter of another
+alphabet ends the run, since many languages write values without a space around them: a word that changes alphabet in its
+middle can be found in part. An escape such as `%20` ends the run too: a value can start right after it. An e-mail address is found whole with at most 128
+characters before the `@`. Only the kinds asked for are looked for: with `url` and without `email`, of an e-mail address
+the domain alone is found. When two things are found in one place, it is decided on whole words:
 
 1. What a rule found wins over what the model says. Words that only the model marked around it take the rule's kind.
 2. Between two rules, or two readings of the model, the longer in words wins. Between two rules of equal length, the
    verified value wins, then the order `bank_account`, `tax_code`, `card`, `vat`, `identity_document`, `phone`,
    `email`, `url`, `network_address`, `date`, `address`, `vehicle`. Between two readings of the model of equal length,
    the more likely wins.
-3. The words that the loser had alone stay a finding of its kind, without `canonical`: nothing found goes back in
-   clear.
+3. The words that the loser had alone stay a finding of its kind, without `canonical`, so none of them goes back in
+   clear. What a name leaves out is said [below](#names-and-their-parts).
 
 **Two values side by side may come back as one.** Findings of the same kind that follow each other with no other word
 between them, and that have no `canonical`, are one finding, with the signs between them inside. So two addresses in
@@ -142,7 +149,8 @@ name), `family` (a surname), `name` (which of the two is not known) or `title`.
 - **A title is in the person only when the model puts it there**, and then it is a part with the role `title`. When the
   model leaves it out, it is not added. **It stays in clear in both cases.**
 - Initials, signs and words without a letter are in no part. A person made only of a title or of initials is not
-  returned.
+  returned. An initial is one letter that has capitals, with or without a period, or several with one each ("J.-P.").
+  A letter that has no capitals, as in Chinese, Arabic or Hebrew, is a word of the name: "王 伟" has two parts.
 - A name is divided at the end of a line and at `; : | ! ?`, tabs, quotes and brackets.
 - A comma divides a name too, but for two. A comma directly followed by a suffix of the language belongs to the name
   and is not counted: "John Smith, Jr." is one person, with "Jr." a `title` part. The comma of "Family, Given" is the
@@ -153,6 +161,7 @@ name), `family` (a surname), `name` (which of the two is not known) or `title`.
   every role is `name`, and without a `language` no title is known.
 - A part may have `canonical`: the word with its usual capitals, when the text differs. A word all in capitals gets
   them; a word all in lower case only when no word of the name has them; a word in mixed case is never changed.
+  Pandokos refuses the answer when it is anything but the same word in other capitals, since a token restores to it.
 
 What the lists and the titles are:
 

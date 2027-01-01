@@ -82,6 +82,7 @@ func TestSchema(t *testing.T) {
 		"0044_pseudonymization_export.sql":   "38",
 		"0055_restoration_tokens.sql":        "48",
 		"0056_recognition_kinds.sql":         "56",
+		"0057_no_data_of_0x.sql":             "57",
 	}
 	var files []string
 	for _, m := range composition.Declared() {

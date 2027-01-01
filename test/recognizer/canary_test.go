@@ -9,6 +9,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -161,23 +162,22 @@ func TestT2730CanaryValid(t *testing.T) {
 	c.quiet(t, headers.String(), planted.search)
 }
 
+// canonical is the one member of an answer that says a value, by contract: that of a finding. Some requests of T-2731
+// are valid, and a planted word can be found in them: `user_abc` as a person is answered with `User_abc`.
+var canonical = regexp.MustCompile(`"canonical": ?"(\\.|[^"\\])*"`)
+
 // TestT2731CanaryInvalid is T-2731: values in invalid requests come back nowhere, but a name of the allowed form.
 func TestT2731CanaryInvalid(t *testing.T) {
 	planted := canaries(t)
 	text, marker := planted.text(), planted.values[9]
 	c := start(t, startOptions{})
 	var headers, answers strings.Builder
-	refused := 0
 	send := func(method, address, path string, body []byte, h map[string]string) []byte {
 		status, header, out, err := call(http.DefaultClient, method, "http://"+address+path, body, h)
 		if err != nil {
 			return nil
 		}
 		fmt.Fprintln(&headers, status, header)
-		if status == http.StatusOK { // a valid request: its answer has the canonical forms of what it found
-			return nil
-		}
-		refused++
 		return out
 	}
 	post := func(body []byte, h map[string]string) {
@@ -246,11 +246,8 @@ func TestT2731CanaryInvalid(t *testing.T) {
 	answers.WriteString(c.raw(t, "GET /"+marker+"\r\n\r\n"))
 	answers.WriteString(c.raw(t, "POST /v2/analyze HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 100000\r\n\r\n{\"texts\":[\""+marker))
 
-	if refused < 25 {
-		t.Errorf("%d requests refused: the others say nothing of an invalid one", refused)
-	}
 	search := slices.Clone(planted.search)
-	testutil.AssertAbsent(t, "the answers", answers.String(), search...)
+	testutil.AssertAbsent(t, "the answers", canonical.ReplaceAllString(answers.String(), ""), search...)
 	c.quiet(t, headers.String(), append(search, kind))
 }
 

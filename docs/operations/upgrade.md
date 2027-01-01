@@ -142,13 +142,14 @@ On Kubernetes, the commands `upgrade status` and `upgrade complete` run in a pod
 | B4 | Read the endpoints of every provider (`pandokos provider list`, `pandokos endpoint list PROVIDER`) and correct a wrong one. At the migration, each provider credential is tied to the address that its provider has at that moment. A provider that has credentials needs an endpoint | operator | [release page](../releases/v1.0.0.md#changing-the-address-of-a-provider), [catalogue guide](catalogue.md#2a-changing-the-address-of-a-provider) |
 | B5 | Look for link-local addresses, and names that resolve to them, in everything that is configured. v1.0.0 never connects to them. Give the service a routable or a loopback address | operator, organization, tenant | [release page, with the commands](../releases/v1.0.0.md#outbound-connections) |
 | B6 | Finish every move of an organization: import the bundles that v0.7 exported, and release them | operator | [release page](../releases/v1.0.0.md#tenant-export-moves-and-backups), [move guide](organization-move.md) |
+| B7 | **If you use pseudonymization, remove its data on v0.7**: restore first what you need, stop the calls of the protected accounts, then clear the bindings, delete the policies and erase the scopes. v1.0.0 does not upgrade a database that still holds a policy or a stored value, and no token of 0.x is restored afterwards. Keep the policy files | operator, tenant | [how to do it](#pseudonymization-data-of-0x), [release page](../releases/v1.0.0.md#pseudonymization) |
 
 #### C. Change what calls Pandokos
 
 | | What to do | Who | Detail |
 |---|---|---|---|
 | C1 | In programs, and in the settings of their SDKs, find the members that let another model answer, such as `fallbacks` and `models`. Remove them | developer | [release page](../releases/v1.0.0.md#model-calls), [gateway guide](gateway.md#3-what-pandokos-changes-in-a-request) |
-| C2 | For accounts with a pseudonymization policy: write the JSON of tools with an encoder that leaves `<` and `>` as they are, put markers in texts only, send as strings the numbers that look like a personal value, and declare phones without words in them | developer | [release page](../releases/v1.0.0.md#protected-calls), [protected calls](protected-calls.md#8-protecting-only-what-you-mark) |
+| C2 | For accounts with a pseudonymization policy: write the JSON of tools with an encoder that leaves `<` and `>` as they are, put markers in texts only, and send as strings the numbers that look like a personal value | developer | [release page](../releases/v1.0.0.md#protected-calls), [protected calls](protected-calls.md#8-protecting-only-what-you-mark) |
 | C3 | Clients of the administration API: stop using the operations, members and codes that are removed | developer | [release page](../releases/v1.0.0.md#administration-api) |
 | C4 | Scripts of the command line: replace the commands and flags that are removed. Give `--server` the final address, because redirects are not followed. Give `organization-move release` the digest of the receipt with `--receipt-sha256`. Take a text of several lines from `-o json`. A script that installs Pandokos sets the endpoint of a provider before the credentials | operator, developer | [release page](../releases/v1.0.0.md#command-line) |
 | C5 | Programs that call with a token: a tenant's program needs an issuer of its organization and a mapping in its tenant. An issuer of the platform serves the platform's accounts only | operator, organization | [release page](../releases/v1.0.0.md#authentication), [tokens guide](tokens.md) |
@@ -175,11 +176,12 @@ On Kubernetes, the commands `upgrade status` and `upgrade complete` run in a pod
 |---|---|---|---|
 | E1 | Back up the database, the keys and the configuration, and keep the heads of the audit chains (platform, organizations, tenants) with their `seq`. What is written after the backup is lost if you go back: with a longer window, take the backup of the database after E2 | operator | [backup guide](backup-and-restore.md#1-what-to-back-up) |
 | E2 | Stop **every** instance of v0.7. On Kubernetes, scale the Deployments to zero | operator | [section 4](#4-the-procedure-of-a-minor-upgrade), [Kubernetes guide](kubernetes.md#9-upgrading) |
-| E3 | Run `pandokos migrate` of v1.0.0. It must end with `schema is at version 56`. With the chart, the upgrade does it when `migration.rollingOnly` is `false` | operator | [what it changes](../releases/v1.0.0.md#database), [Kubernetes guide](kubernetes.md#9-upgrading) |
-| E4 | If `migrate` refuses with a list, nothing was changed: start v0.7 again, resolve each item, run `pandokos upgrade complete` of v0.7, and repeat from E1. For any other error, read "What can go wrong" | operator | [each item](#before-v100), [what can go wrong](#the-upgrade-to-v100), [on Kubernetes](kubernetes.md#9-upgrading) |
+| E3 | Run `pandokos migrate` of v1.0.0. It must end with `schema is at version 57`. With the chart, the upgrade does it when `migration.rollingOnly` is `false` | operator | [what it changes](../releases/v1.0.0.md#database), [Kubernetes guide](kubernetes.md#9-upgrading) |
+| E4 | If `migrate` refuses with a list of items of v0.4, nothing was changed: start v0.7 again, resolve each item, run `pandokos upgrade complete` of v0.7, and repeat from E1. If it stops on pseudonymization data of 0.x, the schema is already past v0.7: it needs the restore of the backup of E1, then B7, then E1 again. For any other error, read "What can go wrong" | operator | [each item](#before-v100), [pseudonymization data](#pseudonymization-data-of-0x), [what can go wrong](#the-upgrade-to-v100), [on Kubernetes](kubernetes.md#9-upgrading) |
 | E5 | Start v1.0.0 with the configuration of D2. With the chart, the upgrade has done it, but for a gateway with the autoscaler: scale it up from zero yourself | operator | [section 4](#4-the-procedure-of-a-minor-upgrade), [Kubernetes guide](kubernetes.md#9-upgrading) |
 | E6 | Run `pandokos upgrade complete`. It records that the upgrade is finished; there is nothing left to convert | operator | [the upgrade to v1.0.0](#the-upgrade-to-v100) |
-| E7 | Do the checks of step 7 of the procedure: `migrate status`, `/readyz`, `vault ready`, a call with a tenant's key, the audit chains. `migrate status` needs the owner's user, as `migrate` does; with the chart only the migration job has it, and `upgrade status` says the schema version | operator | [section 4](#4-the-procedure-of-a-minor-upgrade) |
+| E7 | If you removed policies at B7: before the gateway of v1.0.0 serves those accounts, set the language and the country of each tenant, apply its policies and bind the accounts. Then wait for `cache.principal_ttl`, or check that a call answers `X-Pandokos-Protection: protected`. Until then keep their calls stopped: without a policy a model call is not changed and not refused | operator, tenant | [step 6](#pseudonymization-data-of-0x) |
+| E8 | Do the checks of step 7 of the procedure: `migrate status`, `/readyz`, `vault ready`, a call with a tenant's key, the audit chains. `migrate status` needs the owner's user, as `migrate` does; with the chart only the migration job has it, and `upgrade status` says the schema version | operator | [section 4](#4-the-procedure-of-a-minor-upgrade) |
 
 #### F. After
 
@@ -247,6 +249,70 @@ live database. A bundle of `organization-move` carries the schema of its source,
 `schema differs: upgrade both cells to the same version`: finish the move on v0.7, or export again after both cells are
 upgraded.
 
+### Pseudonymization data of 0.x
+
+**v1.0.0 reads no pseudonymization policy, stored value or token of 0.x. It converts nothing.** `pandokos migrate` stops on a database
+that holds a policy or a stored value, of any tenant. Remove them with v0.7 before the window. The policies you write again with v1.0.0;
+the stored values are gone, and every token that 0.x wrote is no longer restored, by any version.
+
+Do this, in this order.
+
+1. **Before the window**, ask the database. Run the query as a superuser of the database: row security hides the rows from every other
+   user.
+
+   ```sql
+   SELECT (SELECT count(*) FROM pandokos.pseudonymization_policy) AS policies,
+          (SELECT count(*) FROM pandokos.pseudonymization_entry) AS stored_values;
+   ```
+
+   Two zeros: there is nothing to do here. Go on with the checklist.
+
+2. **Restore first** every protected text that you still need, with `pandokos pseudonymization restore` of v0.7. After step 4 no token
+   can be restored.
+3. **Stop the traffic of the accounts that are protected**, before the next step. Once a policy is gone, v0.7 lets their calls pass in
+   clear.
+4. **Remove the data**, tenant by tenant, with v0.7 and a key of an administrator of that tenant. A platform or organization
+   administrator gets `403`.
+
+   ```sh
+   export PANDOKOS_CLI_KEY_FILE=/path/to/tenant-admin-key     # the key of an administrator of this tenant
+   pandokos pseudonymization account list --tenant TENANT_ID --all
+   pandokos pseudonymization account clear --tenant TENANT_ID SERVICE_ACCOUNT_ID    # each bound account
+   pandokos pseudonymization policy list --tenant TENANT_ID --all
+   pandokos pseudonymization policy delete --tenant TENANT_ID NAME                  # each policy
+   pandokos pseudonymization scope list --tenant TENANT_ID --all
+   echo '{"scope":"NAME","all":true}' | pandokos pseudonymization erase --tenant TENANT_ID --file -   # each scope not retired
+   ```
+
+   A policy that is still bound answers `409 policy_in_use`; clear the binding first. Erase each scope that is not retired: that also
+   erases the scopes retired into it. Keep your policy files: you write them again at step 6, with the names of v1.0.0. The restore of
+   step 2 takes `{"scope":"NAME","texts":["..."]}` the same way.
+
+   **A suspended tenant refuses all of these commands**, `restore` too, with `tenant_suspended`, and so does a tenant in the grace
+   period of its deletion. With a key of the organization, cancel the deletion if there is one (`pandokos tenant deletion cancel`) and
+   reactivate the tenant (`pandokos tenant reactivate`), with its traffic still stopped, and do steps 2 and 4. Or, for a tenant that you
+   are deleting, wait for the worker of v0.7 to finish the deletion.
+
+5. Run the query of step 1 again: it must give two zeros. Then the window of the checklist: backup, stop, `migrate`, start.
+   Stop every process of v0.7 before `migrate`: one left running on schema 57 refuses model calls and `protect`, but can
+   still write declared people.
+6. **Before the gateway of v1.0.0 serves those accounts**, write the protection again. Without a policy a model call is not changed and
+   not refused. For each tenant: set its language and country (`pandokos pseudonymization settings update`), apply each policy with
+   `kinds` in [the names of v1.0.0](pseudonymization.md#the-kinds) (`pandokos pseudonymization policy apply`), and bind the accounts
+   (`pandokos pseudonymization account bind`). Every kind is found by the [recognizer](recognizer.md): install it before.
+   After the last bind, wait for `cache.principal_ttl` (30 s by default), or check that a call of the account answers with the
+   header `X-Pandokos-Protection: protected`, before its traffic opens.
+
+**If `migrate` stops on the data**, it prints
+
+```
+v1.0.0 does not read the pseudonymization data of release 0.x: N tenant(s) hold some
+```
+
+then one line for each tenant, at most 20, with its name, its ID and the two counts, and a hint. The step that stops changes nothing, but
+the migrations before it are applied: **the database is left at schema 56, where neither v0.7 nor v1.0.0 starts**. The way on is a restore
+of the backup that you took before `migrate`, then v0.7, steps 2 to 4, and the upgrade again. The query of step 1 is what spares you this.
+
 ### The upgrade to v1.0.0
 
 The detail of phases A and E of [the checklist](#the-upgrade-to-v100-step-by-step).
@@ -264,8 +330,11 @@ or `PANDOKOS_RETENTION_USAGE_MONTHS=0` and `PANDOKOS_RETENTION_AUDIT_MONTHS=0`. 
 changes nothing. Check the clock of the database: it decides what is old
 ([audit guide](audit.md#6-retention-of-the-logs)).
 
-**The migration.** `pandokos migrate` of v1.0.0 either refuses with [the list above](#before-v100), or applies `0045` to
-`0056` and says `schema is at version 56`. From here on each provider credential belongs to the address that its provider
+**The migration.** `pandokos migrate` of v1.0.0 either refuses with [the list above](#before-v100), stops on
+[pseudonymization data of 0.x](#pseudonymization-data-of-0x), or applies `0045` to
+`0057` and says `schema is at version 57`. Besides changing the schema, `0057` moves on the numbers of the pseudonymization scopes that
+used `IBAN` or a label of their own, so numbers jump in some scopes
+([database guide](database.md#48-migration-0057-no-pseudonymization-data-of-0x)). From here on each provider credential belongs to the address that its provider
 has at this moment.
 
 **The completion.** `pandokos upgrade complete` records that the upgrade is finished; nothing is left to convert. The gauge
@@ -277,11 +346,13 @@ upgrade, the data keys still in the installation form and the custom roles that 
 
 What can go wrong:
 
+- With the chart, a migration job that runs past `migration.activeDeadlineSeconds` (600) is killed and `0057` is rolled
+  back: run the upgrade again with a longer one.
 - An instance of v0.7 that still holds a lock stops `migrate` after 10 s with a lock timeout. Nothing was changed: stop
   every instance and run it again. A deadlock (SQLSTATE `40P01`) is possible for the same reason, with the same
   outcome: nothing changes; stop the old instance and run `migrate` again.
 - A failure of `0046` after `0045` was applied (a lost connection, a lock) leaves the schema at 45, where no binary
-  starts. Run `pandokos migrate` again: it applies `0046` to `0056`.
+  starts. Run `pandokos migrate` again: it applies `0046` to `0057`.
 - `pandokos migrate --rolling-only`, which the Helm chart runs on an upgrade, exits 3 and applies nothing: follow the
   [Kubernetes guide](kubernetes.md#9-upgrading) for a minor that does not roll.
 - Going back is a restore of the backup taken before `migrate` (section 6).
@@ -315,15 +386,16 @@ With them go:
 A tenant without an organization no longer exists: the database refuses one. Tenant names stay unique in the whole
 installation.
 
-**Also removed, of pseudonymization**, with no deprecation before, since the recognizer now finds every kind
-([guide](pseudonymization.md#14-policies)). Until its policies are written again, **protected calls of a policy of v0.7
-are refused**.
+**Also removed, of pseudonymization**, with no deprecation before. The policies and the stored values of 0.x are
+[removed before the upgrade](#pseudonymization-data-of-0x); what is below concerns what you write or configure after it
+([guide](pseudonymization.md#14-policies)).
 
 | What | In v1.0.0 | Do |
 |---|---|---|
+| the policies, stored values and tokens that 0.x wrote | not read; `migrate` stops while a policy or a stored value is left | [remove them with v0.7](#pseudonymization-data-of-0x); write the policies again |
 | the members `ordinary_words` and `labels` of a policy, in the API, the command and a declarative document | refused as unknown members | leave them out; the labels follow the [language](pseudonymization.md#language-and-country) |
 | a policy with no `kinds` | refused, naming `kinds` | list the kinds, or `[]` |
-| the kinds `name` and `iban` of a stored policy | its calls are refused (`kind_unknown`) | write the policy with `person` and `bank_account` |
+| the kinds `name` and `iban` of a policy | refused when the policy is written | `person` and `bank_account` |
 | the member `detect` of `protect` | refused as an unknown member | leave it out; under no policy only known values are replaced |
 | `pseudonymization.recognizer.model_digest` | refused at start | `pseudonymization.recognizer.digest`, with the digest of the recognizer, not of its model |
 | the recognizer of v0.7 and its variables `RECOGNIZER_PART_CHARS`, `RECOGNIZER_PART_OVERLAP` | not used | run the recognizer of the same release, with 1,000 MB of memory |
@@ -484,7 +556,8 @@ With several instances ([replicas guide](replicas.md), [ADR 0079](../adr/0079-re
    refuses, changing nothing, while something is left ([Before v1.0.0](#before-v100)). Migration `0047`, of the same version,
    rolls from schema 46 ([database guide](database.md#38-migration-0047-the-claim-of-the-event-relay-in-turn)), `0048` from
    schema 47 ([database guide](database.md#39-migration-0048-the-authorities-of-the-issuers-for-the-worker)), and `0049` to
-   `0056` from schema 48 ([database guide](database.md#40-migration-0049-whom-a-changed-issuer-or-identity-is-told-to) and the sections after it).
+   `0055` from schema 48 ([database guide](database.md#40-migration-0049-whom-a-changed-issuer-or-identity-is-told-to) and the sections after it).
+   `0056` and `0057` of that version do not roll.
 
 5. **Migrations `0019` and `0020` (sprints 8.3 and 8.4) do not roll.** `0020` drops what `0019` created and declares
    `compatible-from 20`, so only binaries that embed it run on that schema; v0.3.0 is stopped, the schema is migrated
@@ -531,7 +604,7 @@ The minimum is PostgreSQL 16, and every major from 16 to the latest stable, 19, 
 ([ADR 0080](../adr/0080-supported-majors-of-postgresql-and-valkey.md)): CI runs the whole suite on 16 and on 19 on
 every change, and on 17 and 18 every night and in each pull request that updates them. A move to a later major is the database's own procedure; the audit
 chains stay verifiable across it (the drill restores a dump of 16 into the latest major and verifies both; the
-[drill record](restore-drill-2026-12d.md) names the majors it ran on). The Compose reference deployment runs
+[drill record](restore-drill-2027-01.md) names the majors it ran on). The Compose reference deployment runs
 PostgreSQL 19 from v0.4.0 (18 in v0.3, 16 before). **An installation made with an earlier reference must move its
 database before `docker compose up` with the new files**: from 18, the
 [procedure of the Compose guide](compose.md#moving-an-installation-from-postgresql-18-to-19); from 16, the

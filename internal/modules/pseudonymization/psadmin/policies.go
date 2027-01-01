@@ -351,9 +351,9 @@ func (s *Server) answer(ctx context.Context, t tenant.ID, r psstore.PolicyRow, u
 		return nil, err
 	}
 	p := r.Policy
-	kinds := make([]string, len(p.Kinds))
+	kinds := make([]adminapi.PseudonymizationPolicyKind, len(p.Kinds))
 	for i, k := range p.Kinds {
-		kinds[i] = string(k)
+		kinds[i] = adminapi.PseudonymizationPolicyKind(k)
 	}
 	return &adminapi.PseudonymizationPolicy{Name: p.Name, Description: p.Description, Default: p.Default, Kinds: kinds,
 		Usable: usable, UnusableReason: reason, Unreadable: adminapi.PseudonymizationUnreadable(p.Unreadable),

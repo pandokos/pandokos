@@ -11,7 +11,7 @@ every test, log line, instrument and configuration key a row cites exists.
 
 `make test-failures` runs the suite of `test/failures`: each dependency is refused, cut, silent or slow behind a proxy,
 against the built binary, with calls under way. The [performance guide](../operations/performance.md) has what a call costs
-when nothing fails, and the restore is drilled ([record](../operations/restore-drill-2026-12d.md)). Log lines are in
+when nothing fails, and the restore is drilled ([record](../operations/restore-drill-2027-01.md)). Log lines are in
 the [log reference](logs.md), instruments in the [metrics reference](metrics.md).
 
 ## 1. PostgreSQL

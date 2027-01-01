@@ -178,24 +178,24 @@ func TestHostileTexts(t *testing.T) {
 		"one known word":               "ma ",
 		"known name":                   "mario ",
 	} {
-		// The least of three runs: other processes share the machine.
-		took := func(characters int) time.Duration {
+		took := func(characters int) func() time.Duration {
 			text := string([]rune(strings.Repeat(unit, characters/len([]rune(unit))+1))[:characters])
-			least := time.Duration(0)
-			for range 3 {
+			return func() time.Duration {
 				start := time.Now()
 				s.matches(text)
-				if d := time.Since(start); least == 0 || d < least {
-					least = d
-				}
+				return time.Since(start)
 			}
-			return least
 		}
-		// A cost in proportion is 8 times as much for the longer text and one that grows with its square is 64 times:
-		// the bound is far from both, for a machine that is busy during one of the two.
-		short, longer := took(30_000), took(240_000)
-		if short > 5*time.Second/2 || longer > 24*short+20*time.Millisecond {
-			t.Errorf("%s: %v, and %v for 8 times the text", name, short, longer)
+		// The least of three runs of each, taken in turn. Other processes share the machine: while the two are not in
+		// proportion they run again, and a search that is not in proportion stays so in the least of any number of runs.
+		one, two := took(60_000), took(120_000)
+		once, twice := one(), two()
+		tooLong := func() bool { return once > 5*time.Second || twice > 5*once/2+20*time.Millisecond }
+		for run := 2; run <= 3 || run <= 12 && tooLong(); run++ {
+			once, twice = min(once, one()), min(twice, two())
+		}
+		if tooLong() {
+			t.Errorf("%s: %v, and %v for twice the text", name, once, twice)
 		}
 	}
 }

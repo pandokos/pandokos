@@ -9,7 +9,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
 
-// TestOneListOfKinds is T-R279: the API, the labels, the two checks of migration 0056 and the modules of the
+// TestOneListOfKinds is T-R279: the API, the labels, the two checks of migration 0057 and the modules of the
 // recognizer name the same nineteen kinds of personal data.
 func TestOneListOfKinds(t *testing.T) {
 	// group is the first group of the expression in the file.
@@ -20,7 +20,7 @@ func TestOneListOfKinds(t *testing.T) {
 		}
 		return m[1]
 	}
-	// quoted are the words in quotes of s, sorted, but those that are not kinds of a policy.
+	// quoted are the words in quotes of s, sorted, without those of but.
 	quoted := func(s string, but ...string) []string {
 		var out []string
 		for _, m := range regexp.MustCompile(`['"]([a-z_]+)['"]`).FindAllStringSubmatch(s, -1) {
@@ -41,9 +41,9 @@ func TestOneListOfKinds(t *testing.T) {
 		t.Fatalf("the API names %d kinds: %v", len(api), api)
 	}
 
-	// A stored value is a name word where a finding is a person; iban and text are stored and never found, and a
-	// value of the kind other has a label of its own.
-	stored := []string{"iban", "text", "other"}
+	// A stored value is a name word where a finding is a person; text is stored and never found, and a value of the
+	// kind other has a label of its own.
+	stored := []string{"text", "other"}
 	var labels []string
 	for _, k := range token.Kinds() {
 		if k != "name" && !slices.Contains(stored, k) {
@@ -55,7 +55,7 @@ func TestOneListOfKinds(t *testing.T) {
 	}
 	slices.Sort(labels)
 
-	const migration = "internal/modules/pseudonymization/migrations/sql/0056_recognition_kinds.sql"
+	const migration = "internal/modules/pseudonymization/migrations/sql/0057_no_data_of_0x.sql"
 	entry := quoted(group(migration, `pseudonymization_entry_kind_valid CHECK \(kind IN \(([^)]*)\)`), append(stored, "name")...)
 	entry = append(entry, "person")
 	slices.Sort(entry)
@@ -67,7 +67,7 @@ func TestOneListOfKinds(t *testing.T) {
 
 	for where, kinds := range map[string][]string{
 		"the rows of token":             labels,
-		"the check of a policy":         quoted(group(migration, `kinds <@ ARRAY\[([^\]]*)\]`), "name", "iban"),
+		"the check of a policy":         quoted(group(migration, `kinds <@ ARRAY\[([^\]]*)\]`)),
 		"the check of a stored value":   entry,
 		"the modules of the recognizer": modules,
 	} {
