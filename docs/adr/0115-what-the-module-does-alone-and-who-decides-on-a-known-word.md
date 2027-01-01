@@ -37,7 +37,8 @@ judged by Italian lists, and two places could disagree on what a value is.
    has one token in it. There is a label for each of the nineteen kinds in five languages; every one is read back in
    any language.
 6. **What cannot be replaced** is the name of a participant, the parts of a body that are searched and never changed,
-   and the values of metadata headers. A known value, a known name word and an expression or a term of the tenant
+   and the values of metadata headers. A known value, a known name word (in a kept part or a metadata value, unless the
+   recognizer judges it not a name) and an expression or a term of the tenant
    refuse the call there, and so does a finding that a rule verified, which the recognizer gives with a canonical
    form. The name of a participant is refused also for a person that the recognizer finds. What only the model says of
    another kind refuses nothing. The names of tools, of functions and of their members, and ids such as

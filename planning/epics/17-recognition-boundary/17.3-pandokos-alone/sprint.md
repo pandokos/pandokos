@@ -335,6 +335,9 @@ no stage of its own for whole names.
 - **A value with no judgement.** An application that wants a value replaced wherever it stands gives it as a term of
   the policy, or declares it in `others` instead of as a name: neither is a name word, so neither is a candidate
   (`candidates`, `detect/recognize.go`).
+- **A known word in a kept part or a metadata value is judged too** (the maintainer, 2027-01-01, the same rule as
+  for a text; it replaces the refusal with no verdict of 17.2 §5.8): `not_a_name` refuses nothing, any other
+  verdict refuses the call. No similar word is asked about there. The name of a participant is not asked about.
 - **A finding over a name** follows the rules between stages (§5.8), with no rule of its own.
 - **A word left in clear is counted.** The member `ordinary_left` of the answer of `protect`
   (`psadmin/protect.go:273`) counts the known words judged `not_a_name` **[17.2: the stage `ordinary_left` of

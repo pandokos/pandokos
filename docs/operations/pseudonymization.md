@@ -993,13 +993,15 @@ they are (a readable reasoning block, and a whole number in a member that Pandok
 `X-Pandokos-Metadata-*` headers. The call is refused (`422 content_not_protectable`, naming the member and never the
 value) when one of them holds:
 
-- a value or a name word that the scope knows;
+- a value or a name word that the scope knows (a name word in a kept part or a metadata value is judged first);
 - what an expression or a term of the policy finds;
 - a value the recognizer **verified** with a rule, such as a valid card number or an e-mail address;
 - in the name of a participant only, what the recognizer finds as a person, when the policy lists `person`.
 
-A known name word there refuses with no verdict asked: a scope that knows "Rosa" refuses a call whose readable
-reasoning holds the word. A verified finding and a person are asked about only when the policy lists a kind, and a value of the allow list
+A known name word in a kept part or a metadata value is judged by the recognizer like any other: judged not a name, it
+refuses nothing, and a scope that knows "Rosa" lets through a readable reasoning that speaks of the colour. With no
+recognizer it refuses. In the name of a participant it refuses with no verdict asked: a known word there is the person.
+Words that look like a known one are not judged there. A verified finding and a person are asked about only when the policy lists a kind, and a value of the allow list
 passes. What only the statistical model says of another kind refuses nothing. A scope that knows a person called Mark
 refuses a participant called `mark_bot`: change the name, or do not declare the word.
 
