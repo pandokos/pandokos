@@ -70,7 +70,7 @@ type Server struct {
 
 // finder is what a call of protect asks of package detect.
 type finder interface {
-	Recognize(ctx context.Context, mode detect.Mode, views []jsontext.View, options ...recognizer.AskOption) (detect.Spans, error)
+	Recognize(ctx context.Context, mode detect.Mode, views []jsontext.View, r detect.Request, options ...recognizer.AskOption) (detect.Spans, error)
 	Scan(views []jsontext.View, rules *policy.Compiled) (detect.Scanned, error)
 	Find(views []jsontext.View, spans detect.Spans, scanned detect.Scanned, known scope.Known, near func(string) bool) ([][]scope.Found, []jsontext.View, detect.Report)
 }
@@ -88,19 +88,11 @@ func New(o Options) *Server {
 	return &Server{o: o}
 }
 
-// lists are the name lists. An installation that never calls the module never loads them.
-func (s *Server) lists() *names.Lists {
-	if s.o.Lists != nil {
-		return s.o.Lists
-	}
-	return names.Load()
-}
-
 func (s *Server) pipeline() finder {
 	if s.newFinder != nil {
 		return s.newFinder()
 	}
-	return &detect.Pipeline{Recognizer: s.o.Recognizer, Lists: s.lists()}
+	return &detect.Pipeline{Recognizer: s.o.Recognizer}
 }
 
 // Part is what the module registers with the administration API.

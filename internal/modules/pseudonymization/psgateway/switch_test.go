@@ -254,12 +254,13 @@ func TestOneCanonicalFormOneToken(t *testing.T) {
 	expect(t, "again", w.one(t, "(0)12-345.678"), "<PHONE_1>")
 }
 
-// T-2758: a finding over a known value that is no name is discarded.
+// T-2758: a known value that is no name keeps its token where a finding overlaps it, and what is left of the finding
+// is replaced.
 func TestKnownValueWinsOverAFinding(t *testing.T) {
 	w := asking(t, []string{"address", "email"})
 	w.declare(t, scope.Person{ID: "p1", Emails: []string{"ada@example.org"}})
 	w.recognizer.Value("address", "mail ada@example.org today")
-	expect(t, "a finding over a known value", w.one(t, "mail ada@example.org today"), "mail <EMAIL_1> today")
+	expect(t, "a finding over a known value", w.one(t, "mail ada@example.org today"), "<ADDRESS_1> <EMAIL_1> <ADDRESS_2>")
 }
 
 // T-2759: a person is written by its words and their roles; a title and initials stay in clear.

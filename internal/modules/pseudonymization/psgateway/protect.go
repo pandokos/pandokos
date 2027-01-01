@@ -87,12 +87,8 @@ func (g *Gateway) protect(ctx context.Context, c Call, k known) (*Session, error
 	if x.namedScanned, err = x.pipeline.ScanEach(ctx, x.named, k.rules); err != nil {
 		return nil, err
 	}
-	// A policy with no kind that the recognizer finds does not ask it.
-	mode := detect.ModeKnown
-	if k.rules.Names || k.rules.Address {
-		mode = "all"
-	}
-	if x.spans, err = x.pipeline.Recognize(ctx, mode, x.views, recognizer.WithRequestID(c.RequestID)); err != nil {
+	// A policy with no kind does not ask it.
+	if x.spans, err = x.pipeline.Recognize(ctx, "all", x.views, detect.Request{Kinds: k.rules.Kinds}, recognizer.WithRequestID(c.RequestID)); err != nil {
 		return nil, err
 	}
 	if err := x.identifiers(ctx); err != nil {

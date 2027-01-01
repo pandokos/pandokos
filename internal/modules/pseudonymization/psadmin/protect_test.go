@@ -64,7 +64,7 @@ func (c *counting) Find(views []jsontext.View, spans detect.Spans, scanned detec
 }
 
 func emailPolicy(expression string) psstore.Applied {
-	p := policy.Normalize(policy.Policy{Name: "main", Kinds: []canon.Kind{canon.Email},
+	p := policy.Normalize(policy.Policy{Name: "main", Kinds: []canon.Kind{},
 		Content: policy.Content{Patterns: []policy.Pattern{{Label: "PRACTICE", Expression: expression}}}})
 	return psstore.Applied{Source: psstore.SourceDefault, ID: "id", Version: 1, Policy: &p}
 }
@@ -82,17 +82,17 @@ func TestThePatternsRunOnce(t *testing.T) {
 	s := server(f, &logs)
 	var scans, finds int
 	s.newFinder = func() finder {
-		return &counting{Pipeline: detect.Pipeline{Lists: s.lists()}, scans: &scans, finds: &finds}
+		return &counting{Pipeline: detect.Pipeline{}, scans: &scans, finds: &finds}
 	}
 	out, err := s.ProtectTexts(caller(), adminapi.ProtectTextsInput{Tenant: aTenant,
-		Body: adminapi.ProtectRequest{Scope: "c", Texts: []adminapi.ProtectText{{Text: "a " + mail}}}})
+		Body: adminapi.ProtectRequest{Scope: "c", Texts: []adminapi.ProtectText{{Text: "a " + mail + " PR-123456"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if scans != 1 || finds != 2 || f.writes != 1 {
 		t.Errorf("%d scans, %d computations, %d writes", scans, finds, f.writes)
 	}
-	if out.Texts[0].Text != "a <EMAIL_7>" || out.Policy != "main" {
+	if out.Texts[0].Text != "a <EMAIL_7> <PRACTICE_1>" || out.Policy != "main" {
 		t.Errorf("the answer is not that of the second computation: %q under %q", out.Texts[0].Text, out.Policy)
 	}
 }

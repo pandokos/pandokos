@@ -33,7 +33,7 @@ func foldReference(how folding, text string) folded {
 			part = canon.NFC(part)
 		case nameWord:
 			part = canon.Plain(part)
-		case lowered, addressText:
+		case lowered, addressText, spaced:
 			part = canon.Lower(part)
 		}
 		for _, r := range part {
@@ -46,6 +46,11 @@ func foldReference(how folding, text string) folded {
 				}
 				r = ' '
 			case how == addressText && (unicode.IsSpace(r) || r == '+' || r == ',' || r == '.' || r == ';'):
+				if last := len(out) - 1; last >= 0 && out[last] == ' ' {
+					continue
+				}
+				r = ' '
+			case how == spaced && unicode.IsSpace(r):
 				if last := len(out) - 1; last >= 0 && out[last] == ' ' {
 					continue
 				}

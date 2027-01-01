@@ -1,7 +1,6 @@
 package detect_test
 
 import (
-	"context"
 	"maps"
 	"math/rand/v2"
 	"strings"
@@ -11,7 +10,6 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
@@ -35,7 +33,7 @@ func declared(t *testing.T, mode canon.Mode) *vault {
 // protect runs detection and protection over one text and gives the protected text.
 func protect(t *testing.T, v *vault, text string) (string, map[scope.Ref]scope.Shown) {
 	t.Helper()
-	p := &detect.Pipeline{Lists: names.Load()}
+	p := &detect.Pipeline{}
 	vs := views(t, text)
 	found, vs, _ := p.Find(vs, detect.Spans{}, scan(t, p, vs, policy.Baseline()), v.state.Known(), near)
 	repl, plan, _, err := v.state.Protect([]scope.Text{{View: vs[0]}}, found)
@@ -116,7 +114,7 @@ func TestBothReadingsInAnyText(t *testing.T) {
 	pieces := append([]string{`\`, `\\`, `\n`, `\r`, `\t`, `\b`, `\f`, `\/`, `\"`, `\u`, `\u00e9`, "n", "r", "t",
 		"u", "a", "x", "4", " ", " ", ".", "-", ":", "@"}, values...)
 	v := declared(t, canon.Exact)
-	p := &detect.Pipeline{Lists: names.Load()}
+	p := &detect.Pipeline{}
 	r := rand.New(rand.NewPCG(16, 2))
 	for i := range 20000 {
 		var b strings.Builder
@@ -179,7 +177,7 @@ func TestBackslashesCost(t *testing.T) {
 // TestDeclaredThroughAnEscape: a declared value found in a decoded reading, written with an escape inside, is the
 // declared one: no entry is made for the way it is written, and erasing the person leaves nothing of it.
 func TestDeclaredThroughAnEscape(t *testing.T) {
-	p := &detect.Pipeline{Lists: names.Load()}
+	p := &detect.Pipeline{}
 	for i, c := range []struct{ text, token string }{
 		{`{"log":"user=\\u006eicola.ferrari@example.com"}`, "<EMAIL_1>"},
 		{`{"m":"mailto:nicola.ferrari\\u0040example.com"}`, "<EMAIL_1>"},
@@ -226,18 +224,11 @@ func TestDeclaredThroughAnEscape(t *testing.T) {
 	}
 }
 
-// TestRecognizedOverAnEscape: a value the scope does not know, which the recognizer finds over an escape that is
-// kept as written for another value, is stored as the recognizer read it.
+// TestRecognizedOverAnEscape: a value of the scope over an escape keeps its token, and what the recognizer finds
+// around it in the decoded text is replaced as parts.
 func TestRecognizedOverAnEscape(t *testing.T) {
-	v := holding(other("CODE", "u00f2"))
-	p := &detect.Pipeline{Lists: names.Load(), Recognizer: client(t, marking(t, street("Via Nicol\u00f2 5")).URL, nil)}
-	vs := views(t, `abita in Via Nicol\u00f2 5`)
-	spans, err := p.Recognize(context.Background(), "all", vs)
-	if err != nil {
-		t.Fatal(err)
-	}
-	found, _, _ := p.Find(vs, spans, scan(t, p, vs, policy.Baseline()), v.state.Known(), near)
-	if len(found[0]) != 1 || found[0][0].Kind != canon.Address || found[0][0].Written != "Via Nicol\u00f2 5" {
-		t.Errorf("%d findings, not the address as it was read", len(found[0]))
-	}
+	v := holding(other("TICKET", "u00f2"))
+	got, vs, _ := call(t, marking(street("Via Nicol\u00f2 5")), ruled(t, named), v, `abita in Via Nicol\u00f2 5`)
+	expect(t, "around the known value", vs[0], got[0],
+		remainder(address("Via Nicol")), labelled("TICKET", "u00f2"), remainder(address("5")))
 }
