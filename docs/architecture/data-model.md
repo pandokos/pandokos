@@ -650,6 +650,10 @@ Migration `0044` adds to `pseudonymization_settings` the export of the text of p
 `pseudonymization_organization_export`, one row an organization that sets a destination for its tenants, with its
 headers among the organization's secrets.
 
+Migration `0056` adds to `pseudonymization_settings` the columns `language` and `country` of the tenant, both optional,
+and widens the checks of the kinds of a policy and of an entry to those of the recognizer's contract, version 2. The
+columns of a policy for ordinary words and labels stay and are no longer used.
+
 ## Cells and certificate-bound tokens (sprints 8.3 and 8.4)
 
 A registration of a token issuer, in either table, carries two members of certificate-bound tokens (migration `0020`):

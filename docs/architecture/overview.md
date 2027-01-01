@@ -121,11 +121,12 @@ meant for a private network.
 
 ### A second container, optional
 
-Names of people and addresses in free text need a statistical model, so the module `pseudonymization` has a second
-image, the [recognizer](../operations/recognizer.md): a process with no database, key or tenant that answers a small
+Personal data in free text is found by a statistical model and rules written as data, so the module `pseudonymization`
+has a second image, the [recognizer](../operations/recognizer.md): a process with no database, key or tenant that answers a small
 [HTTP contract](../reference/recognizer-contract.md) on loopback, on a private container network or over mutual TLS
-([ADR 0102](../adr/0102-the-recognizer-a-second-container-its-contract-the-model-and-how-it-was-chosen.md)). It is off
-by default and no part of readiness; when configured, the direct API and protected model calls send it texts. The
+([ADR 0113](../adr/0113-the-recognizer-finds-and-pandokos-replaces.md),
+[0115](../adr/0115-what-the-module-does-alone-and-who-decides-on-a-known-word.md)). Pandokos itself finds only what it
+was told. The recognizer is off by default and no part of readiness; when configured, the direct API and protected model calls send it texts. The
 single container stays a complete product.
 
 ## 4. Components
