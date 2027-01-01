@@ -38,11 +38,16 @@ A name is declared **in pieces** or **whole**:
 - **In pieces**, `given` and `family`: "Paolo" and "De Luca" are each found alone, and together in either order. Use it
   whenever your records keep the two apart.
 - **Whole**, `text`: for nicknames and handles such as the three above. Each is found as one thing: "Mamma di Leo",
-  "Betta", "sofi_85" (also written `sofi 85` or `SOFI-85`, since it holds a digit). A whole name is always replaced,
-  also when it is an ordinary word.
+  "Betta", "sofi_85" (also written `sofi 85` or `SOFI-85`, since it holds a digit). With a recognizer it is
+  judged where it stands, like any word of a name; without one every occurrence is replaced.
 
 **Without a recognizer, a single word of a name declared as one text stays in clear.** "Paolo De Luca" given as `text`
 does not protect "Paolo" alone.
+
+**With a recognizer, a declared name that is also an ordinary word can stay in clear.** A nickname such as "capo",
+written in lower case where it is the person, can be judged not a name (`ordinary_left` counts it; 5 of 256 in a
+measure on invented sentences). To have a value replaced with no judgement, give it as a term of the policy, or declare
+it in `others` instead of as a name ([names the scope knows](pseudonymization.md#names-the-scope-already-knows)).
 
 The other values are looked for whole, capitals and accents apart; in a value with a digit, spaces and punctuation
 do not count:

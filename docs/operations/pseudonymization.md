@@ -43,6 +43,8 @@ It does **not**:
 - **find every writing of a value that version 0.7 stored.** An address stored as "Via Roma, 12" is not found as
   "Via Roma 12" ([comparison](#what-is-found-without-the-recognizer));
 - **find a misspelled name without a recognizer** and a language with lists of names ([similar words](#7-similar-words));
+- **replace a declared name wherever it stands**, when a recognizer is configured: a nickname that is also an ordinary
+  word can be judged not a name and stay in clear ([names the scope knows](#names-the-scope-already-knows));
 - **check the form of what you declare.** A note declared as a phone is looked for with the note.
 
 ## 2. Scopes
@@ -107,9 +109,9 @@ organization. A value as written is found with every sign it has, capitals, acce
 `j.doe1@example.com` and `jdoe1@example.com` are two addresses, and `1.12.2026` and `11.2.2026` two dates.
 
 **When two writings are one value.** "Nicolò" and "Nicolo" are two values with two tokens, though either finds the
-other. A place found by the comparison is always replaced: with the token of the known value when it is the same
-value, and with a new one when it is not. A policy's term keeps its own rule: every occurrence is the term as the
-policy writes it.
+other. A place found by the comparison is replaced with the token of the known value when it is the same value, and
+with a new one when it is not; with a recognizer, a [word of a name](#names-the-scope-already-knows) is first judged.
+A policy's term keeps its own rule: every occurrence is the term as the policy writes it.
 
 **Two declared values can be one.** A value that was given and holds a digit loses its signs, so two declared values
 of one kind whose letters and numbers are equal are one: the dates `1.12.1980` and `11.2.1980` declared under `others`,
@@ -414,7 +416,7 @@ A model call with no scope has no setting of its own to read: it restores as `no
 ## 6. Declared people
 
 A caller with records can declare the people of a scope (`register`). A declared name is then written as one token,
-`<PERSON_1:NAME_2 SURNAME_3>`, and a declared value is replaced without any recognizer.
+`<PERSON_1:NAME_2 SURNAME_3>`, and a declared value is found without any recognizer.
 
 - A person has an `id` of your system, never personal data and never reused for another person. Its `names` are
   `{"text": "…"}` or `{"given": "…", "family": "…"}`, and it can have `phones`, `emails`, `addresses`, `tax_codes`,
@@ -449,13 +451,16 @@ stays in clear is listed [under what the provider sees](#16-what-the-provider-se
 
 ### Names the scope already knows
 
-**A whole declared name is always replaced.** Every word given for it, standing together, is never judged: also a name
-that is an ordinary word, declared alone ("Rosa").
-
-A name word found alone, one of `given` and `family` or a word learnt from a text, can also be an ordinary word
-("Rosa", "Mark"). With a recognizer configured, Pandokos asks it about each place where such a word stands, and **obeys
-the answer**: a name is replaced, what is not a name is left, and counted in `ordinary_left`. Without a recognizer every
+A word of a name can also be an ordinary word ("Rosa", "Mark"): a name given as `text` ("Mamma di Leo", "Rosa", one
+word, whole), a `given` or a `family`, or a word learnt from a text. With a recognizer configured, Pandokos points out
+each place where such a word stands, the recognizer decides, and Pandokos **obeys the answer**, also for a declared
+name: a name is replaced, what is not a name is left, and counted in `ordinary_left`. Without a recognizer every
 occurrence is replaced.
+
+**The cost.** A declared nickname that is an ordinary word, written in lower case where it is the person, can be judged
+not a name and stay in clear: 5 of 256 in a measure on invented sentences. In ordinary use such a word was rightly left
+in 14 cases of 24 in lower case, and replaced anyway in 24 of 24 with a capital. If a value must be replaced wherever
+it stands, with no judgement, give it as a term of the policy, or declare it in `others` instead of as a name.
 
 The verdicts are counted by the metric `pandokos.pseudonymization.verdicts`, by the mark of the question (`known`,
 `similar`) and the verdict (`name`, `misspelled`, `not_a_name`), with no tenant and no value.

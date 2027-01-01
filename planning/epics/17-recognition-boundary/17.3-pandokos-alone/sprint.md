@@ -20,7 +20,7 @@ design: accepted 2027-01-01
   on code. Every such claim is marked **[17.2]** and listed in §12; part 0 of the plan checked each against the code.
   References to code are `file:line` in the code of 17.2; those to what v0.7 did say `at v0.7.0`.
 - The maintainer delegated the open points of this design, and on 2027-01-01 they were decided as taken, with one
-  correction (§11). Those marked **M** are listed for him at the end of the epic, and each can be changed in 17.4.
+  correction (§11); he later rejected what was taken for M-3 (§11). Those marked **M** are listed for him at the end of the epic, and each can be changed in 17.4.
 
 ## 1. Outcome
 
@@ -29,8 +29,8 @@ same for every kind, and gives each its token. It no longer knows how a phone, a
 is written, and the Italian prefix is gone from the binary: `canon` goes from 432 lines to about 130, and the
 exception of T-R277 ends.
 
-A declared name found whole is always replaced. A name word found alone is judged by the recognizer when there is
-one, and replaced everywhere when there is none. Similar words come back, judged by the recognizer. The tenant's
+A known word of a name, also a whole name given as one text, is judged by the recognizer when there is one, and
+replaced everywhere when there is none. Similar words come back, judged by the recognizer. The tenant's
 terms use the same comparison.
 
 Nothing stored is rewritten and no migration is added. The values a vault of v0.7 holds are compared with the new
@@ -44,7 +44,7 @@ rule in memory, each time the scope is read.
 2. The values stored by v0.7 under the new rule, and the index of the vault (§5.4).
 3. Declared values: a person given as one text, a person given with first name and surname, words that are not a
    person (§5.5).
-4. Whole names and name words: who decides (§5.6).
+4. Name words: who decides (§5.6).
 5. Similar words through `similar` candidates (§5.7).
 6. The tenant's terms and expressions, and the order of the stages (§5.8).
 7. What is deleted (§4), and T-R277 without its exception (T-R280).
@@ -66,7 +66,7 @@ rule in memory, each time the scope is read.
 | PSN-04 | Amended, text below: it said a value "is found with a blind index", which was never so. T-2781, T-2793, T-2794 |
 | PSN-08 | Kept: erasing a value erases every entry the comparison says is that value. T-2783 |
 | PSN-09 | Kept: candidates are places, never words; a similar word is reported by its tokens. T-2797 |
-| PSN-11 | Amended: the limits of §5.5 and §5.7 are stated (a name given as one text is not found word by word, and without a recognizer a single word of it stays in clear; similar words need a recognizer and a language with lists) |
+| PSN-11 | Amended: the limits of §5.5 and §5.7 are stated (a name given as one text is not found word by word, and without a recognizer a single word of it stays in clear; a declared name that is an ordinary word can be judged not a name and stay in clear; similar words need a recognizer and a language with lists) |
 | PSN-13 | Kept: with a recognizer configured and down, a call with a word to judge is refused. T-2785 |
 | PSN-14 | Amended, text below. T-2778 to T-2787 |
 
@@ -76,9 +76,9 @@ nothing by which it could be compared is stored in clear. …"
 
 **PSN-14, amended.** "Values already known to a scope, or declared by the caller, are found without the recognizer,
 with one comparison for every kind: capitals and accents do not count, a value is found as whole words, and in a
-value that holds a digit spaces and punctuation do not count. A declared name found whole is always replaced. A
-known word of a name, found alone, is judged by the recognizer when the installation has one, and replaced
-everywhere when it has none. Amended on 2027-01-01."
+value that holds a digit spaces and punctuation do not count. A known word of a name, also a whole name declared as
+one text, is judged by the recognizer when the installation has one, and replaced everywhere when it has none.
+Amended on 2027-01-01."
 
 ## 4. What goes
 
@@ -282,8 +282,8 @@ What the application declares is looked for whole, and the application decides t
 
 | Declared | Stored | Found |
 |---|---|---|
-| A name as `text`: "Mamma di Leo", "Paolo De Luca", "Betta", "sofi_85" | **one** name word, the whole text; it is the whole name of the person | whole, with any white space between its words |
-| A name as `given` and `family`: "Paolo", "De Luca" | one name word each, whole **[17.2 §5.6]**; together they are the whole name | each alone, and together in either order (`scope/protect.go:179-203`) |
+| A name as `text`: "Mamma di Leo", "Paolo De Luca", "Betta", "sofi_85" | **one** name word, the whole text | whole, with any white space between its words |
+| A name as `given` and `family`: "Paolo", "De Luca" | one name word each, whole **[17.2 §5.6]**; together, in either order, a person | each alone, and together in either order (`scope/protect.go:179-203`) |
 | A phone, an address, a tax code, a bank account | a given value of its kind | §5.2 |
 | An e-mail address | a value as written (§5.3) | whole, capitals apart, every sign of it |
 | `others`: a label and a text: the words that are not a person's name (a pet, a project, a ward) | a given value under the tenant's label | §5.2; never judged |
@@ -307,47 +307,37 @@ What the application declares is looked for whole, and the application decides t
 - **A declared bank account is stored as `bank_account`** **[17.2: §5.5 says no new `iban` is created, and does
   not say what `ibans` of `register` does]**, so that it is the value the recognizer finds.
 - Names declared by v0.7 are stored as words with their places in the name (`scope/scope.go:529-561`), particles
-  joined by its list. They are read as they are: found together they are a whole name, alone they are name
-  words. Nothing is converted. Declared again with 1.0, a person takes the new form.
+  joined by its list. They are read as they are: name words. Nothing is converted. Declared again with 1.0, a person takes the new form.
 
-### 5.6 Whole names and name words: who decides
+### 5.6 Name words: who decides
 
-Step 6 gives the recognizer the decision on "a known word of a name", and Pandokos the decision on a known value
-"that is not a word of a name". It does not say which of the two a **whole declared name** is. This sprint
-decides: it is a value somebody gave, and nothing is in doubt.
+Step 6 of the accepted design: a known word of a name ("Rosa", "Di Molfetta") is pointed out by Pandokos as a
+candidate, the recognizer decides, and Pandokos applies the verdict, without exceptions. A name given as one text
+("Mamma di Leo", "Rosa") is one name word, whole: found whole it is one candidate, judged like any other. There is
+no stage of its own for whole names.
 
 | What is found | Recognizer | What happens |
 |---|---|---|
-| **A whole declared name**: every word the application gave for one name, standing together | not asked | replaced, always; it is in the first stage of §5.8 |
-| **A name word alone**: one of `given` and `family` without the other, or a word learnt from a finding | asked, as a `known` candidate, where no finding touches it **[17.2]** | the verdict, without exception; under a finding it is replaced without being asked |
+| **A name word**: a name given as one text, `given`, `family`, or a word learnt from a finding | asked, as a `known` candidate, where no finding touches it **[17.2]** | the verdict, without exception; under a finding it is replaced without being asked |
 | The same, with no recognizer configured | — | replaced, every occurrence (step 7) **[17.2]** |
 | The same, with a recognizer configured that does not answer | — | the call is refused **[17.2]** |
 
-- "Whole" is what `personNamed` already decides for the token of a person (`scope/protect.go:113-151`,
-  `179-203`): the words of one declared name of an active person, parted by one space, two words in either order.
-  One more case counts as whole here: the same words declared by **two** people. They get their word tokens and
-  no token of a person, as today, and are not judged.
-- So a name declared as one text, or as `given` alone, is **never judged**: "Betta", "sofi_85", "Mamma di Leo"
-  and also "Rosa". This is the answer to the question carried from 17.1, and **M-3**.
-- **Its cost.** An application that declares a person as the one word "Rosa" has every "rosa" replaced, also the
-  flower, as with no recognizer and as v0.7 did by default. Declared as `given: Rosa` with a `family`, "Rosa"
-  alone is judged. Measured (§11): on names that are ordinary words, in ordinary use, the verdict leaves 14 of 24
-  in clear when written in lower case and none of 24 with a capital. That is what the choice gives up for such a
-  person, and no more.
-- **What it protects.** Measured (§11): where a declared nickname is the person, the verdict is `name` 912 times
-  in 912 for short forms, handles and names of several words; for nicknames that are ordinary words, in lower
-  case, it is `not_a_name` 5 times in 256. The recognizer rarely fails a nickname. It does fail some, and a
-  declared value is what the application said with certainty.
-- **A finding over a whole name.** A `person` finding that overlaps a whole declared name keeps its parts that
-  are outside it: in "Paolo De Luca Rossi", with "Paolo De Luca" declared, "Rossi" is a name word of the finding
-  and is replaced. For any other kind the rule of 17.2 §5.5 holds: the known value keeps its token and the rest of the
-  finding is replaced **[17.2]**.
+- **The token of a person** stays as `personNamed` decides it (`scope/protect.go:113-151`, `179-203`): the words of
+  one declared name of an active person, parted by one space, two words in either order. It does not change who
+  is judged: `given` and `family` standing together are two candidates.
+- **Its cost**, on the measures of §11. A declared nickname that is an ordinary word, used as the person in lower
+  case, can be judged not a name and stay in clear: 5 of 256. Of the ordinary uses of names that are ordinary words,
+  the verdict rightly leaves 14 of 24 in lower case; with a capital all 24 are replaced anyway. Where a declared
+  nickname is the person, the verdict is `name` 912 times in 912 for short forms, handles and names of several words.
+- **A value with no judgement.** An application that wants a value replaced wherever it stands gives it as a term of
+  the policy, or declares it in `others` instead of as a name: neither is a name word, so neither is a candidate
+  (`candidates`, `detect/recognize.go`).
+- **A finding over a name** follows the rules between stages (§5.8), with no rule of its own.
 - **A word left in clear is counted.** The member `ordinary_left` of the answer of `protect`
   (`psadmin/protect.go:273`) counts the known words judged `not_a_name` **[17.2: the stage `ordinary_left` of
   the metric goes; this design takes it that the member stays]**, and a metric counts the verdicts (§5.9).
   Nothing is left in clear without a number that says so.
-- There is no setting that turns the verdict off. The application chooses by how it declares. A setting is
-  **M-3b**, not taken.
+- There is no setting that turns the verdict off (M-3b, closed).
 - The recognizer is asked two separate questions **[17.2]**: the kinds, with no candidate; then, with no kinds, the
   verdicts of the known words and of those learnt in the call that no finding touches.
 
@@ -412,7 +402,7 @@ The character rule stays in Pandokos, the judgement is the recognizer's (step 5)
   compares it as it compares a term (`scan.go:118`): this sprint gives it `Written`.
 - **The order** of 17.2 §5.5, with the two additions of this sprint:
 
-  1. what the scope knows that is no name word alone: given values, values as written, **whole declared names**;
+  1. what the scope knows that is no name word: given values, values as written;
   2. the tenant's expressions and terms;
   3. the findings of the recognizer;
   4. the name words the recognizer judged: `known`, then `similar`.
@@ -426,7 +416,7 @@ The character rule stays in Pandokos, the judgement is the recognizer's (step 5)
 | Schema | **None.** No migration; §5.4 says what changes inside the sealed bytes |
 | Configuration | None |
 | Problem codes and codes of a model call | None new. `register` no longer answers `422` for a phone "not written as one" |
-| `DeclaredName` (`api/openapi/admin.v1.yaml:11352-11358`) | the description says: `text` is looked for whole and always replaced; `given` and `family` are each looked for, and judged when found alone |
+| `DeclaredName` (`api/openapi/admin.v1.yaml:11352-11358`) | the description says: `text` is one word, looked for whole; `given` and `family` are each looked for; every one is judged by the recognizer when there is one |
 | `DeclaredPerson` | the descriptions of `phones` and the others say: compared whole, capitals apart; with a digit, spaces and punctuation apart |
 | `PseudonymizationCatalogue` **[17.2 §5.10]** | `languages` stays a list of strings, as 17.2 shipped it; a member `similar_languages` is added |
 | `ProtectResponse.ordinary_left` | description: known name words the recognizer judged not to be a name |
@@ -457,7 +447,7 @@ The character rule stays in Pandokos, the judgement is the recognizer's (step 5)
   the limit of candidates is refused, never cut. A sealed value of an unknown form, or whose token is not the one
   of its row, is unreadable, as today (`values.go:78-99`). A verdict for a place that was not asked is
   `invalid_response` **[17.2 §5.1]**.
-- **Nothing declared is left in clear silently.** A whole declared name is never judged; a word left by a verdict
+- **Nothing declared is left in clear silently.** A name word, declared or learnt, is left only on a verdict, and
   is counted; a found place that is almost a value is replaced under its own token, not skipped (§5.3).
 - **No wrong restoration** for what only the model found (§5.3). What remains for declared values is M-1.
 
@@ -471,7 +461,7 @@ The character rule stays in Pandokos, the judgement is the recognizer's (step 5)
 | D-4 | The index of a new row has its own first byte; no index of v0.7 is rewritten | An old and a new key can be the same text for two different values; a rewrite could not be undone |
 | D-5 | Of two stored values with one key the lowest number answers, and both restore | Step 7; the case is made by this sprint's comparison |
 | D-6 | A name given as one text is one word, whole | Dividing needs particles; measured, the recognizer calls "di" a name 34 times in 42 |
-| D-7 | A whole declared name is always replaced; a name word alone is judged | Step 6 is silent on the whole name; no declared value is left in clear unless the design says so |
+| D-7 | A name given as one text is judged like any known word; no stage of its own for whole names | Step 6, without exceptions. Decided by the maintainer on 2027-01-01 in place of "a whole declared name is always replaced" |
 | D-8 | A declared value is restored as declared; no capitals are added | The rule needed the particles; a handle must not be changed |
 | D-9 | No declared value is refused for its form | Pandokos does not know what a phone is |
 | D-10 | Similar words: found among the stored name words of the scope, judged by the recognizer, off without one | Step 5, point 5 |
@@ -494,9 +484,9 @@ for a kind of data (plan, rule 4).
 | T-2781 | Identity: a declared phone in five writings is one token; a finding with a canonical form has the key of that form, `Form` when it holds no sign inside and `Written` when it holds one (a sign in front, as the `+`, is not inside); it meets the value declared in another writing, and is found again by its text with no recognizer; without a canonical form two writings are two tokens; in an exact scope nothing changes and the canonical form is not used |
 | T-2782 | "Nicolo" is found by "Nicolò", gets its own token and is restored as written; a place found by a value and not that value is replaced, never left |
 | T-2783 | Two stored values with one key (built in the test: two `other` values of v0.7 that differ by capitals): the lowest number takes new texts; both tokens restore; erasing the value erases both; the order of the rows does not count |
-| T-2784 | Declared names: a text is one word ("Mamma di Leo" makes no entry for "di"); found whole across any white space; its words alone are not known; `given` and `family` each whole, found together in either order; declared again, the person takes the new words; the role of a text is the unknown one |
-| T-2785 | Who decides, with the double: a whole declared name is replaced and no candidate is sent for it, also when the double would say `not_a_name`; one word of two is a candidate and the verdict is obeyed both ways; a name of one word is never a candidate; a learnt word is; the same whole name of two people is not judged. Recognizer configured and down: a call with whole names alone and no kinds passes; one with a word alone is refused |
-| T-2786 | A `person` finding over a whole declared name: its parts outside are replaced, nothing between is left; of a finding of another kind over a known value the known value keeps its token and the rest is replaced, as 17.2 |
+| T-2784 | Declared names: a text is one word ("Mamma di Leo" makes no entry for "di"); found whole across any white space; its words alone are not known; found whole it is one name word; `given` and `family` each whole, found together in either order as one person; declared again, the person takes the new words; the role of a text is the unknown one |
+| T-2785 | Who decides, with the double: a name given as one text ("Mamma di Leo", "Rosa") is one candidate and the verdict is obeyed both ways; `given` and `family` together are two candidates; a learnt word is one; a value of `others` and a term are never candidates. Recognizer configured and down: a call with a name word to judge is refused, also with no kinds |
+| T-2786 | A `person` finding over a declared name of several words: the name keeps its one token, what the finding has outside it is replaced, nothing between is left; of a finding of another kind over a known value the known value keeps its token and the rest is replaced, as 17.2 |
 | T-2787 | No recognizer configured: every occurrence of a name word replaced, nothing asked, no similar candidate, `ordinary_left` 0 |
 | T-2788 | Similar candidates: each of the four conditions of §5.7, one at a time; none with two words one slip away; none for a word of the same call; the mark is `similar`; a question never holds more than the limit and is refused over it |
 | T-2789 | Similar verdicts: `misspelled` writes the known word's token, stores the link, lists it and records it with tokens alone; `name` makes a new word; `not_a_name` leaves it. The next call: the linked word is a `known` candidate, `name` writes the other's token; with no recognizer too; declaring it ends the link. A link written by v0.7 (built in the test) behaves the same |
@@ -513,7 +503,7 @@ for a kind of data (plan, rule 4).
 | ID | Test |
 |---|---|
 | T-2794 | The index: a scope of v0.7 holds `+39 342 000 1234` (row built with the message of v0.7); a new text with `342 000 1234` is stored and the call succeeds; two calls that store one new value at once give one row |
-| T-2798 | The carried question, end to end: "Mamma di Leo", "sofi_85" and "Betta" declared as `text`; a double that answers `not_a_name` to everything; all three are replaced and restored. Declared as `given` with a `family`, the word alone is left and `ordinary_left` says how many |
+| T-2798 | The carried question, end to end: "Mamma di Leo", "sofi_85" and "Betta" declared as `text`; a double that answers `not_a_name` to everything; all three are left and `ordinary_left` says how many; with `name` all three are replaced and restored. Without a recognizer every occurrence is replaced |
 | T-2799 | The vault of v0.7 (the fixture of T-2773): every value is found in the writing it was stored in, with its token; a stored e-mail address is not found in an address that differs by a dot; no two of its values have one key unless the test says which and why; nothing is written to its rows; the list of §10 is what is not found, and the test states it |
 | T-2800 | Two tenants and two scopes of one: the similar words and the whole names of one are not found in the other; each question holds the places of its own texts alone |
 | T-2801 | Canary (the existing one, widened): a whole name, a nickname, a handle, a misspelled word and its link, searched in logs, metrics, traces, audit, events, errors and the export |
@@ -522,8 +512,8 @@ for a kind of data (plan, rule 4).
 
 | ID | Test |
 |---|---|
-| T-2802 | Pandokos and the recognizer: a nickname declared whole is replaced in a sentence the recognizer judges; a misspelled declared name takes its token, in a language with lists; in a text with no language no similar word is taken |
-| T-2803 | The measures of §11 as a report, on sets generated at run time: nicknames, particles, names that are ordinary words, similar words. No floor: it is the evidence for M-2, M-3 and T-4, repeated on the final image |
+| T-2802 | Pandokos and the recognizer: a nickname declared as `text` is judged, and replaced in a sentence where it is a person; a misspelled declared name takes its token, in a language with lists; in a text with no language no similar word is taken |
+| T-2803 | The measures of §11 as a report, on sets generated at run time: nicknames, particles, names that are ordinary words, similar words. No floor: it is the evidence for M-2, T-4 and the cost of §5.6, repeated on the final image |
 | T-2804 | Time of `protect` with no recognizer, for a scope of 1,000 people and a text of 1,500, 14,000 and 60,000 characters: reported, no bar |
 
 ### Repository
@@ -557,7 +547,7 @@ for a kind of data (plan, rule 4).
 | The same | `+393420001234`, one group | **not found as known**; the recognizer gives `+393420001234`, another key: a second token. This is the rule of step 7 for old phones ("read as Italian"), and it is 17.4's |
 | A phone with prefix, `+39 342 000 1234` | `342 000 1234` | with a recognizer and the country `IT`: same token, by the canonical form. Without: not found |
 | An `iban` | the same account | found as known, `<IBAN_n>`. Found new by the recognizer it is `bank_account`: two kinds, two tokens, for 17.4 (17.2 §10) |
-| A name declared as text, stored as words | the words alone | known words, judged; together, whole |
+| A name declared as text, stored as words | the words alone | known words, each judged |
 | Two `other` values that differ by capitals or white space alone; two values of the five kinds that differ by a sign v0.7 kept | | one key: the lowest number answers, both restore (§5.4) |
 
 - 17.4 proves the table on a real vault of v0.7 and counts, in its command for before the upgrade, the pairs of
@@ -637,6 +627,8 @@ These are measures of a design, on a few hundred sentences written for it. T-280
    comma or a dot. With a recognizer it is found again as an address, under another token; without one it stays.
 7. **The verdict is not measured on the reference corpus for nicknames.** The figures above are a probe.
 8. **Similar words give a token to some ordinary words written with a capital** (T-4).
+9. **A declared name can stay in clear on a verdict**: a nickname that is an ordinary word, in lower case, 5 times
+   in 256. `ordinary_left` counts it; a term or `others` takes the value out of the judgement (§5.6).
 
 ### Open points
 
@@ -644,8 +636,8 @@ These are measures of a design, on a few hundred sentences written for it. T-280
 |---|---|---|---|
 | M-1 | A declared value with a digit loses its separators (step 5, point 3), so two declared values can be one: addresses, `others`, terms, names. An e-mail address does not: it is as written, declared or found | As the design says, but for e-mail addresses. The other way is to keep every declared value as written too, and then a declared phone in another writing is found under a second token, which erasing its person does not erase | maintainer |
 | M-2 | A name given as one text is not found word by word | Whole only. The other ways: the particles in the binary (what the epic removes), or `register` asking the recognizer for the parts, which makes declaring depend on it | maintainer |
-| M-3 | A whole declared name is never judged: also "Rosa" declared alone | Always replaced: no declared value in clear. The design's row "whoever declares names that are also common words" then holds for a word of a name, not for a whole name | maintainer |
-| M-3b | A setting to turn the verdict off for a scope | Not added: the way of declaring chooses | maintainer |
+| M-3 | Closed on 2027-01-01: a name given as one text is judged like any known word | The maintainer rejected "always replaced": it contradicts step 6, where the recognizer decides on a known word, without exceptions, which is what keeps a name that is also a common word from taking every such word of a text | maintainer |
+| M-3b | A setting to turn the verdict off for a scope | Closed on 2027-01-01: no setting. A term or `others` gives a value with no judgement | maintainer |
 | M-4 | PSN-04, PSN-11 and PSN-14 amended with the text of §3 | Written as proposed texts, with the date | maintainer |
 | T-1 | The third form of a sealed value and the first byte of the index (D-3, D-4) | Taken. The other way is a column and a migration | reviewer of 17.4 |
 | T-2 | Three characters between two groups of a value | Three, no line break; v0.7 had one, two for a phone | — |
@@ -654,14 +646,14 @@ These are measures of a design, on a few hundred sentences written for it. T-280
 | T-5 | `others` is the reading taken of "words that are not one person" in the epic | The member exists and does it | maintainer confirms the reading |
 | T-6 | The phone check of `register` goes | Gone; a phone of three digits is accepted and replaced wherever those digits stand alone | — |
 
-**Decided on 2027-01-01.** The maintainer delegated the open points. M-1 to M-4 and T-1 to T-6: as taken, with
-one correction to the first design. It made every finding with a canonical form a given value, so two e-mail
+**Decided on 2027-01-01.** The maintainer delegated the open points. M-1, M-2, M-4 and T-1 to T-6: as taken, with
+one correction to the first design (M-3 and M-3b: see their rows). It made every finding with a canonical form a given value, so two e-mail
 addresses that differ by a dot and hold a digit were one token, and the second was restored as the first; it
 also read every row of v0.7 as given, which made two stored addresses one key. Corrected as §5.3 and §5.4 now
 say: a canonical form with a sign inside and a declared e-mail address are as written; a row of v0.7 is read
 as v0.7 compared it; every new row says its nature. A simpler rule was looked for and not found: "every
 canonical form as written" parts a declared phone from the same number found, and "every canonical form given"
-is the defect. M-1 to M-4 are listed for the maintainer at the end of the epic.
+is the defect. M-1, M-2 and M-4 are listed for the maintainer at the end of the epic.
 
 ### What the accepted design did not say, or said wrongly
 
@@ -671,7 +663,7 @@ is the defect. M-1 to M-4 are listed for the maintainer at the end of the epic.
 2. **Nothing says how the index of the vault lives with new keys**, and one case fails for ever without D-4.
 3. **"Searched for whole" and "one token for each word" meet in the particles**, which Pandokos no longer has:
    D-6, M-2. The rule of 17.2 made "De" a known word.
-4. **Step 6 does not say who decides on a whole declared name.** D-7.
+4. **A name given as one text is a known word of step 6**, judged like any other. D-7.
 5. **The capitals of a declared name and the check of a declared phone** were knowledge too. D-8, D-9.
 6. **"Two old values that become one"** is placed in 17.4 and is made by 17.3. D-5.
 7. **"Words that are not one person"** (epic) is defined nowhere. T-5.
