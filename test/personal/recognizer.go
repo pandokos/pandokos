@@ -102,8 +102,15 @@ func (r *Recognizer) Env() []string {
 	return []string{"PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_ADDRESS=" + r.srv.URL}
 }
 
-// Value makes it find every occurrence of the text as a value of the kind, when that kind is asked.
-func (r *Recognizer) Value(kind, text string) { r.add(mark{text: text, kind: kind}) }
+// Value makes it find every occurrence of the text as a value of the kind, when that kind is asked. A person has
+// the parts that Person gives it.
+func (r *Recognizer) Value(kind, text string) {
+	if kind == "person" {
+		r.Person(text)
+		return
+	}
+	r.add(mark{text: text, kind: kind})
+}
 
 // Canonical is Value for a value that a rule verified: the finding has the canonical form.
 func (r *Recognizer) Canonical(kind, text, canonical string) {
