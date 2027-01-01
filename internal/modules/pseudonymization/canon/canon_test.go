@@ -116,13 +116,11 @@ func TestWords(t *testing.T) {
 		keys []string
 	}{
 		{"Mario Rossi", []string{"mario", "rossi"}},
-		{"Anna Maria De Luca", []string{"anna", "maria", "de luca"}},
+		{"Anna Maria De Luca", []string{"anna", "maria", "de", "luca"}},
 		{"Nicol\u00f2 D'Angelo", []string{"nicol\u00f2", "d'angelo"}},
 		{"Nicol\u00f2 D\u2019 Angelo", []string{"nicol\u00f2", "d'angelo"}},
-		{"  Laura   Di Stefano ", []string{"laura", "di stefano"}},
-		{"Giulia Dalla Costa", []string{"giulia", "dalla costa"}},
-		{"Lo Bianco Sara", []string{"lo bianco", "sara"}},
-		{"Ali Al Masri", []string{"ali", "al masri"}},
+		{"Giulia Dalla Costa", []string{"giulia", "dalla", "costa"}},
+		{"Rossi D'", []string{"rossi", "d'"}},
 		{"Rossi", []string{"rossi"}},
 		{"", nil},
 	} {
@@ -218,4 +216,25 @@ func spans(c []canon.Candidate) (out [][2]int) {
 		out = append(out, [2]int{x.Start, x.End})
 	}
 	return out
+}
+
+// TestKeyOfTheKindsOfTheRecognizer: a value of a kind that has no rule of its own is one value whatever its
+// capitals and white space, and a bank account is read as an IBAN is.
+func TestKeyOfTheKindsOfTheRecognizer(t *testing.T) {
+	for i, c := range []struct {
+		kind     canon.Kind
+		mode     canon.Mode
+		in, want string
+	}{
+		{"place", canon.Normalized, "  Borgo   San  Invento ", "borgo san invento"},
+		{"organization", canon.Normalized, "ACME\nInventata", "acme inventata"},
+		{"url", canon.Normalized, "HTTPS://Example.Test/A.B", "https://example.test/a.b"},
+		{"date", canon.Normalized, "3 Marzo 1980", "3 marzo 1980"},
+		{"bank_account", canon.Normalized, "xx00 12-34.56", "XX00123456"},
+		{"secret", canon.Exact, "Aa  Bb", "Aa  Bb"},
+	} {
+		if got := canon.Key(c.kind, c.mode, c.in); got != c.want {
+			t.Errorf("case %d: another key", i)
+		}
+	}
 }

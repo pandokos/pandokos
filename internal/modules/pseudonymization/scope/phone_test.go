@@ -14,7 +14,7 @@ func TestShortPhone(t *testing.T) {
 		phone   string
 		refused bool
 	}{{"12345", true}, {"1 2 3 4 5", true}, {"+39 12345", true}, {"interno", true}, {"123456", false}, {"06 1234", false}} {
-		s := &scope.State{Lists: modelLists(t)}
+		s := &scope.State{}
 		_, _, err := s.Register([]scope.Person{{ID: "a", Phones: []string{"3331234567", c.phone}}})
 		var e *scope.Error
 		switch {
@@ -35,7 +35,7 @@ func TestPhoneWithOtherWords(t *testing.T) {
 		"395 123 4567; note": false, "395_123_4567": false, "395 123 4567 \u2764": false,
 	} {
 		for _, mode := range []canon.Mode{canon.Normalized, canon.Exact} {
-			s := &scope.State{Lists: modelLists(t), Options: scope.Options{Restore: mode}}
+			s := &scope.State{Options: scope.Options{Restore: mode}}
 			_, _, err := s.Register([]scope.Person{{ID: "a", Phones: []string{phone}}})
 			var e *scope.Error
 			if accepted != (err == nil) || !accepted && (!errors.As(err, &e) || e.Code != "invalid_request" || e.Field != "people[0].phones[0]") {
@@ -56,7 +56,7 @@ func TestShownPhone(t *testing.T) {
 		"casa (06) 123 4567, sera":         "(06) 123 4567",
 		"395 123, poi 4567":                "395 123 4567",
 	} {
-		s := &scope.State{Lists: modelLists(t)}
+		s := &scope.State{}
 		add := func(kind canon.Kind, key string) scope.Ref {
 			s.Apply(scope.Plan{Entries: []scope.NewEntry{{Kind: kind, Number: 1, Key: key, Shown: stored}}})
 			return scope.Ref{Kind: kind, Number: 1}
@@ -68,7 +68,7 @@ func TestShownPhone(t *testing.T) {
 			t.Errorf("an address %q is given as %q", stored, got.Text)
 		}
 		// Known by all it holds, it is given as it was written.
-		s = &scope.State{Lists: modelLists(t), Options: scope.Options{Restore: canon.Exact}}
+		s = &scope.State{Options: scope.Options{Restore: canon.Exact}}
 		if got, _ := s.Shown(add(canon.Phone, stored)); got.Text != stored {
 			t.Errorf("in the exact mode %q is given as %q", stored, got.Text)
 		}

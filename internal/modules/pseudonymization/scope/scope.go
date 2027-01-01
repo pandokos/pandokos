@@ -121,6 +121,8 @@ type Found struct {
 	AsNumber   bool
 	Part       bool
 	NameRun    int
+	Canonical  string
+	Family     bool
 }
 
 // NewEntry is an entry a call creates, and the form in which a State is given the ones it holds. AliasOf is the

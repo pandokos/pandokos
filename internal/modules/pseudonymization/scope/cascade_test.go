@@ -46,7 +46,7 @@ func TestCascade(t *testing.T) {
 // TestCascadeIsErasure: for any entry of a scope, deleting it for its age changes the declarations as erasing it
 // by its token does.
 func TestCascadeIsErasure(t *testing.T) {
-	s := &scope.State{Lists: modelLists(t), Options: scope.Options{SimilarWords: true}}
+	s := &scope.State{Options: scope.Options{SimilarWords: true}}
 	plan, _, err := s.Register([]scope.Person{
 		{ID: "a", Names: []scope.Name{{Text: "Mario Rossi"}, {Text: "Enrico Costa"}}, Phones: []string{"3331234567"}},
 		{ID: "b", Names: []scope.Name{{Text: "Rosa Rossi"}}, Emails: []string{"rosa@example.com"}},

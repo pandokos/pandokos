@@ -134,7 +134,7 @@ func attack(t *testing.T, seed int, count *stats) []call {
 	}
 	exact := o.Restore == canon.Exact
 	o.SimilarWords = !exact && r.Float64() < .5
-	p := &product{box: newBox(t, modelLists(t), o), known: map[string]string{}}
+	p := &product{box: newBox(t, o), known: map[string]string{}}
 	for range 25 {
 		if !exact && r.Float64() < .1 {
 			p.box.s.Options.SimilarWords = !p.box.s.Options.SimilarWords // the option may change in the life of a scope
@@ -231,7 +231,6 @@ func TestInvariants(t *testing.T) {
 // TestOrderOfCalls is T-1917: with similar words off, the order of the calls does not change which words share a
 // token.
 func TestOrderOfCalls(t *testing.T) {
-	l := modelLists(t)
 	for seed := range 1000 {
 		r := rand.New(rand.NewPCG(uint64(seed), 17))
 		var texts []string
@@ -241,7 +240,7 @@ func TestOrderOfCalls(t *testing.T) {
 		var first string
 		for order := range 3 {
 			perm := r.Perm(len(texts))
-			b := newBox(t, l, scope.Options{})
+			b := newBox(t, scope.Options{})
 			outs := make([]string, len(texts))
 			for _, i := range perm {
 				outs[i] = b.say(texts[i])
