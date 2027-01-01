@@ -22,7 +22,8 @@ be prepared beside M; it commits nothing.
 The eleven rules of the [plan of 17.2](../17.2-pandokos-uses-it/plan.md#rules-for-the-implementer) and rules 12 to
 15 of the [plan of 17.3](../17.3-pandokos-alone/plan.md#rules-for-the-implementer) hold here. Four more:
 
-16. **The upgrade never converts and never deletes.** No statement of migration 0057 writes a row, and no code of
+16. **The upgrade never converts and never deletes.** Migration 0057 writes no row but counters, which it moves on
+    (noted 2027-01-01, after the review: no number of 0.x is issued again), and no code of
     1.0 reads a row, a kind or a token in a form of 0.x. A part that needs either stops.
 17. **A figure has a run behind it.** No number is written in a document unless a command of this sprint printed
     it, with the digest the image answered, the commit, the machine and the date. A cell with no run says "not

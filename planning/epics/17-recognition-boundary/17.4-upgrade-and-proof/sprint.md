@@ -150,6 +150,35 @@ ALTER TABLE pandokos.pseudonymization_entry
         'coordinates', 'vehicle', 'text', 'other'));
 ```
 
+Noted 2027-01-01, after the review: the file has one more block, between the `DO` block and the `ALTER TABLE` that put
+row security back. As built:
+
+```sql
+-- A scope emptied before the upgrade keeps the numbers it issued, by series. Some labels changed series: DATE, free in
+-- 0.x, is that of a kind now, and IBAN is free. A new series would start again at 1 and a token of 0.x, kept in some
+-- text, would restore to a new value. So every series of such a scope goes on from the highest number it ever issued.
+-- Every other series of 0.x is that of the same kind in 1.0: a scope with no counter of IBAN and none of a tenant's
+-- own label meets no token of 0.x again, and keeps its numbers.
+ALTER TABLE pandokos.pseudonymization_counter NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE pandokos.pseudonymization_counter DISABLE TRIGGER USER;  -- it asks for the tenant of the transaction
+INSERT INTO pandokos.pseudonymization_counter (tenant_id, scope_id, series, last)
+SELECT c.tenant_id, c.scope_id, s.series, c.last
+  FROM (SELECT tenant_id, scope_id, pg_catalog.max(last) AS last
+          FROM pandokos.pseudonymization_counter GROUP BY tenant_id, scope_id
+        HAVING pg_catalog.bool_or(series = 'iban' OR series LIKE 'other:%')) c
+ CROSS JOIN LATERAL (
+        SELECT pg_catalog.unnest(ARRAY[
+            'name', 'address', 'place', 'email', 'phone', 'card', 'bank_account', 'tax_code', 'vat',
+            'identity_document', 'id_code', 'date', 'organization', 'account', 'secret', 'network_address', 'url',
+            'coordinates', 'vehicle', 'text', 'other:IBAN']) AS series
+        UNION
+        SELECT o.series FROM pandokos.pseudonymization_counter o
+         WHERE o.tenant_id = c.tenant_id AND o.scope_id = c.scope_id) s
+    ON CONFLICT (tenant_id, scope_id, series) DO UPDATE SET last = EXCLUDED.last;
+ALTER TABLE pandokos.pseudonymization_counter ENABLE TRIGGER USER;
+ALTER TABLE pandokos.pseudonymization_counter FORCE ROW LEVEL SECURITY;
+```
+
 - **How a stop is written** is the way of `0045_removal_of_v04_identity.sql:74-79`: one exception with a detail, one
   item a line, and a hint. `pandokos migrate` prints both and exits 1 (`cmd/pandokos/migrate.go:109-122`); nothing
   is added to the command. The lift of row security is the way of `0051_credential_address.sql:17-31`.
@@ -171,8 +200,10 @@ ALTER TABLE pandokos.pseudonymization_entry
 - **No number of 0.x is issued again** (added after the review, U-1). An emptied scope keeps its counters, by series,
   and some labels changed series: a tenant's own `DATE` was `other:DATE` and is that of the kind `date`; `IBAN` was
   `iban` and is free. A series that starts at 1 would write a token that 0.x gave to another value, and a text kept
-  from 0.x would restore to the new one. So 0057 moves every series of a scope that issued a number on to the highest
-  number the scope ever issued. One statement and no table of labels. The numbers of such scopes jump; nothing else.
+  from 0.x would restore to the new one. So 0057 moves every series of a scope that issued a number of a series whose meaning
+  changed, `iban` or `other:…`, on to the highest number the scope ever issued; every other series of 0.x is that of the
+  same kind in 1.0, and a scope with only those keeps its numbers. One statement and no table of labels. The numbers of
+  the scopes it moves jump; nothing else.
 - **A tenant that is being deleted counts too.** Its rows are gone when the worker of v0.7 finishes its deletion.
   No exception is written for it (§11, M-3).
 - **It never deletes.** Deleting a default policy would let the calls of that tenant leave in clear, in silence. The
@@ -388,7 +419,7 @@ used again. Tests first. Every value is invented and made at run time.
 
 | ID | Kind | Test |
 |---|---|---|
-| T-2822 | PostgreSQL | Migration 0057 on a database at 56. **Empty**: it applies; the two columns are gone; a policy with `name` or `iban` and a value of kind `iban` are refused, the nineteen and the twenty-one accepted; row security is forced on both tables; every column, constraint, policy and trigger state is the expected one; the lint reads it as not rolling. **With one policy** (each of: kinds of 0.7, `kinds: []`, a policy of a tenant being deleted), and **with one stored value and no policy**: it stops with SQLSTATE 55000 and the constraint name; the detail names the tenant and the two counts and nothing else; the schema version is 56; the catalogue and every row are as before. **With only** settings, an erased scope, a counter, a person, an exempt binding and an exempt day: it applies, and those rows are unchanged. Twenty-one tenants with data: twenty lines, and the message says twenty-one |
+| T-2822 | PostgreSQL | Migration 0057 on a database at 56. **Empty**: it applies; the two columns are gone; a policy with `name` or `iban` and a value of kind `iban` are refused, the nineteen and the twenty-one accepted; row security is forced on both tables; every column, constraint, policy and trigger state is the expected one; the lint reads it as not rolling. **With one policy** (each of: kinds of 0.7, `kinds: []`, a policy of a tenant being deleted), and **with one stored value and no policy**: it stops with SQLSTATE 55000 and the constraint name; the detail names the tenant and the two counts and nothing else; the schema version is 56; the catalogue and every row are as before. **With only** settings, an erased scope, a counter, a person, an exempt binding and an exempt day: it applies, and those rows are unchanged (noted 2027-01-01: a counter is unchanged only in a scope with no series `iban` or `other:…`; the counters of a scope that has one move on, §5.1). Twenty-one tenants with data: twenty lines, and the message says twenty-one |
 | T-2823 | PostgreSQL, the binary | `pandokos migrate` on a database at 56 with a policy: exit 1, the message, the lines indented, the hint; the ledger has no row for 57. From nothing: it ends with `schema is at version 57` |
 | T-2824 | upgrade suite (`-tags upgrade`, the binary of v0.7) | A tenant of v0.7 with a policy, a bound account, a declared person and a protected text (the start of `TestUpgradeToTheVault`, `test/upgrade/vault_test.go:70-127`). The query of the guide says it. The upgrade stops at 57. The backup restored, v0.7 starts and restores its text. Then the steps of the guide, with v0.7: binding cleared, policy deleted, scope erased; the query gives two zeros; the upgrade passes; 1.0 starts; a token of 0.7 is answered as unknown; a model call of the account passes unchanged until a policy of 1.0 is applied and bound, and is protected after. The rest of the suite passes unchanged |
 | T-2825 | PostgreSQL | A move: the bundle of a tenant with a policy, exported and imported at schema 57, has neither column and passes its check; the check of a bundle reads a policy row by the new positions |

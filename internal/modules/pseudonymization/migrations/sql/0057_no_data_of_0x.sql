@@ -42,12 +42,15 @@ $$;
 -- A scope emptied before the upgrade keeps the numbers it issued, by series. Some labels changed series: DATE, free in
 -- 0.x, is that of a kind now, and IBAN is free. A new series would start again at 1 and a token of 0.x, kept in some
 -- text, would restore to a new value. So every series of such a scope goes on from the highest number it ever issued.
+-- Every other series of 0.x is that of the same kind in 1.0: a scope with no counter of IBAN and none of a tenant's
+-- own label meets no token of 0.x again, and keeps its numbers.
 ALTER TABLE pandokos.pseudonymization_counter NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE pandokos.pseudonymization_counter DISABLE TRIGGER USER;  -- it asks for the tenant of the transaction
 INSERT INTO pandokos.pseudonymization_counter (tenant_id, scope_id, series, last)
 SELECT c.tenant_id, c.scope_id, s.series, c.last
   FROM (SELECT tenant_id, scope_id, pg_catalog.max(last) AS last
-          FROM pandokos.pseudonymization_counter GROUP BY tenant_id, scope_id) c
+          FROM pandokos.pseudonymization_counter GROUP BY tenant_id, scope_id
+        HAVING pg_catalog.bool_or(series = 'iban' OR series LIKE 'other:%')) c
  CROSS JOIN LATERAL (
         SELECT pg_catalog.unnest(ARRAY[
             'name', 'address', 'place', 'email', 'phone', 'card', 'bank_account', 'tax_code', 'vat',
