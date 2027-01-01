@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -19,14 +21,15 @@ import (
 	"github.com/pandokos/pandokos/test/fakeprovider"
 	"github.com/pandokos/pandokos/test/fixture"
 	"github.com/pandokos/pandokos/test/instance"
+	"github.com/pandokos/pandokos/test/personal"
 	"github.com/pandokos/pandokos/test/testutil"
 	"github.com/pandokos/pandokos/test/valkeytest"
 )
 
-// recognizer is a recognizer of the contract that finds nothing, behind a proxy.
+// recognizer is the shared fake of a recognizer, told of nothing, behind a proxy.
 type recognizer struct {
 	proxy *valkeytest.Proxy
-	// received counts the requests for the spans of texts.
+	// received counts the requests for the findings of texts.
 	received atomic.Int64
 	// late, in nanoseconds, is how late the answer to such a request is; below zero, there is none.
 	late atomic.Int64
@@ -36,20 +39,13 @@ func newRecognizer(t *testing.T) *recognizer {
 	t.Helper()
 	rec := &recognizer{}
 	release := make(chan struct{})
-	model := map[string]any{"name": "test-model", "digest": "sha256:" + strings.Repeat("a", 64)}
+	_, address, _ := strings.Cut(personal.NewRecognizer(t).Env()[0], "=")
+	forward := httputil.NewSingleHostReverseProxy(&url.URL{Scheme: "http", Host: hostOf(t, address)})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
 		if r.Method == http.MethodGet {
-			_ = json.NewEncoder(w).Encode(map[string]any{"contract": "1.0",
-				"engine": map[string]any{"name": "pandokos-recognizer", "version": "0.7.0"}, "model": model,
-				"languages": []string{"it"}, "kinds": []string{"person", "address", "other"},
-				"parameters": map[string]any{"part_chars": 400, "part_overlap": 80, "floor": 0.05},
-				"limits":     map[string]any{"max_body_bytes": 1 << 20, "max_texts": 256, "max_text_chars": 20000, "max_total_chars": 60000}})
+			forward.ServeHTTP(w, r)
 			return
 		}
-		var in struct{ Texts []string }
-		body, _ := io.ReadAll(r.Body)
-		_ = json.Unmarshal(body, &in)
 		rec.received.Add(1)
 		if late := time.Duration(rec.late.Load()); late != 0 {
 			var answerAt <-chan time.Time
@@ -64,11 +60,7 @@ func newRecognizer(t *testing.T) *recognizer {
 				return
 			}
 		}
-		results := make([]any, len(in.Texts))
-		for i := range results {
-			results[i] = map[string]any{"spans": []any{}}
-		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"model": model, "results": results})
+		forward.ServeHTTP(w, r)
 	}))
 	t.Cleanup(srv.Close)
 	t.Cleanup(func() { close(release) })
@@ -80,7 +72,7 @@ func newRecognizer(t *testing.T) *recognizer {
 func (w *world) namedAccount() string {
 	tb := w.tb
 	tb.Helper()
-	policy := testutil.WriteSecret(tb, "people", `{"name":"people","kinds":["email","name"],"scope_required":false}`)
+	policy := testutil.WriteSecret(tb, "people", `{"name":"people","kinds":["email","person"],"scope_required":false}`)
 	w.cli(w.first.Admin, "pseudonymization", "policy", "apply", "--tenant", w.first.ID, "--file", policy)
 	account := fixture.IDOf(tb, w.cli(w.first.Admin, "service-account", "create", "--tenant", w.first.ID, "--role", "inference", "named"))
 	w.cli(w.first.Admin, "pseudonymization", "account", "bind", "--tenant", w.first.ID, "--policy", "people", account)
@@ -224,7 +216,7 @@ func TestRecognizerSlowAndSilent(t *testing.T) {
 func TestDatabaseCutDuringProtectedStream(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	token := regexp.MustCompile(`<EMAIL_[0-9]+>`)
+	token := regexp.MustCompile(`<MAILBOX_[0-9]+>`)
 	release := make(chan struct{})
 	var received atomic.Int64
 	// A provider that says the token it was given, waits, and ends.
