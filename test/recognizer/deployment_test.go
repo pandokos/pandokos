@@ -79,7 +79,7 @@ func (d *deployment) write(name, content string) {
 }
 
 // deploy brings up the reference deployment with the recognizer and creates a tenant with a model that answers with
-// the tokens it received and one that answers a fixed text. override is a further Compose file. The listeners are
+// the tokens it received and one that answers a fixed text. override holds further members of the services. The listeners are
 // published on ports of their own, and the network of the recognizer has a subnet of its own, so that the project
 // runs beside another one.
 func deploy(t *testing.T, override string) *deployment {
@@ -119,8 +119,12 @@ func deploy(t *testing.T, override string) *deployment {
 		}
 		d.write(name, string(b))
 	}
-	d.write("ports.yaml", "services:\n  pandokos:\n    ports: !override [\"127.0.0.1::8080\", \"127.0.0.1::8081\"]\n"+override)
+	d.write("ports.yaml", "services:\n  pandokos:\n    ports: !override [\"127.0.0.1::8080\", \"127.0.0.1::8081\"]\n")
 	d.files = []string{"compose.yaml", "override.yaml", "recognizer/compose.yaml", "images.yaml", "ports.yaml"}
+	if override != "" {
+		d.write("further.yaml", "services:\n"+override)
+		d.files = append(d.files, "further.yaml")
+	}
 
 	setup := exec.Command("./setup.sh")
 	setup.Dir = d.dir

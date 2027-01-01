@@ -156,7 +156,7 @@ func TestT2774Deployment(t *testing.T) {
 	// Stopped: what was not asked before is refused, on the direct API and on a model call.
 	d.must(time.Minute, "stop", "recognizer")
 	protect := func(text string) (int, string) { return d.protect("memory", text, "", "") }
-	const unseen = "Vi scrivo per conto di Giulia Conti a proposito della pratica aperta ieri."
+	const unseen = "Vi scrivo per conto di Giulia Conti per la pratica aperta ieri."
 	if status, out := protect(unseen); status != http.StatusServiceUnavailable || strings.Contains(out, "Giulia") {
 		t.Errorf("protect with the recognizer stopped: %d", status)
 	}
