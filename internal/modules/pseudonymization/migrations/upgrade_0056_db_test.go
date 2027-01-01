@@ -8,9 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-
 	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/kernel/module"
 	"github.com/pandokos/pandokos/internal/kernel/store/migrate"
@@ -107,10 +104,17 @@ func TestUpgrade0056(t *testing.T) {
 		t.Errorf("%d values after the migration, %v", stored, err)
 	}
 
-	violates := func(err error) bool {
-		var pe *pgconn.PgError
-		return errors.As(err, &pe) && pe.Code == "23514"
+	state := func(err error) string {
+		var pe interface {
+			error
+			SQLState() string
+		}
+		if errors.As(err, &pe) {
+			return pe.SQLState()
+		}
+		return ""
 	}
+	violates := func(err error) bool { return state(err) == "23514" }
 	for _, k := range slices.Concat(policyKindsBefore, policyKindsAdded) {
 		if err := policy([]string{k}); err != nil {
 			t.Errorf("a policy with the kind %s: %v", k, err)
@@ -138,8 +142,9 @@ func TestUpgrade0056(t *testing.T) {
 		t.Errorf("a counter of a series of 29 letters: %v, want a check violation", err)
 	}
 
-	set := func(conn *pgx.Conn, sql string, args ...any) error {
-		tx, err := conn.Begin(ctx)
+	// as runs one statement that must reach one row, as a role of the processes under the tenant.
+	as := func(role, sql string, args ...any) error {
+		tx, err := d.Connect(t, role).Begin(ctx)
 		if err != nil {
 			return err
 		}
@@ -156,34 +161,30 @@ func TestUpgrade0056(t *testing.T) {
 		}
 		return tx.Commit(ctx)
 	}
-	denied := func(err error) bool {
-		var pe *pgconn.PgError
-		return errors.As(err, &pe) && pe.Code == "42501"
-	}
+	denied := func(err error) bool { return state(err) == "42501" }
 	const update = `UPDATE pandokos.pseudonymization_settings SET language = $1, country = $2`
 	const read = `SELECT language, country FROM pandokos.pseudonymization_settings`
-	admin, gateway, worker := d.Connect(t, "admin"), d.Connect(t, "gateway"), d.Connect(t, "worker")
-	if err := set(admin, update, "it", "IT"); err != nil {
+	if err := as("admin", update, "it", "IT"); err != nil {
 		t.Errorf("the administration writes the language and the country: %v", err)
 	}
 	for _, bad := range [][2]string{{"IT", "IT"}, {"it", "it"}, {"ita", "IT"}, {"it", "ITA"}, {"", "IT"}, {"it", ""}} {
-		if err := set(admin, update, bad[0], bad[1]); !violates(err) {
+		if err := as("admin", update, bad[0], bad[1]); !violates(err) {
 			t.Errorf("language %q and country %q: %v, want a check violation", bad[0], bad[1], err)
 		}
 	}
-	if err := set(admin, read); err != nil {
+	if err := as("admin", read); err != nil {
 		t.Errorf("the administration reads them: %v", err)
 	}
-	if err := set(gateway, read); err != nil {
+	if err := as("gateway", read); err != nil {
 		t.Errorf("the gateway reads them: %v", err)
 	}
-	if err := set(gateway, update, "it", "IT"); !denied(err) {
+	if err := as("gateway", update, "it", "IT"); !denied(err) {
 		t.Errorf("the gateway writes them: %v", err)
 	}
-	if err := set(worker, read); !denied(err) {
+	if err := as("worker", read); !denied(err) {
 		t.Errorf("the worker reads them: %v", err)
 	}
-	if err := set(worker, update, "it", "IT"); !denied(err) {
+	if err := as("worker", update, "it", "IT"); !denied(err) {
 		t.Errorf("the worker writes them: %v", err)
 	}
 
