@@ -45,7 +45,7 @@ func TestSimilarSlip(t *testing.T) {
 // TestSimilarOne is T-2788: exactly one stored name word is one slip away.
 func TestSimilarOne(t *testing.T) {
 	s := wordsOf("Marino", "Martino")
-	oneLike(t, s, "Maraino", 1)
+	oneLike(t, s, "Maarino", 1)
 	oneLike(t, s, "Martin\u00f2", 2)
 	oneLike(t, s, "Marrino", 0) // one slip from both
 	// A value that is no name word is not a word to be taken for.
@@ -64,8 +64,8 @@ func TestSimilarLength(t *testing.T) {
 	oneLike(t, s, "Crlo", 0)
 	oneLike(t, s, long[1:], 2) // 39
 	oneLike(t, s, long+"a", 0)
-	oneLike(t, s, "b"+long[1:], 0) // 40
-	oneLike(t, wordsOf("Annas"), "Ann'as", 0)
+	oneLike(t, s, "b"+long[1:], 0)            // 40
+	oneLike(t, wordsOf("Ann'as"), "Ann'a", 0) // four letters
 }
 
 // TestSimilarScope is T-2788: a scope with similar words on that keeps its values normalized.
