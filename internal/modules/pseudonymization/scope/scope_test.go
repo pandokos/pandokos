@@ -122,13 +122,17 @@ func TestPeople(t *testing.T) {
 		t.Errorf("unknown: %v", rep.Unknown)
 	}
 	// Declaring the same again changes nothing.
-	plan, _, err := b.s.Register([]scope.Person{{ID: "c1", Names: []scope.Name{{Text: "Mario Rossi"}}}})
+	plan, _, err := b.s.Register([]scope.Person{{ID: "c1", Names: []scope.Name{{Given: "Mario", Family: "Rossi"}}}})
 	if err != nil || len(plan.Entries)+len(plan.People)+len(plan.Deleted.Entries)+len(plan.Deleted.People) != 0 {
 		t.Errorf("a repeated registration: %v, %d entries, %d people", err, len(plan.Entries), len(plan.People))
 	}
 
 	// Three words only as declared.
-	rosa := b.declare("c2", "Rosa Maria Costa")
+	three, err := b.declareWords("c2", [][]string{{"Rosa", "Maria", "Costa"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rosa := three.People[0].Number
 	if got := b.say("Rosa Maria Costa"); !strings.HasPrefix(got, fmt.Sprintf("<PERSON_%d:", rosa)) {
 		t.Errorf("three words as declared: %v", reToken.FindAllString(got, -1))
 	}
@@ -207,7 +211,8 @@ func TestNumbers(t *testing.T) {
 	expect(t, "after the erasure of the scope", got, "<NAME_2> <NAME_7> <SURNAME_8>")
 	expect(t, "after the erasure of the scope", b.say("Mario"), "<NAME_9>")
 
-	// Each series counts by itself, and a value is one entry however it is written, per kind.
+	// Each series counts by itself. A value that nobody vouches for is one entry in other capitals, per kind, and
+	// another in other signs.
 	value := func(text, kind, label string, asNumber, part bool) string {
 		t.Helper()
 		a := b.protect(input{text: text, spots: []spot{{start: 0, end: len(text), kind: kind, label: label, asNumber: asNumber, part: part}}})
@@ -222,27 +227,27 @@ func TestNumbers(t *testing.T) {
 		want              string
 	}{
 		{"+39 333 123 4567", "phone", "", false, false, "<PHONE_1>"},
-		{"333.123.4567", "phone", "", false, false, "<PHONE_1>"},
-		{"333 123 4568", "phone", "", false, false, "<PHONE_2>"},
-		{"3331234567", "phone", "", true, false, "<PHONE_3>"}, // a number of a document is its own value
+		{"333.123.4567", "phone", "", false, false, "<PHONE_2>"},
+		{"333 123 4568", "phone", "", false, false, "<PHONE_3>"},
+		{"3331234567", "phone", "", true, false, "<PHONE_4>"}, // a number of a document is its own value
 		{"mario@example.com", "email", "", false, false, "<EMAIL_1>"},
 		{"Mario@Example.com", "email", "", false, false, "<EMAIL_1>"},
 		{"AB-12", "other", "BADGE", false, false, "<BADGE_1>"},
 		{"AB-12", "other", "TICKET", false, false, "<TICKET_1>"},
-		{"ab-12", "other", "BADGE", false, false, "<BADGE_2>"},
+		{"ab-12", "other", "BADGE", false, false, "<BADGE_1>"},
 		{"via Roma 12", "address", "", false, false, "<ADDRESS_1>"},
-		{"Via Roma, 12", "address", "", false, false, "<ADDRESS_1>"},
-		{"via Roma 12", "address", "", false, true, "<ADDRESS_2>"}, // a remainder is not the value
-		{"via Roma 12", "address", "", false, true, "<ADDRESS_2>"},
+		{"Via Roma, 12", "address", "", false, false, "<ADDRESS_2>"},
+		{"via Roma 12", "address", "", false, true, "<ADDRESS_3>"}, // a remainder is not the value
+		{"via Roma 12", "address", "", false, true, "<ADDRESS_3>"},
 		{"VRDGLI85M41F205X", "tax_code", "", false, false, "<TAXCODE_1>"},
-		{"IT60X0542811101000000123456", "iban", "", false, false, "<IBAN_1>"},
+		{"IT60X0542811101000000123456", "bank_account", "", false, false, "<BANKACCOUNT_1>"},
 		{"4111 1111 1111 1111", "card", "", false, false, "<CARD_1>"},
 		{"IT01234567890", "vat", "", false, false, "<VAT_1>"},
 	} {
 		expect(t, fmt.Sprintf("value %d", i), value(c.text, c.kind, c.label, c.asNumber, c.part), c.want)
 	}
-	got, _ = b.restore("<PHONE_1> <BADGE_2> <ADDRESS_1>")
-	expect(t, "restored as first stored", got, "+39 333 123 4567 ab-12 via Roma 12")
+	got, _ = b.restore("<PHONE_1> <BADGE_1> <ADDRESS_1>")
+	expect(t, "restored as first stored", got, "+39 333 123 4567 AB-12 via Roma 12")
 
 	// A full series refuses what would need a new number in it, and nothing else.
 	b = newBox(t, scope.Options{})

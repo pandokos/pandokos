@@ -8,7 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
 
@@ -115,7 +115,7 @@ func Validate(p Policy) []Fault {
 }
 
 // kinds checks a sorted list: it is there, holds the kinds a policy can list, and each once.
-func (f *faultList) kinds(listed []canon.Kind) {
+func (f *faultList) kinds(listed []scope.Kind) {
 	if listed == nil {
 		f.add("kinds", "is required")
 		return

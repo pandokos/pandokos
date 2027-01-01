@@ -4,7 +4,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
@@ -14,7 +13,7 @@ import (
 // and reported otherwise. One that mixes a name word with another kind is a near miss.
 func TestJoinedNameWords(t *testing.T) {
 	shown := map[scope.Ref]scope.Shown{
-		{Kind: canon.Name, Number: 5}: {Text: "Zelmira"}, {Kind: canon.Name, Number: 6}: {Text: "Quantobelli"},
+		{Kind: scope.KindName, Number: 5}: {Text: "Zelmira"}, {Kind: scope.KindName, Number: 6}: {Text: "Quantobelli"},
 	}
 	const text = "a <NOME_5 COGNOME_6> b < NAME_5 SURNAME_6 > c <NAME_5 SURNAME_9> d <NAME_5 PHONE_2>"
 	view, err := jsontext.Decode(text, false)

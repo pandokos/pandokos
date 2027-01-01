@@ -22,6 +22,47 @@ it**: no name, phone or e-mail address. It is kept in clear. The same holds for 
 Declare the people you know with [`register`](pseudonymization.md#6-declared-people): a declared value is found without
 the recognizer.
 
+### How to declare a person
+
+A name is declared **in pieces** or **whole**:
+
+```json
+{"scope": "contact-2041",
+ "people": [
+   {"id": "42", "names": [{"given": "Paolo", "family": "De Luca"}], "phones": ["+39 395 123 4567"]},
+   {"id": "43", "names": [{"text": "Mamma di Leo"}]},
+   {"id": "44", "names": [{"text": "Betta"}, {"text": "sofi_85"}]}
+ ]}
+```
+
+- **In pieces**, `given` and `family`: "Paolo" and "De Luca" are each found alone, and together in either order. Use it
+  whenever your records keep the two apart.
+- **Whole**, `text`: for nicknames and handles such as the three above. Each is found as one thing: "Mamma di Leo",
+  "Betta", "sofi_85" (also written `sofi 85` or `SOFI-85`, since it holds a digit). With a recognizer it is
+  judged where it stands, like any word of a name; without one every occurrence is replaced.
+
+**Without a recognizer, a single word of a name declared as one text stays in clear.** "Paolo De Luca" given as `text`
+does not protect "Paolo" alone.
+
+**With a recognizer, a declared name that is also an ordinary word can stay in clear.** A nickname such as "capo",
+written in lower case where it is the person, can be judged not a name (`ordinary_left` counts it; 5 of 256 in a
+measure on invented sentences). To have a value replaced with no judgement, give it as a term of the policy, or declare
+it in `others` instead of as a name ([names the scope knows](pseudonymization.md#names-the-scope-already-knows)).
+
+The other values are looked for whole, capitals and accents apart; in a value with a digit, spaces and punctuation
+do not count, except in `addresses`, `emails` and `others`:
+
+- declare a phone with its prefix: without it, the same number found with the prefix is a second value, which erasing
+  the person does not erase;
+- declare the value alone, not "Casa 395 123 4567": the word becomes part of what is looked for;
+- an address, an e-mail address and a value of `others` are compared with every sign of them: `AB-123` declared is not
+  found in `AB 123`, nor "Via Roma, 12" in "Via Roma 12", so declare both writings when texts hold both;
+- a phone is found without its prefix only as far as its digits go: `395 123 4567` is not found as the declared
+  `+39 395 123 4567` unless the recognizer and the country of the text give it its prefix;
+- **where a sign tells two values apart** and they hold a digit (a term, a name such as `sofi_85`), use a scope with
+  `restore: exact`: the names `sofi_85` and `sofi.85` are otherwise one value
+  ([the comparison](pseudonymization.md#what-is-found-without-the-recognizer)).
+
 Say the language and the country of your texts, unless the tenant's settings already do, with
 `X-Pandokos-Language: it` and `X-Pandokos-Country: IT`. They choose how the recognizer reads the text and which words
 the tokens use ([language and country](pseudonymization.md#language-and-country)).

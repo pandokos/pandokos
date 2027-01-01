@@ -76,6 +76,7 @@ const (
 	nameGatewayStreamErrors = "pandokos.pseudonymization.gateway.stream_errors"
 	nameExportCalls         = "pandokos.pseudonymization.export.calls"
 	nameExportDropped       = "pandokos.pseudonymization.export.dropped"
+	nameVerdicts            = "pandokos.pseudonymization.verdicts"
 )
 
 // Attribute lists shared by several instruments.
@@ -228,6 +229,7 @@ var catalogue = []InstrumentSpec{
 	spec("pandokos.listener.certificate.expiry", "G", "s", "Seconds until the certificate a listener serves expires; negative after its end.", "pandokos.listener"),
 	spec("pandokos.listener.certificate.reloads", "OC", "{reload}", "Readings of the changed certificate files of a listener by result: ok, failed.", "pandokos.listener", "pandokos.result"),
 	spec("pandokos.issuers.authorities", "G", "{issuer}", "Enabled issuers with a certificate authority that expires within 30 days or has expired.", "pandokos.issuer.scope", "pandokos.authority.state"),
+	spec(nameVerdicts, "C", "{verdict}", "Words the recognizer was asked about, by mark and verdict.", AttrPseudonymizationMark, AttrPseudonymizationVerdict),
 }
 
 // Catalogue returns the instrument catalogue: the table of the metrics reference.

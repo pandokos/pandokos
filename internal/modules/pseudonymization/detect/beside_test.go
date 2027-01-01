@@ -62,7 +62,6 @@ func TestBesideAnything(t *testing.T) {
 		{"phone", "", "061234567", "06/1234567"},
 		{"email", "", "anna.o'neil@example.com", "Anna.O'Neil@example.com"},
 		{"tax_code", "", "VRDGLI85M41F205X", "vrdgli85m41f205x"},
-		{"iban", "", "IT60X0542811101000000123456", "IT60 X054 2811 1010 0000 0123 456"},
 		{"bank_account", "", "IT60X0542811101000000123456", "IT60 X054 2811 1010 0000 0123 456"},
 		{"place", "", "borgo zzyzx", "Borgo  Zzyzx"},
 		{"organization", "", "alfa zzyzx spa", "Alfa Zzyzx SpA"},
@@ -92,8 +91,9 @@ func TestBesideAnything(t *testing.T) {
 			v := holding(value{kind: x.kind, label: x.label, key: x.key})
 			written := x.written
 			if exact {
-				v = holding(value{kind: x.kind, label: x.label, key: written})
-				v.state.Options.Restore = canon.Exact
+				v = newVault()
+				v.state.Options.Restore = canon.Exact // before the value is held, which is compared as the scope says
+				v.hold(value{kind: x.kind, label: x.label, key: written})
 			}
 			random := rand.New(rand.NewPCG(1, uint64(i)))
 			pick := func() string {

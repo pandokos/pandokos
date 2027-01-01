@@ -20,9 +20,9 @@ func declared(t *testing.T, mode canon.Mode) *vault {
 	v := newVault()
 	v.state.Options.Restore = mode
 	plan, _, err := v.state.Register([]scope.Person{{
-		ID: "one", Names: []scope.Name{{Text: "Nicola Ferrari"}}, Emails: []string{"nicola.ferrari@example.com"},
+		ID: "one", Names: []scope.Name{{Given: "Nicola", Family: "Ferrari"}}, Emails: []string{"nicola.ferrari@example.com"},
 		Others: []scope.Value{{Label: "USER", Text: "nferrari"}, {Label: "BADGE", Text: "n-4471"}},
-	}, {ID: "two", Names: []scope.Name{{Text: "Roberto Tedesco"}}}})
+	}, {ID: "two", Names: []scope.Name{{Given: "Roberto", Family: "Tedesco"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestDeclaredThroughAnEscape(t *testing.T) {
 			v := newVault()
 			v.state.Options.Restore = mode
 			plan, _, err := v.state.Register([]scope.Person{{
-				ID: "one", Names: []scope.Name{{Text: "Nicola Ferrari"}}, Emails: []string{"nicola.ferrari@example.com"},
+				ID: "one", Names: []scope.Name{{Given: "Nicola", Family: "Ferrari"}}, Emails: []string{"nicola.ferrari@example.com"},
 				Others: []scope.Value{{Label: "USER", Text: "nferrari"}, {Label: "DOM", Text: `corp\nicola`}, {Label: "ROB", Text: `\rob`}},
 			}})
 			if err != nil {

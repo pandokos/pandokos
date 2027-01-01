@@ -6,16 +6,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
 var issuedHere = map[scope.Ref]scope.Shown{
-	{Kind: canon.Name, Number: 1}:                   {Text: "Ada"},
-	{Kind: canon.Name, Number: 2}:                   {Text: `O"Brien \ Co`},
-	{Kind: canon.Other, Label: "CLIENT", Number: 1}: {Text: "two\nlines"},
-	{Kind: canon.Phone, Number: 1}:                  {Text: "3954476191", AsNumber: true},
+	{Kind: scope.KindName, Number: 1}:                   {Text: "Ada"},
+	{Kind: scope.KindName, Number: 2}:                   {Text: `O"Brien \ Co`},
+	{Kind: scope.KindOther, Label: "CLIENT", Number: 1}: {Text: "two\nlines"},
+	{Kind: scope.KindPhone, Number: 1}:                  {Text: "3954476191", AsNumber: true},
 }
 
 // direct is what the direct API gives for a whole text.

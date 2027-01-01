@@ -2,23 +2,7 @@ package policy
 
 import (
 	"slices"
-
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 )
-
-// Renamed are the kinds of a policy of release 0.7 that have another name in the recognizer's contract.
-var Renamed = map[string]string{"name": "person", "iban": "bank_account"}
-
-// renamed are the kinds under the names of the contract.
-func renamed(kinds []canon.Kind) []canon.Kind {
-	out := slices.Clone(kinds)
-	for i, k := range out {
-		if now, ok := Renamed[string(k)]; ok {
-			out[i] = canon.Kind(now)
-		}
-	}
-	return out
-}
 
 // Weaker says in which members next protects less than prev; nil when in none. A nil policy is no policy, and is
 // compared as one with no kind and nothing else. Both policies are normalized ones.
@@ -43,7 +27,7 @@ func Weaker(prev, next *Policy) []string {
 	both := prev != nil && next != nil
 
 	word(prev != nil && next == nil, "removed")
-	word(missing(renamed(was.Kinds), renamed(is.Kinds)), "kinds")
+	word(missing(was.Kinds, is.Kinds), "kinds")
 	word(both && !unknown && missing(was.Content.Patterns, is.Content.Patterns), "patterns")
 	word(both && !unknown && missing(pairs(was.Content.Terms), pairs(is.Content.Terms)), "terms")
 	word(!unknown && missing(is.Content.Allow, was.Content.Allow), "allow")

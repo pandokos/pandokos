@@ -5,13 +5,13 @@ import (
 	"regexp"
 	"slices"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
 // Compiled is a policy ready for a call.
 type Compiled struct {
 	// Kinds are the kinds listed, as they are written: a stored policy may hold names that no recognizer lists.
-	Kinds        []canon.Kind
+	Kinds        []scope.Kind
 	Patterns     []Expression
 	Instructions int    // of all the expressions together: at most 400
 	Terms        []Term // as the policy writes them

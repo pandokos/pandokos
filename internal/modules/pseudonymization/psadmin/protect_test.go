@@ -64,7 +64,7 @@ func (c *counting) Find(views []jsontext.View, spans detect.Spans, scanned detec
 }
 
 func emailPolicy(expression string) psstore.Applied {
-	p := policy.Normalize(policy.Policy{Name: "main", Kinds: []canon.Kind{},
+	p := policy.Normalize(policy.Policy{Name: "main", Kinds: []scope.Kind{},
 		Content: policy.Content{Patterns: []policy.Pattern{{Label: "PRACTICE", Expression: expression}}}})
 	return psstore.Applied{Source: psstore.SourceDefault, ID: "id", Version: 1, Policy: &p}
 }
@@ -76,8 +76,8 @@ func TestThePatternsRunOnce(t *testing.T) {
 	t.Parallel()
 	const mail = "zeta@example.com"
 	changed := &scope.State{}
-	changed.Apply(scope.Plan{Entries: []scope.NewEntry{{Kind: canon.Email, Number: 7,
-		Key: canon.Key(canon.Email, canon.Normalized, mail), Shown: mail}}})
+	changed.Apply(scope.Plan{Entries: []scope.NewEntry{{Kind: scope.KindEmail, Number: 7,
+		Key: canon.Written(mail), Shown: mail}}})
 	f := &policied{applied: emailPolicy("PR-[0-9]{6}"), changed: changed}
 	var logs bytes.Buffer
 	s := server(f, &logs)

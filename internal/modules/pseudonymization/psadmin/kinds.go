@@ -7,9 +7,9 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/adminapi"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
 // Catalogues gives the catalogue of the recognizer in use, false when none was read. Its maps and lists are only read.
@@ -34,7 +34,7 @@ func (s *Server) installation() (policy.Installation, recognizer.Catalogue) {
 
 // findable is why a policy cannot list the kind for a tenant of the country, "" when it can.
 func findable(kind string, in policy.Installation, country string) string {
-	return policy.Usable(&policy.Compiled{Kinds: []canon.Kind{canon.Kind(kind)}}, in, country)
+	return policy.Usable(&policy.Compiled{Kinds: []scope.Kind{scope.Kind(kind)}}, in, country)
 }
 
 // GetPseudonymizationKinds serves getPseudonymizationKinds.
@@ -44,7 +44,7 @@ func (s *Server) GetPseudonymizationKinds(ctx context.Context, in adminapi.GetPs
 		inst, c := s.installation()
 		out := &adminapi.PseudonymizationCatalogue{Recognizer: adminapi.PseudonymizationRecognizerStateNotConfigured,
 			Digest: c.Digest, Languages: nonNil(slices.Sorted(maps.Keys(c.Languages))), Countries: nonNil(c.Countries),
-			Kinds: []adminapi.PseudonymizationCatalogueKind{}}
+			SimilarLanguages: []string{}, Kinds: []adminapi.PseudonymizationCatalogueKind{}}
 		switch {
 		case !inst.Configured:
 			return out, nil
@@ -53,6 +53,11 @@ func (s *Server) GetPseudonymizationKinds(ctx context.Context, in adminapi.GetPs
 			return out, nil
 		}
 		out.Recognizer = adminapi.PseudonymizationRecognizerStateAvailable
+		for _, l := range out.Languages {
+			if c.Languages[l].Similar {
+				out.SimilarLanguages = append(out.SimilarLanguages, l)
+			}
+		}
 		settings, err := s.o.Store.Settings(ctx, t)
 		if err != nil {
 			return nil, err

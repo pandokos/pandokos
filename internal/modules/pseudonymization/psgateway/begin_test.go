@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psgateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
@@ -265,7 +264,7 @@ func BenchmarkMarkedParts(b *testing.B) {
 func TestStablePrefix(t *testing.T) {
 	for _, scopeName := range []string{"", "s1"} {
 		w := recognizing(t, map[string]string{"my colleague Qorvel": "person"})
-		g := gatewayOf(t, with(func(p *policy.Policy) { p.Kinds = []canon.Kind{canon.Email, "person"} }),
+		g := gatewayOf(t, with(func(p *policy.Policy) { p.Kinds = []scope.Kind{scope.KindEmail, "person"} }),
 			func(o *psgateway.Options) { o.Recognizer = w.client(t) })
 		var history, before []string
 		changes := 0

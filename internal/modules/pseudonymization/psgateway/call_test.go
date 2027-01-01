@@ -113,7 +113,7 @@ func (v *vaultStore) RecordExemptTraffic(ctx context.Context, _ tenant.ID, _, _,
 
 func over(t testing.TB, v *vaultStore, change func(*psgateway.Options)) *psgateway.Gateway {
 	o := psgateway.Options{Store: v}
-	if lists(v.applied, canon.Email) {
+	if lists(v.applied, scope.KindEmail) {
 		o.Recognizer = recognizing(t, nil).client(t)
 	}
 	if change != nil {
@@ -158,7 +158,7 @@ func TestDependenciesFail(t *testing.T) {
 }
 
 func TestRecognizerFails(t *testing.T) {
-	named := func(p *policy.Policy) { p.Kinds = []canon.Kind{"person"} }
+	named := func(p *policy.Policy) { p.Kinds = []scope.Kind{"person"} }
 	_, err := over(t, vault(named), nil).Begin(context.Background(), call("", "Zanzibar"))
 	if code(t, err) != "protection_unavailable" {
 		t.Errorf("no recognizer: %q", code(t, err))
@@ -279,7 +279,7 @@ func TestSessionsDoNotShare(t *testing.T) {
 }
 
 func TestIdentifiers(t *testing.T) {
-	named := func(p *policy.Policy) { p.Kinds = []canon.Kind{canon.Email, "person"} }
+	named := func(p *policy.Policy) { p.Kinds = []scope.Kind{scope.KindEmail, "person"} }
 	w := recognizing(t, nil)
 	g := over(t, vault(named), func(o *psgateway.Options) { o.Recognizer = w.client(t) })
 	// The name of a participant is asked about: a name nobody found passes, an address that was verified refuses.

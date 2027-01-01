@@ -5,7 +5,6 @@ import (
 	"maps"
 	"testing"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
@@ -13,7 +12,7 @@ import (
 // The stages of a call count what found each value first; only what was found by looking again for a value of the
 // call itself, here a word learnt in it, counts as known.
 func TestStagesOfACallThatIsSearchedAgain(t *testing.T) {
-	r := ruled(t, []canon.Kind{"person", canon.Email})
+	r := ruled(t, []scope.Kind{"person", scope.KindEmail})
 	p := &detect.Pipeline{Recognizer: marking(person("Ms Zelda Quor", title("Ms"), given("Zelda"), family("Quor")),
 		of("email", "ada@example.org"))}
 	vs := views(t, "Ms Zelda Quor, ada@example.org", "then Zelda left")

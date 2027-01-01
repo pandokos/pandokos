@@ -11,7 +11,6 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/queries"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
@@ -137,7 +136,7 @@ func expire(ctx context.Context, q *queries.Queries, scopeID queries.UUID, days 
 	ids := make(map[scope.Ref]queries.UUID, len(list))
 	kinds := make(map[queries.UUID]scope.Key, len(list))
 	for i, e := range list {
-		ref := scope.Ref{Kind: canon.Kind(e.Kind), Label: e.Label, Number: int(e.Number)}
+		ref := scope.Ref{Kind: scope.Kind(e.Kind), Label: e.Label, Number: int(e.Number)}
 		key := e.ID.String()
 		shapes[i] = entryShape{id: e.ID, aliasOf: e.AliasOf, entry: scope.NewEntry{Kind: ref.Kind, Label: ref.Label,
 			Number: ref.Number, AsNumber: e.AsNumber, Part: e.Part, Key: key}}

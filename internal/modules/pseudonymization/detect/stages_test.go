@@ -33,7 +33,7 @@ func TestStagesOrder(t *testing.T) {
 			known: []value{key("name", "zzyzx")}, text: "vedi Zzyzx", wants: []want{labelled("PROJECT", "Zzyzx")}},
 		{what: "a known value is replaced whatever the kinds", known: []value{key("phone", "3471234567")},
 			text: "al " + phone, wants: []want{number(phone)}},
-		{what: "a kind not listed is not asked", kinds: []canon.Kind{canon.Email},
+		{what: "a kind not listed is not asked", kinds: []scope.Kind{scope.KindEmail},
 			marks: []marked{of("phone", phone), of("email", mail)}, text: phone + " e " + mail, wants: []want{email(mail)}},
 	})
 }
@@ -178,7 +178,7 @@ func TestStagesTerms(t *testing.T) {
 	view, got, _ := under(t, ruled(t, nil, project...), v,
 		"AURORA, aurorale, citt\u00e0.  NUOVA, citta nuova, una maglia rosa", nil)
 	expect(t, "capitals, spacing, boundaries, accents, an ordinary word, the first list", view, got,
-		labelled("PROJECT", "AURORA"), labelled("PROJECT", "citt\u00e0.  NUOVA"), labelled("PROJECT", "rosa"))
+		labelled("PROJECT", "AURORA"), labelled("PROJECT", "citta nuova"), labelled("PROJECT", "rosa"))
 	written := func(found []scope.Found) (out []string) {
 		for _, f := range found {
 			out = append(out, f.Written)
@@ -203,7 +203,7 @@ func TestStagesTerms(t *testing.T) {
 	// One entry for the writings of one term, which comes back as the policy writes it.
 	view, got, _ = under(t, ruled(t, nil, project...), v, "AURORA e aurora", nil)
 	repl, plan, _, err := v.state.Protect([]scope.Text{{View: view}}, [][]scope.Found{got})
-	if err != nil || len(plan.Entries) != 1 || plan.Entries[0].Shown != "Aurora" || plan.Entries[0].Key != "Aurora" {
+	if err != nil || len(plan.Entries) != 1 || plan.Entries[0].Shown != "Aurora" || plan.Entries[0].Key != "aurora" {
 		t.Fatalf("%v, %d entries", err, len(plan.Entries))
 	}
 	if out, err := view.Rewrite(repl[0]); err != nil || out != "<PROJECT_1> e <PROJECT_1>" {
@@ -219,7 +219,7 @@ func TestStagesAllow(t *testing.T) {
 		allowed int
 	}{
 		{scene{what: "a known name", with: with("Studio Legale Rossi"), known: []value{key("name", "rossi")},
-			text: "allo studio  legale, Rossi oggi"}, 1},
+			text: "allo studio  legale Rossi oggi"}, 1},
 		{scene{what: "recognized", kinds: sixKinds, with: with("info@example.com"),
 			marks: []marked{of("email", "info@example.com")}, text: "a info@example.com"}, 1},
 		{scene{what: "custom", with: append(with("PR-000001"), custom("PRACTICE", "PR-[0-9]{6}")), text: "PR-000001 e PR-000002",
@@ -231,7 +231,7 @@ func TestStagesAllow(t *testing.T) {
 		{scene{what: "one value found by three stages", kinds: sixKinds, with: append(with(phone), terms("CALL", phone)),
 			known: []value{key("phone", "3471234567")}, marks: []marked{of("phone", phone)}, text: phone}, 1},
 		{scene{what: "an address of the recognizer", kinds: named, with: with("via Roma 1, 70121 Bari"),
-			marks: []marked{street("via Roma 1 70121 Bari")}, text: "in via Roma 1 70121 Bari"}, 1},
+			marks: []marked{street("VIA ROMA 1, 70121 Bari")}, text: "in VIA ROMA 1, 70121 Bari"}, 1},
 		{scene{what: "a run that holds more than the allowed word", kinds: named, with: with("Rossi"),
 			marks: []marked{person("Mario Rossi")}, text: "sono Mario Rossi", wants: []want{name("Mario"), name("Rossi")}}, 0},
 		{scene{what: "another run", with: with("Rossi"), known: []value{key("name", "rossi"), key("name", "mario")},
@@ -266,7 +266,7 @@ func TestStagesAllow(t *testing.T) {
 		{scene{what: "e-mail whatever its capitals", kinds: sixKinds, with: with(" Info@Example.COM"),
 			marks: []marked{of("email", "info@example.com")}, text: "info@example.com"}, 1},
 		{scene{what: "a name", with: with("D'Angelo"), known: []value{key("name", "d'angelo")},
-			text: "sig. D\u2019Angelo", wants: []want{name("D\u2019Angelo")}}, 0},
+			text: "sig. D\u2019Angelo"}, 1},
 		{scene{what: "a labelled value", with: append(with("AB1234567"), custom("TICKET", "AB [0-9]{7}")),
 			text: "AB 1234567", wants: []want{labelled("TICKET", "AB 1234567")}}, 0},
 	}
@@ -429,16 +429,16 @@ func TestStagesNothingUncovered(t *testing.T) {
 }
 
 // TestStagesTermRestores is T-1986: what a term replaces and what is stored for it give the text back, also for a
-// term with punctuation at its end and for one that holds a plus sign.
+// term with punctuation at its end and for one that holds a plus sign. Every sign of a term without a digit counts.
 func TestStagesTermRestores(t *testing.T) {
 	r := ruled(t, nil, terms("PRODUCT", "Alfa S.p.A.", "C++", "gruppo A+", "Aurora Boreale"))
 	for i, c := range []struct{ text, protected string }{
-		{"la Alfa S.p.A. qui", "la <PRODUCT_1>. qui"},
-		{"la Alfa S.p.A", "la <PRODUCT_1>"},
+		{"la Alfa S.p.A. qui", "la <PRODUCT_1> qui"},
+		{"la Alfa S.p.A", "la Alfa S.p.A"},
 		{"scrive C++, poi c++", "scrive <PRODUCT_1>, poi <PRODUCT_1>"},
 		{"il punto c resta", "il punto c resta"},
 		{"sangue gruppo A+ oggi", "sangue <PRODUCT_1> oggi"},
-		{"q=Aurora+Boreale", "q=<PRODUCT_1>"},
+		{"q=Aurora+Boreale", "q=Aurora+Boreale"},
 	} {
 		v := newVault()
 		view, got, _ := under(t, r, v, c.text, nil)
@@ -455,8 +455,8 @@ func TestStagesTermRestores(t *testing.T) {
 		back := views(t, out)
 		restore, _ := scope.Restore(back, v.shown, near)
 		restored, err := back[0].Rewrite(restore[0])
-		// The last case comes back as the policy writes the term.
-		if want := strings.ReplaceAll(c.text, "Aurora+Boreale", "Aurora Boreale"); i != 2 && (err != nil || restored != want) {
+		// The two writings of "C++" come back as the policy writes it.
+		if i != 2 && (err != nil || restored != c.text) {
 			t.Errorf("case %d: %v: restored %q", i, err, restored)
 		}
 	}

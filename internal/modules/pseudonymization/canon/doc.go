@@ -1,3 +1,3 @@
-// Package canon says, for each kind of value, when two written forms are the same value, what text is put back in
-// place of its token, the words of a name and how a known value is found in a text. It does no I/O.
+// Package canon says when two writings are one value, whatever the value is of, and where a word or a number ends
+// in a text of any writing.
 package canon

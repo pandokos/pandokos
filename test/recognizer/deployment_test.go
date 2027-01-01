@@ -141,9 +141,12 @@ func deploy(t *testing.T, override string) *deployment {
 		}
 	})
 	d.must(10*time.Minute, "up", "-d", "--wait", "--wait-timeout", "240")
-	testutil.Eventually(t, time.Minute, "pandokos logs that the recognizer is available", func() bool {
-		return strings.Contains(d.must(time.Minute, "logs", "--no-color", "pandokos"), "recognizer available")
-	})
+	// A test that takes the address of the recognizer away has none to wait for.
+	if !strings.Contains(override, `PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_ADDRESS: ""`) {
+		testutil.Eventually(t, time.Minute, "pandokos logs that the recognizer is available", func() bool {
+			return strings.Contains(d.must(time.Minute, "logs", "--no-color", "pandokos"), "recognizer available")
+		})
+	}
 
 	d.provider = fakeprovider.NewOn(t, "0.0.0.0:0")
 	d.provider.Accept(fixtures.CanaryCredential)

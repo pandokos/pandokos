@@ -25,12 +25,12 @@ func (s *State) Erase(sel Selector) (Plan, EraseReport, error) {
 	// The words taken for a deleted word go with it.
 	gone := map[int]bool{}
 	for ref := range m.entries {
-		if ref.Kind == canon.Name {
+		if ref.Kind == KindName {
 			gone[ref.Number] = true
 		}
 	}
 	for ref, e := range s.entries {
-		if ref.Kind == canon.Name && gone[e.aliasOf] {
+		if ref.Kind == KindName && gone[e.aliasOf] {
 			m.entries[ref] = true
 		}
 	}
@@ -50,7 +50,9 @@ func (s *State) Keys(sel Selector) []Key {
 	seen := map[Key]bool{}
 	for ref := range s.selected(sel).entries {
 		e := s.entries[ref]
-		seen[Key{Kind: ref.Kind, Label: ref.Label, Key: e.key, Shown: e.shown, Mode: s.Options.Restore}] = true
+		for _, key := range e.keys() {
+			seen[Key{Kind: ref.Kind, Label: ref.Label, Key: key, Shown: e.shown, Mode: s.Options.Restore}] = true
+		}
 	}
 	return slices.SortedFunc(maps.Keys(seen), func(a, b Key) int {
 		return cmp.Or(cmp.Compare(kindOrder[a.Kind], kindOrder[b.Kind]), strings.Compare(a.Label, b.Label), strings.Compare(a.Key, b.Key),
@@ -79,15 +81,20 @@ func (s *State) selected(sel Selector) selected {
 func (s *State) selectedKeys(sel Selector, m *selected) map[Key]bool {
 	keys := map[Key]bool{}
 	for _, k := range sel.Keys {
+		of := []string{k.Key}
 		if k.Shown != "" && k.Mode != s.Options.Restore {
-			k.Key = keyOf(k.Kind, s.Options.Restore, k.Shown)
+			of = keysAs(s.Options.Restore, k.Kind, k.Shown)
 		}
-		keys[Key{Kind: k.Kind, Label: k.Label, Key: k.Key}] = true
+		for _, key := range of {
+			keys[Key{Kind: k.Kind, Label: k.Label, Key: key}] = true
+		}
 	}
 	keysOf := func(x *person, each func(Key)) {
 		for _, ref := range x.links {
 			if e := s.entries[ref]; e != nil {
-				each(Key{Kind: ref.Kind, Label: ref.Label, Key: e.key})
+				for _, key := range e.keys() {
+					each(Key{Kind: ref.Kind, Label: ref.Label, Key: key})
+				}
 			}
 		}
 	}
@@ -122,18 +129,18 @@ func (s *State) selectValues(values []Value, keys map[Key]bool, m *selected) {
 	}
 	matched := make([]bool, len(values))
 	for ref, e := range s.entries {
-		if keys[Key{Kind: ref.Kind, Label: ref.Label, Key: e.key}] {
-			m.entries[ref] = true
-		}
-		asked := wanted[Key{Kind: ref.Kind, Label: ref.Label, Key: e.key}]
-		if ref.Label != "" { // a value without a label matches any
-			asked = append(slices.Clip(asked), wanted[Key{Kind: ref.Kind, Key: e.key}]...)
-		}
-		if written, other := s.writtenKey(ref, e); other {
-			asked = append(slices.Clip(asked), wanted[Key{Kind: ref.Kind, Label: ref.Label, Key: written}]...)
-		}
-		for _, i := range asked {
-			m.entries[ref], matched[i] = true, true
+		for _, key := range e.keys() {
+			of := Key{Kind: ref.Kind, Label: ref.Label, Key: key}
+			if keys[of] {
+				m.entries[ref] = true
+			}
+			asked := wanted[of]
+			if ref.Label != "" { // a value without a label matches any
+				asked = append(slices.Clip(asked), wanted[Key{Kind: ref.Kind, Key: key}]...)
+			}
+			for _, i := range asked {
+				m.entries[ref], matched[i] = true, true
+			}
 		}
 	}
 	for i := range values {
@@ -148,7 +155,7 @@ func (s *State) selectValues(values []Value, keys map[Key]bool, m *selected) {
 func (s *State) selectTexts(sel Selector, m *selected) {
 	texts := map[Ref]string{}
 	for ref, e := range s.entries {
-		if ref.Kind == canon.Text && !m.entries[ref] {
+		if ref.Kind == KindText && !m.entries[ref] {
 			texts[ref] = e.key
 		}
 	}
@@ -158,7 +165,9 @@ func (s *State) selectTexts(sel Selector, m *selected) {
 	keys := maps.Clone(m.keys)
 	for ref := range m.entries {
 		if e := s.entries[ref]; !e.part {
-			keys[Key{Kind: ref.Kind, Label: ref.Label, Key: e.key}] = true
+			for _, key := range e.keys() {
+				keys[Key{Kind: ref.Kind, Label: ref.Label, Key: key}] = true
+			}
 		}
 	}
 	asked := map[Key][]int{}
@@ -195,20 +204,39 @@ func (s *State) keysOf(v Value) map[Key]bool {
 	keys := map[Key]bool{}
 	for kind := range kindOrder {
 		if v.Kind == "" || v.Kind == kind {
-			keys[Key{Kind: kind, Label: v.Label, Key: keyOf(kind, s.Options.Restore, v.Text)}] = true
+			for _, key := range keysAs(s.Options.Restore, kind, v.Text) {
+				keys[Key{Kind: kind, Label: v.Label, Key: key}] = true
+			}
 		}
 	}
 	return keys
 }
 
-// knownOf is what to look for to find these keys.
+// keysAs are the keys of a text of which nobody said what it is: as a given value and as written, since the scope may
+// hold it as either; in a scope that keeps its values exact, the writing.
+func keysAs(m canon.Mode, kind Kind, text string) []string {
+	if m == canon.Exact {
+		if kind == KindName {
+			text = canon.NFC(text)
+		}
+		return []string{text}
+	}
+	return []string{KeyAs(m, false, text), KeyAs(m, true, text)}
+}
+
+// knownOf is what to look for to find these keys: each both ways, where a scope has two.
 func (s *State) knownOf(keys map[Key]bool) Known {
 	k := Known{Mode: s.Options.Restore}
 	for key := range keys {
-		if key.Kind == canon.Name {
+		if key.Kind == KindName {
 			k.Names = append(k.Names, key.Key)
-		} else {
-			k.Values = append(k.Values, KnownValue{Ref: Ref{Kind: key.Kind, Label: key.Label}, Key: key.Key})
+			continue
+		}
+		v := KnownValue{Ref: Ref{Kind: key.Kind, Label: key.Label}, Key: key.Key, AsWritten: s.Options.Restore == canon.Exact}
+		k.Values = append(k.Values, v)
+		if !v.AsWritten {
+			v.AsWritten = true
+			k.Values = append(k.Values, v)
 		}
 	}
 	return k
@@ -216,6 +244,7 @@ func (s *State) knownOf(keys map[Key]bool) Known {
 
 // selectTokens takes the values the tokens name, in every entry that has them.
 func (s *State) selectTokens(tokens []string, m *selected) {
+	named := map[Key]bool{}
 	for i, written := range tokens {
 		refs, ok := refsOfToken(strings.TrimSpace(written))
 		if !ok || slices.ContainsFunc(refs, func(ref Ref) bool { return s.entries[ref] == nil }) {
@@ -224,14 +253,14 @@ func (s *State) selectTokens(tokens []string, m *selected) {
 		}
 		for _, ref := range refs {
 			m.entries[ref] = true
-			key := s.entries[ref].key
-			for _, asNumber := range []bool{false, true} {
-				for _, part := range []bool{false, true} {
-					if same, found := s.index[identity{ref.Kind, ref.Label, asNumber, part, key}]; found {
-						m.entries[same] = true
-					}
-				}
+			for _, key := range s.entries[ref].keys() {
+				named[Key{Kind: ref.Kind, Label: ref.Label, Key: key}] = true
 			}
+		}
+	}
+	for ref, e := range s.entries {
+		if slices.ContainsFunc(e.keys(), func(key string) bool { return named[Key{Kind: ref.Kind, Label: ref.Label, Key: key}] }) {
+			m.entries[ref] = true
 		}
 	}
 }
@@ -261,13 +290,13 @@ func Cascade(entries []Ref, takenFor map[int]int, links []Link) Plan {
 	words := map[int]bool{}
 	for _, ref := range entries {
 		gone[ref] = true
-		if ref.Kind == canon.Name {
+		if ref.Kind == KindName {
 			words[ref.Number] = true
 		}
 	}
 	for number, target := range takenFor {
 		if words[target] {
-			gone[Ref{Kind: canon.Name, Number: number}] = true
+			gone[Ref{Kind: KindName, Number: number}] = true
 		}
 	}
 	declared := map[string]map[slot]Ref{}

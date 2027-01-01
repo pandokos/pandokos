@@ -44,7 +44,7 @@ var (
 
 func near(label string) bool {
 	switch label {
-	case "PERSON", "NAME", "SURNAME", "ADDRESS", "EMAIL", "PHONE", "TAXCODE", "IBAN", "CARD", "VAT", "TEXT",
+	case "PERSON", "NAME", "SURNAME", "ADDRESS", "EMAIL", "PHONE", "TAXCODE", "CARD", "VAT", "TEXT",
 		"PERSONA", "NOME", "COGNOME", "INDIRIZZO", "TELEFONO", "CODICEFISCALE", "CARTA", "PARTITAIVA", "TESTO", "BADGE":
 		return true
 	}
@@ -163,7 +163,7 @@ func (b *box) protect(in ...input) answer {
 		var f []scope.Found
 		for _, s := range x.spots {
 			f = append(f, scope.Found{
-				Start: s.start, End: s.end, Kind: canon.Kind(s.kind), Label: s.label, Written: x.text[s.start:s.end],
+				Start: s.start, End: s.end, Kind: scope.Kind(s.kind), Label: s.label, Written: x.text[s.start:s.end],
 				AsNumber: s.asNumber, Part: s.part, NameRun: s.run, Family: s.family,
 			})
 		}
@@ -233,15 +233,45 @@ func (b *box) register(p ...scope.Person) (scope.RegisterReport, error) {
 	return rep, err
 }
 
-// named is a declared name of these words: a first name and a listed surname as the two parts, each kept whole, and
-// anything else as a text.
+// named is a declared name of these words: one as a text, and two as the two parts, each kept whole.
 func named(words []string) scope.Name {
 	if len(words) > 1 {
-		if family := strings.Join(words[1:], " "); slices.Contains(listedLast, fold(family)) {
-			return scope.Name{Given: words[0], Family: family}
+		return scope.Name{Given: words[0], Family: strings.Join(words[1:], " ")}
+	}
+	return scope.Name{Text: words[0]}
+}
+
+// declareWords declares a person whose names are stored word by word, in the order of each name:
+// no declaration makes a name of three words any more.
+func (b *box) declareWords(id string, forms [][]string) (scope.RegisterReport, error) {
+	p := scope.Person{ID: id}
+	for _, f := range forms {
+		for _, w := range f {
+			p.Names = append(p.Names, scope.Name{Text: w})
 		}
 	}
-	return scope.Name{Text: strings.Join(words, " ")}
+	rep, err := b.register(p)
+	if err != nil {
+		return rep, err
+	}
+	// The names of one word give way to the names as they are.
+	var old, names scope.Plan
+	for form, f := range forms {
+		for position, w := range f {
+			for ref, key := range b.words {
+				if key == w || b.s.Options.Restore == canon.Normalized && key == tidy(w) {
+					names.Links = append(names.Links, scope.Link{Person: id, Form: form + 1, Position: position, Ref: ref})
+					break
+				}
+			}
+		}
+	}
+	for form := range p.Names {
+		old.Deleted.Links = append(old.Deleted.Links, scope.Link{Person: id, Form: form + 1})
+	}
+	b.apply(old)
+	b.apply(names)
+	return rep, nil
 }
 
 // declare registers one person, and gives its number.

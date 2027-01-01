@@ -1,7 +1,5 @@
 package scope
 
-import "github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
-
 // draft is the plan of a call while it is made: the state, which it does not change, and what the call adds.
 type draft struct {
 	s     *State
@@ -50,7 +48,7 @@ func (d *draft) find(id identity) (Ref, bool) {
 
 // add creates the entry of a value that has none.
 func (d *draft) add(id identity, e NewEntry) (Ref, error) {
-	if id.kind == canon.Text {
+	if id.kind == KindText {
 		d.texts++
 	} else {
 		if len(d.s.entries)-d.s.texts+d.others >= maxEntries {
@@ -63,7 +61,8 @@ func (d *draft) add(id identity, e NewEntry) (Ref, error) {
 		return Ref{}, err
 	}
 	ref := Ref{Kind: id.kind, Label: id.label, Number: n}
-	e.Kind, e.Label, e.Number, e.AsNumber, e.Part, e.Key = id.kind, id.label, n, id.asNumber, id.part, id.key
+	e.Kind, e.Label, e.Number, e.AsNumber, e.Part = id.kind, id.label, n, id.asNumber, id.part
+	e.Key, e.AsWritten = id.key, id.asWritten
 	d.made[id], d.added[ref] = ref, len(d.plan.Entries)
 	d.plan.Entries = append(d.plan.Entries, e)
 	return ref, nil
@@ -86,7 +85,7 @@ func (d *draft) aliasOf(ref Ref) int {
 		return 0
 	}
 	n := d.s.entries[ref].aliasOf
-	if _, ok := d.s.entries[Ref{Kind: canon.Name, Number: n}]; !ok {
+	if _, ok := d.s.entries[Ref{Kind: KindName, Number: n}]; !ok {
 		return 0
 	}
 	return n

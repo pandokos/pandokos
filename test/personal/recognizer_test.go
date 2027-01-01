@@ -359,3 +359,56 @@ func TestRecognizerDownAndAsked(t *testing.T) {
 		t.Errorf("asked %+v", got)
 	}
 }
+
+// A test says the verdict of a word, at a place and for a mark; the fake keeps what it was asked about.
+func TestRecognizerJudges(t *testing.T) {
+	r := personal.NewRecognizer(t)
+	r.Judge("", "Giovani", "similar", "misspelled")
+	r.Judge("ho visto ", "Rosa", "known", "not_a_name")
+	r.Judge("", "Anna", "", "not_a_name")
+	r.Judge("cara ", "Anna", "known", "name") // the later of two that hold
+	text := "Rosa, ho visto Rosa; Giovani, Anna, cara Anna"
+	at := func(before, word, mark string) object {
+		t.Helper()
+		head, _, ok := strings.Cut(text, before+word)
+		if !ok {
+			t.Fatalf("%q is not in the text", before+word)
+		}
+		start := len(head + before)
+		return object{"start": start, "end": start + len(word), "mark": mark}
+	}
+	got := ask(t, r, text, []string{}, object{"language": "it", "candidates": [][]object{{
+		at("", "Rosa", "known"), at("visto ", "Rosa", "known"), at("", "Giovani", "similar"), at("", "Anna", "similar"),
+		at("cara ", "Anna", "known")}}})
+	want := []string{"name", "not_a_name", "misspelled", "not_a_name", "name"}
+	if !slices.Equal(got.Verdicts, want) {
+		t.Errorf("verdicts %v, not %v", got.Verdicts, want)
+	}
+	// A verdict for one mark says nothing of the other.
+	got = ask(t, r, "Giovani", []string{}, object{"candidates": [][]object{{candidate(0, 7)}}})
+	if !slices.Equal(got.Verdicts, []string{"name"}) {
+		t.Errorf("a known word: %v", got.Verdicts)
+	}
+	// A question that is refused was not answered: nothing of it is kept.
+	similar := object{"candidates": [][]object{{{"start": 0, "end": 7, "mark": "similar"}}}}
+	if e := refused(t, r, 400, request([]string{"Giovani"}, []string{}, similar)); e.Code != "similar_unavailable" {
+		t.Errorf("%+v", e)
+	}
+	sent := []personal.Marked{{"Rosa", "known"}, {"Rosa", "known"}, {"Giovani", "similar"}, {"Anna", "similar"},
+		{"Anna", "known"}, {"Giovani", "known"}}
+	if got := r.Marked(); !slices.Equal(got, sent) {
+		t.Errorf("sent %v, not %v", got, sent)
+	}
+}
+
+// A misspelled word with a finding of another kind over it is a name, as one judged name is.
+func TestRecognizerMisspelledInAFinding(t *testing.T) {
+	r := personal.NewRecognizer(t)
+	r.Value("organization", "Chiarra")
+	r.Judge("", "Chiarra", "similar", "misspelled")
+	got := ask(t, r, "Chiarra", []string{"organization"},
+		object{"language": "it", "candidates": [][]object{{{"start": 0, "end": 7, "mark": "similar"}}}})
+	if len(got.Findings) != 0 || !slices.Equal(got.Verdicts, []string{"misspelled"}) {
+		t.Errorf("%+v", got)
+	}
+}

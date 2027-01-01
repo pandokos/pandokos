@@ -13,8 +13,11 @@ import (
 
 const pathAnalyze = "/v2/analyze"
 
-// markKnown is the mark of a candidate that is a word the caller knows.
-const markKnown = "known"
+// markWords are the marks as sent.
+var markWords = []string{Known: "known", Similar: "similar"}
+
+// String is the mark as the contract names it.
+func (m Mark) String() string { return markWords[m] }
 
 type askRequest struct {
 	Texts      []string          `json:"texts"`
@@ -132,7 +135,7 @@ func (c *Client) ask(ctx context.Context, q Question, call askCall) (Answer, err
 }
 
 // wireCandidates turns the candidates of a question into code points; nil when no text has one. It reports false
-// for candidates that are not sorted places of their texts.
+// for candidates that are not sorted places of their texts, or that have no mark of the contract.
 func wireCandidates(q Question) ([][]wireCandidate, bool) {
 	if len(q.Candidates) != 0 && len(q.Candidates) != len(q.Texts) {
 		return nil, false
@@ -152,11 +155,11 @@ func wireCandidates(q Question) ([][]wireCandidate, bool) {
 		}
 		for _, c := range q.Candidates[i] {
 			if c.Start < offset || c.End <= c.Start || c.End > len(text) || !utf8.RuneStart(text[c.Start]) ||
-				c.End < len(text) && !utf8.RuneStart(text[c.End]) {
+				c.End < len(text) && !utf8.RuneStart(text[c.End]) || int(c.Mark) >= len(markWords) {
 				return nil, false
 			}
 			start := to(c.Start)
-			out[i] = append(out[i], wireCandidate{Start: start, End: to(c.End), Mark: markKnown})
+			out[i] = append(out[i], wireCandidate{Start: start, End: to(c.End), Mark: markWords[c.Mark]})
 		}
 	}
 	return out, true
@@ -203,7 +206,10 @@ func decodeAsked(data []byte, q Question, judged bool) (Answer, error) {
 }
 
 // verdictWords are the verdicts as sent.
-var verdictWords = map[string]Verdict{"name": VerdictName, "misspelled": VerdictMisspelled, "not_a_name": VerdictNotAName}
+var verdictWords = []string{VerdictName: "name", VerdictMisspelled: "misspelled", VerdictNotAName: "not_a_name"}
+
+// String is the verdict as the contract names it.
+func (v Verdict) String() string { return verdictWords[v] }
 
 // verdictsOf reads the verdicts of one text: one for each candidate when candidates were sent, and none when not.
 func verdictsOf(wire []string, judged bool, candidates int) ([]Verdict, bool) {
@@ -215,11 +221,11 @@ func verdictsOf(wire []string, judged bool, candidates int) ([]Verdict, bool) {
 	}
 	var out []Verdict
 	for _, w := range wire {
-		v, ok := verdictWords[w]
-		if !ok {
+		v := slices.Index(verdictWords, w)
+		if v < 0 {
 			return nil, false
 		}
-		out = append(out, v)
+		out = append(out, Verdict(v)) // #nosec G115 -- an index of a list of three
 	}
 	return out, true
 }

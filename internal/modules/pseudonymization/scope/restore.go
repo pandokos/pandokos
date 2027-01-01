@@ -3,7 +3,6 @@ package scope
 import (
 	"strings"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
@@ -11,9 +10,9 @@ import (
 // refOf is what a word of a token names, whatever scope holds it.
 func refOf(w token.Word) Ref {
 	if kind, ok := token.Reserved(w.Label); ok {
-		return Ref{Kind: canon.Kind(kind), Number: w.Number}
+		return Ref{Kind: Kind(kind), Number: w.Number}
 	}
-	return Ref{Kind: canon.Other, Label: w.Label, Number: w.Number}
+	return Ref{Kind: KindOther, Label: w.Label, Number: w.Number}
 }
 
 // refsOfToken reads a text that is one token with words, and gives what they name.

@@ -110,7 +110,7 @@ func TestPolicyKindsAgainstTheRecognizer(t *testing.T) {
 		t.Errorf("fields %v", fields(r))
 	}
 	for _, old := range []string{"name", "iban"} {
-		refused(t, "a kind of release 0.7", put(w, "main", old), 400, "invalid_request")
+		refused(t, "a kind that is not one", put(w, "main", old), 400, "invalid_request")
 	}
 	for _, gone := range []string{"ordinary_words", "labels"} {
 		refused(t, gone, w.send(t, http.MethodPut, "/policies/main", obj{"kinds": []string{}, gone: "it"}), 400, "invalid_request")

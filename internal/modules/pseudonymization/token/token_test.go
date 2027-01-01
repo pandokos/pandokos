@@ -12,7 +12,7 @@ import (
 // scope's other values.
 func near(label string) bool {
 	switch label {
-	case "PERSON", "NAME", "SURNAME", "ADDRESS", "EMAIL", "PHONE", "TAXCODE", "IBAN", "CARD", "VAT", "TEXT",
+	case "PERSON", "NAME", "SURNAME", "ADDRESS", "EMAIL", "PHONE", "TAXCODE", "CARD", "VAT", "TEXT",
 		"PERSONA", "NOME", "COGNOME", "INDIRIZZO", "TELEFONO", "CODICEFISCALE", "CARTA", "PARTITAIVA", "TESTO", "BADGE":
 		return true
 	}
@@ -155,7 +155,7 @@ func TestReserved(t *testing.T) {
 	for label, kind := range map[string]string{
 		"NAME": "name", "SURNAME": "name", "NOME": "name", "COGNOME": "name",
 		"ADDRESS": "address", "INDIRIZZO": "address", "EMAIL": "email", "PHONE": "phone", "TELEFONO": "phone",
-		"TAXCODE": "tax_code", "CODICEFISCALE": "tax_code", "IBAN": "iban", "CARD": "card", "CARTA": "card",
+		"TAXCODE": "tax_code", "CODICEFISCALE": "tax_code", "CARD": "card", "CARTA": "card",
 		"VAT": "vat", "PARTITAIVA": "vat", "TEXT": "text", "TESTO": "text",
 	} {
 		if got, ok := token.Reserved(label); !ok || got != kind {
@@ -167,7 +167,7 @@ func TestReserved(t *testing.T) {
 			t.Errorf("Reserved(%s) is not reserved", label)
 		}
 	}
-	for _, label := range []string{"BADGE", "NAMES", "TAX_CODE"} {
+	for _, label := range []string{"BADGE", "NAMES", "TAX_CODE", "IBAN"} {
 		if _, ok := token.Reserved(label); ok {
 			t.Errorf("Reserved(%s) is reserved", label)
 		}
@@ -178,7 +178,7 @@ func TestReserved(t *testing.T) {
 		want   string
 	}{
 		{"name", false, "NAME"}, {"name", true, "SURNAME"}, {"address", false, "ADDRESS"}, {"email", false, "EMAIL"},
-		{"phone", false, "PHONE"}, {"tax_code", false, "TAXCODE"}, {"iban", false, "IBAN"}, {"card", false, "CARD"},
+		{"phone", false, "PHONE"}, {"tax_code", false, "TAXCODE"}, {"card", false, "CARD"},
 		{"vat", false, "VAT"}, {"text", false, "TEXT"},
 	} {
 		if got := token.Label(c.kind, c.family, token.English); got != c.want {
@@ -258,7 +258,7 @@ func TestLanguages(t *testing.T) {
 	}{
 		{"name", false, "NAME", "NOME"}, {"name", true, "SURNAME", "COGNOME"}, {"address", false, "ADDRESS", "INDIRIZZO"},
 		{"email", false, "EMAIL", "EMAIL"}, {"phone", false, "PHONE", "TELEFONO"}, {"tax_code", false, "TAXCODE", "CODICEFISCALE"},
-		{"iban", false, "IBAN", "IBAN"}, {"card", false, "CARD", "CARTA"}, {"vat", false, "VAT", "PARTITAIVA"},
+		{"card", false, "CARD", "CARTA"}, {"vat", false, "VAT", "PARTITAIVA"},
 		{"text", false, "TEXT", "TESTO"}, {"other", false, "", ""}, {"nothing", false, "", ""},
 	} {
 		for language, want := range map[token.Language]string{"": c.english, token.English: c.english, token.Italian: c.italian} {
