@@ -122,8 +122,10 @@ def divide(text, start, end, language, particles):
         left = len(written) - len(re.sub(r"^[\W_]+", "", written))
         right = len(re.sub(r"[\W_]+$", "", written))
         part = {"start": a + left, "end": a + right, "role": role}
-        if len(written) == b - a and written[left:right] != text[a + left:a + right]:
-            part["canonical"] = written[left:right]
+        form, found = written[left:right], text[a + left:a + right]
+        # The same word in other capitals, or none: the capital of a dotless i belongs to another letter.
+        if len(written) == b - a and form != found and form.lower() == found.lower():
+            part["canonical"] = form
         parts.append(part)
     parts.sort(key=lambda p: p["start"])
     ends = [(p["start"], p["end"]) for p in parts] + [span for span, kind in zip(spans, kinds) if kind == "initial"]

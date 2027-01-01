@@ -79,6 +79,10 @@ class Names(unittest.TestCase):
         text = "Buongiorno dottor Rossi"
         self.assertEqual(written(parts(text, LANGUAGES["it"], text.index("Rossi"))), "Rossi/family")
 
+    def test_the_form_of_a_word_is_the_same_word_in_other_capitals(self):
+        self.assertEqual(parts("anna", LANGUAGES["it"])[0][2], "Anna")
+        self.assertEqual(parts("ışık", LANGUAGES["it"])[0][2], None)
+
     def test_initials_stay_in_the_name_and_are_no_part(self):
         found = divide("M. Rossi", 0, 8, LANGUAGES["it"], PARTICLES)
         self.assertEqual((found[0], found[1], len(found[2])), (0, 8, 1))

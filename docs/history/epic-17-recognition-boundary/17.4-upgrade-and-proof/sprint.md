@@ -394,7 +394,7 @@ Identity and sessions stay not assessed, and the release page goes on saying so 
   and the return of the protection after the start; the guide orders both (§5.5, steps 3 and 6) and a test holds
   the sentences (T-R285).
 - **The stop prints** names of tenants, their identifiers and two counts. No name of a policy, no scope, no value.
-- **Tenants.** Row security is lifted on two tables inside one transaction, with every instance stopped, and put
+- **Tenants.** (Three tables since 2027-01-01, `pseudonymization_counter` too, whose triggers are off meanwhile: F-128.) Row security is lifted on two tables inside one transaction, with every instance stopped, and put
   back also on a stop; the catalogue is compared before and after (T-2822).
 - **No way round**: a backup of v0.7 is migrated and stops; a bundle of a move is refused by its ledger (§5.2).
 
@@ -548,8 +548,9 @@ aligned and the changed parts are reviewed. No tag was made.
 | §5.4 | The review also changed the recognizer and its client: the form of a name word is checked, a value does not end inside a word, a phone with an extension has no such form, a letter with no capitals is no initial | F-129 to F-132 |
 | §5.6, plan D.4 | `epic.md` and the sprints are **copied** to `docs/history`, not moved | As epics 10 and 16 are in the tree |
 | Plan D.4 | `planning/README.md` is not changed | It names no epic |
+| §9, the search of what was removed | It also finds two decision records, a line of the upgrade guide and five tests | They name what was removed, or assert that it is gone |
 
-A search of the design agent printed a few lines of two measure files. Nothing was written from them.
+A search made while designing printed a few lines of two measure files. Nothing was written from them.
 
 ### Lines
 
@@ -573,8 +574,21 @@ Run on a shared virtual machine that is not the reference server, during the spr
   run alone they pass, in 23 s.
 - The restore drill, whole, on schema 57: 31 cases, all passed, in 9 min 58 s. The [record](../../../operations/restore-drill-2027-01.md) is the one in
   force. It found no defect.
+- The load of ordinary calls (`make load X=added-latency,limits`), alone on the machine, on 2027-01-01 at commit `b880ab30`, three runs of each case.
+  No call failed and both targets of GW-17 are met. Median and 99th percentile of the waiting, in milliseconds, beside those of sprint 10.1:
 
-TODO-LOAD
+  | Case | 10.1 | Now |
+  |---|---|---|
+  | 100 calls a second | 0.81 / 2.63 | 0.94 / 3.76 |
+  | 500 | 0.69 / 4.70 | 0.71 / 5.62 |
+  | 1,000 | 0.83 / 7.26 | 0.96 / 9.34 |
+  | 2,000 | 2.66 / 19.46 | 3.55 / 32.05 |
+  | 500, nine limits in the process | 1.05 / 6.41 | 0.68 / 5.75 |
+  | 500, nine limits in the shared store | 3.56 / 33.10 | 2.20 / 19.86 |
+
+  Some cases are a little slower and others faster, and the calls made directly moved too (2.38 in place of 1.41 at 100 a second): it is the
+  difference between two days of a virtual machine, and no cost of this epic shows. The CPU of a call is the same at 500 and 1,000 a second (0.63 and 0.52
+  seconds for 1,000 calls). The [performance guide](../../../operations/performance.md) keeps the figures of 10.1.
 
 TODO-FIGURES
 

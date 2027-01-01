@@ -100,7 +100,11 @@ In the last case 5 administration calls a second ran beside the traffic and took
 | Six kinds, 20 expressions, 2,000 terms | 9.86 / 27.20 | 7.8 | 14.32 / 36.31 | 11.6 |
 | Names, with a stand-in recognizer that takes 40 ms | 49.41 / 114.03 | 4.3 | 56.49 / 121.90 | 10.1 |
 
-- At the median a policy with six kinds adds 6 to 8 ms, and one with 20 expressions and 2,000 terms 9 to 13 ms. Thirty
+**This table is from before the recognizer found every kind of value** (epic 17). Then Pandokos itself looked for the six kinds; in 1.0 the
+recognizer does, in the time its [guide](recognizer.md#coverage-and-resources) gives. The cost of the policy, of the expressions and terms and of the
+database stays in the path. The figures of 1.0 are not measured yet: `make load X=protected-call`.
+
+- At the median a policy with six kinds added 6 to 8 ms, and one with 20 expressions and 2,000 terms 9 to 13 ms. Thirty
   times the text adds only 2 ms to the first, so most of its cost is not the search: the call also reads its policy and
   reads and writes its values in the database.
 - In a streamed answer the first event comes 6 to 11 ms later with those policies (at the median), and the events after it
