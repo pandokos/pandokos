@@ -116,7 +116,7 @@ func (w *world) many(t testing.TB, scope string, n int) {
 // T-2079: every token of every scope once, with the value that restore gives for it.
 func TestExportVaultValues(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	first, last, other, second := invented("Zq"), invented("Qv"), invented("Zk"), invented("Zm")
 	phone := "39" + digits(10)
 	w.rec.people(first+" "+last, other, second)
@@ -207,7 +207,7 @@ func TestExportVaultValues(t *testing.T) {
 // T-2080: who may read a whole vault.
 func TestExportVaultValuesPermission(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	name := invented("Zq")
 	w.rec.people(name)
 	w.protect(t, "c", name)

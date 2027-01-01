@@ -5,14 +5,16 @@ package pseudonymization_test
 // over raw HTTP and SQL, so that the tests see what a caller and an operator see.
 
 import (
-	"cmp"
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
 	"io"
+	"log"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
 	"net/url"
 	"regexp"
 	"slices"
@@ -22,7 +24,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
@@ -41,6 +42,7 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/dbtest"
+	"github.com/pandokos/pandokos/test/personal"
 	"github.com/pandokos/pandokos/test/vaulttest"
 )
 
@@ -65,17 +67,16 @@ func newDB(t testing.TB) *dbtest.Database {
 	return dbtest.NewMigrated(t, dbtest.WithModules(composition.Declared()...))
 }
 
-// marked is a part of a text that the recognizer of the test reports, as a person or an address.
-type marked struct{ part, kind string }
-
-// fakeRecognizer marks every place of each of its parts. before, when set, runs once, while the next request
-// waits for its answer: the moment between the two phases of a protect.
+// fakeRecognizer is the fake recognizer of the tests behind a server that a test can stop in the middle of a
+// request or make fail. before, when set, runs once, while the next request waits for its answer: the moment between
+// the two phases of a protect.
 type fakeRecognizer struct {
+	*personal.Recognizer
 	catalogue *apitest.RecognizerCatalogue // what the administration API is told it finds
 	srv       *httptest.Server
-	count     atomic.Int64
+	inner     *httputil.ReverseProxy
+	count     atomic.Int64 // requests to analyze
 	mu        sync.Mutex
-	marks     []marked
 	before    func()
 	status    int // not zero: every request is answered with it, echoing the body
 	texts     []string
@@ -83,17 +84,26 @@ type fakeRecognizer struct {
 	transport http.RoundTripper
 }
 
-const fakeDigest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-
 func newRecognizer(t testing.TB) *fakeRecognizer {
 	t.Helper()
-	f := &fakeRecognizer{catalogue: apitest.NewRecognizerCatalogue()}
+	f := &fakeRecognizer{Recognizer: personal.NewRecognizer(t), catalogue: apitest.NewRecognizerCatalogue()}
+	_, address, _ := strings.Cut(f.Env()[0], "=")
+	u, err := url.Parse(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.inner = httputil.NewSingleHostReverseProxy(u)
+	f.inner.ErrorLog = log.New(io.Discard, "", 0)
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(func() { f.srv.CloseClientConnections(); f.srv.Close() })
 	return f
 }
 
 func (f *fakeRecognizer) serve(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		f.inner.ServeHTTP(w, r)
+		return
+	}
 	f.count.Add(1)
 	body, _ := io.ReadAll(r.Body)
 	var req struct{ Texts []string }
@@ -102,7 +112,6 @@ func (f *fakeRecognizer) serve(w http.ResponseWriter, r *http.Request) {
 	before, status := f.before, f.status
 	f.before = nil
 	f.texts = req.Texts
-	marks := slices.Clone(f.marks)
 	f.mu.Unlock()
 	if before != nil {
 		before()
@@ -112,49 +121,20 @@ func (f *fakeRecognizer) serve(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(body)
 		return
 	}
-	results := []any{}
-	for _, text := range req.Texts {
-		type found struct {
-			at, end int
-			kind    string
-		}
-		var all []found
-		for _, m := range marks {
-			for from := 0; ; {
-				i := strings.Index(text[from:], m.part)
-				if i < 0 {
-					break
-				}
-				i += from
-				all = append(all, found{i, i + len(m.part), m.kind})
-				from = i + len(m.part)
-			}
-		}
-		// The spans of an answer are in order and do not overlap: of two marks at one place the longer one counts.
-		slices.SortFunc(all, func(a, b found) int { return cmp.Or(a.at-b.at, b.end-a.end) })
-		spans, last := []any{}, 0
-		for _, x := range all {
-			if x.at < last {
-				continue
-			}
-			last = x.end
-			spans = append(spans, obj{"start": utf8.RuneCountInString(text[:x.at]), "end": utf8.RuneCountInString(text[:x.end]),
-				"kind": x.kind, "score": 0.9})
-		}
-		results = append(results, obj{"spans": spans})
-	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(obj{"model": obj{"name": "test-model", "digest": fakeDigest}, "results": results})
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	f.inner.ServeHTTP(w, r)
 }
 
-func (f *fakeRecognizer) people(parts ...string)    { f.mark("person", parts) }
-func (f *fakeRecognizer) addresses(parts ...string) { f.mark("address", parts) }
+// people tells it the names of persons, each word of the role name.
+func (f *fakeRecognizer) people(names ...string) {
+	for _, n := range names {
+		f.Person(n)
+	}
+}
 
-func (f *fakeRecognizer) mark(kind string, parts []string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for _, p := range parts {
-		f.marks = append(f.marks, marked{p, kind})
+func (f *fakeRecognizer) addresses(all ...string) {
+	for _, a := range all {
+		f.Address(a)
 	}
 }
 
@@ -665,4 +645,17 @@ func foundOn(ctx context.Context, t testing.TB, super *dbtest.SuperConn, text st
 		}
 	}
 	return out
+}
+
+// everyKind is a default policy under which the direct API asks the recognizer for what the calls of these tests hold:
+// with no policy it replaces only what the scope knows.
+func everyKind() obj {
+	return obj{"default": true, "kinds": []string{"person", "address", "email", "phone", "card", "bank_account"}}
+}
+
+// detecting writes that policy for the tenant of the world.
+func (w *world) detecting(t testing.TB) *world {
+	t.Helper()
+	w.putPolicy(t, "standard", everyKind())
+	return w
 }

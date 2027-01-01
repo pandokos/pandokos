@@ -20,7 +20,7 @@ import (
 // T-1939: protect, then restore much later, normalized and exact; the counts.
 func TestProtectThenRestore(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("MARIO ROSSI")
 	const text = "Ho sentito MARIO ROSSI oggi."
 	w.must(t, "/scopes/configure", obj{"scope": "kept", "restore": "exact"}, nil)
@@ -59,7 +59,7 @@ func TestProtectThenRestore(t *testing.T) {
 // not exist answers as an empty one and writes no audit row.
 func TestRestore(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario", "Giulia", "Paola")
 	mario := w.protected(t, "one", "Mario")
 	w.protect(t, "two", "Giulia e Paola")
@@ -136,7 +136,7 @@ func TestRestore(t *testing.T) {
 // T-1941: check says what is unknown, incomplete, nearly right and nested, and gives no value.
 func TestCheck(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario")
 	mario := w.protected(t, "one", "Mario")
 	deep := func(s string, levels int) string {
@@ -185,7 +185,7 @@ type registerOut struct {
 // T-1942: register and remove, before and after the messages.
 func TestRegisterAndRemove(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario Rossi", "Giulia Bianchi")
 	seen := w.protected(t, "c", "Mario Rossi")
 	if strings.Contains(seen, "PERSON") {
@@ -262,7 +262,7 @@ func TestRegisterAndRemove(t *testing.T) {
 // T-1943: erase by person, value, token and whole; the tokens are unknown afterwards; unmatched; one selector.
 func TestErase(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario", "Giulia", "Paola", "Carlo")
 	text := w.protected(t, "c", "Mario, Giulia, Paola, Carlo")
 	toks := tokensIn(text)
@@ -309,7 +309,7 @@ func TestErase(t *testing.T) {
 // T-1944: retire through the API.
 func TestRetireThroughTheAPI(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario", "Giulia")
 	old := w.protected(t, "a", "Mario")
 	w.protect(t, "b", "Giulia")
@@ -359,7 +359,7 @@ type scopeList struct {
 // T-1945: the list in the order of creation with its cursor; describe; configure.
 func TestScopes(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario")
 	for _, s := range []string{"z", "m", "a"} {
 		w.must(t, "/scopes/configure", obj{"scope": s}, nil)
@@ -416,7 +416,7 @@ type settingsOut struct {
 // T-1946: the settings; a new scope takes them, an existing one keeps its own.
 func TestSettings(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario")
 	settings := func(method string, body any) settingsOut {
 		t.Helper()
@@ -459,7 +459,7 @@ func labelled(prefix string, n int) (out []obj) {
 // T-1947: every limit of the design, with its status, code and field; nothing written.
 func TestLimits(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario")
 	w.protect(t, "c", "Mario")
 	people := func(n int, extra obj) []obj {
@@ -543,7 +543,7 @@ func nested(value string, n int) string {
 // T-1948: the role matrix, another tenant, keys of no tenant, and what may be carried.
 func TestPermissions(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario")
 	w.protect(t, "c", "Mario")
 	call := func(roles []string, permissions ...string) *apitest.Caller {
@@ -621,7 +621,7 @@ func TestPermissions(t *testing.T) {
 // T-1949: an Idempotency-Key on an operation stores nothing and replays nothing.
 func TestIdempotencyKeyIsIgnored(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t, withIdempotency)
+	w := newWorld(t, withIdempotency).detecting(t)
 	w.rec.people("Mario", "Giulia")
 	hdr := http.Header{"Idempotency-Key": {"one-key-for-all"}}
 	before := w.count(t, `SELECT count(*)::int FROM pandokos.idempotency_key WHERE tenant_id = $1::uuid`, w.tid)
@@ -642,7 +642,7 @@ func TestIdempotencyKeyIsIgnored(t *testing.T) {
 // the first data key; the reason is empty.
 func TestAuditRows(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	declared := "Ferrari"
 	slip := "Ferrrai"
 	w.rec.people("Mario", declared, slip)
@@ -758,7 +758,7 @@ func TestAuditRows(t *testing.T) {
 // T-1953: documents with names as keys, numbers and escapes: valid after protect, equal after restore.
 func TestJSONDocuments(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario Rossi", "Nicol\u00f2", "3331234567")
 	for i, doc := range []string{
 		`{"Mario Rossi": {"notes": "ciao\nMario Rossi", "active": true}, "n": [1, 2.50, null]}`,
@@ -788,7 +788,7 @@ func TestJSONDocuments(t *testing.T) {
 // one request; detect known sends none.
 func TestWithARecognizer(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario Rossi")
 	w.rec.addresses("via Roma 12")
 	asked := w.rec.count.Load()
@@ -845,14 +845,14 @@ func counts(out eraseOut) map[string][2]int {
 // T-1968: erasure over a group of two merged scopes with a person declared in both.
 func TestEraseOverAGroup(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario", "Rossi", "Giulia", "Paola")
 	type group struct {
 		w    *world
 		a, b string
 	}
 	build := func() group {
-		g := group{w: worldOn(t, w.d, w.server)}
+		g := group{w: worldOn(t, w.d, w.server).detecting(t)}
 		g.a = g.w.protected(t, "a", "Mario Rossi e Giulia")
 		g.b = g.w.protected(t, "b", "Paola e Giulia")
 		for _, s := range []string{"a", "b"} {
@@ -909,7 +909,7 @@ func TestEraseOverAGroup(t *testing.T) {
 // T-1969: documents inside strings, to four levels; deeper is refused by protect and listed by restore.
 func TestDocumentsInsideStrings(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario", "Rossi")
 	doc := func(levels int) string {
 		s := `{"Mario":"scrive \"Rossi\"","n":3331234567}`
@@ -964,7 +964,7 @@ func TestDocumentsInsideStrings(t *testing.T) {
 // options that was not made.
 func TestConfigureNamesAnErasedScope(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario")
 	for _, c := range []struct {
 		scope   string

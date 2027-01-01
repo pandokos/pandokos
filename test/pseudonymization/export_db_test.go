@@ -23,7 +23,7 @@ import (
 
 func TestTenantExportOfPolicies(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 
 	// The values: in the content of the policies, in the vault under two scopes, and as the name of each scope.
 	name, address, phone := invented("Zn"), invented("Za"), "39"+digits(10)

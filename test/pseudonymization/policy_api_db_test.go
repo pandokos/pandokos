@@ -730,7 +730,7 @@ func (w *world) policied(t testing.TB, c *apitest.Caller, scope, detect, text st
 // that with no policy.
 func TestTheDirectAPIUnderAPolicy(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Mario")
 	owner := &apitest.Caller{API: w.api, Key: w.owner}
 	exemptID, exempt := w.caller(t, "pseudonymization:protect")
@@ -799,7 +799,7 @@ func TestTheDirectAPIUnderAPolicy(t *testing.T) {
 // T-2002: kinds, an expression, terms and an allow list, end to end; a JSON document stays valid and comes back equal.
 func TestProtectAndRestoreUnderAPolicy(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Rossi")
 	w.send(t, "PATCH", "/settings", obj{"country": "IT"})
 	w.putPolicy(t, "standard", obj{"default": true, "kinds": []string{"email", "phone", "tax_code", "person", "address"},

@@ -46,7 +46,7 @@ func TestGuideExamples(t *testing.T) {
 	for _, m := range regexp.MustCompile("(?s)```json\n(.*?)```").FindAllStringSubmatch(string(raw), -1) {
 		blocks = append(blocks, m[1])
 	}
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	w.rec.people("Anna", "Luca", "Bianchi")
 	next := func() string {
 		t.Helper()

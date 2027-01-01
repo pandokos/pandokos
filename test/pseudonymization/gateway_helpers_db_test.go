@@ -272,8 +272,8 @@ type ask struct {
 	texts []string
 }
 
-// askedRecognizer is the fake recognizer of the vault tests behind a server that records each request, answers the
-// probe, and can take time for each character.
+// askedRecognizer is the fake recognizer of the vault tests behind a server that records each request and can take
+// time for each character.
 type askedRecognizer struct {
 	*fakeRecognizer
 	mu          sync.Mutex
@@ -285,14 +285,10 @@ type askedRecognizer struct {
 
 func newAskedRecognizer(t testing.TB) *askedRecognizer {
 	t.Helper()
-	a := &askedRecognizer{fakeRecognizer: &fakeRecognizer{catalogue: apitest.NewRecognizerCatalogue()}}
+	a := &askedRecognizer{fakeRecognizer: newRecognizer(t)}
 	a.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = io.WriteString(w, `{"contract":"1.0","engine":{"name":"pandokos-recognizer","version":"0.7.0"},`+
-				`"model":{"name":"test-model","digest":"`+fakeDigest+`"},"languages":["it"],"kinds":["person","address","other"],`+
-				`"parameters":{"part_chars":400,"part_overlap":80,"floor":0.05},`+
-				`"limits":{"max_body_bytes":1048576,"max_texts":256,"max_text_chars":20000,"max_total_chars":60000}}`)
+			a.serve(w, r)
 			return
 		}
 		body, _ := io.ReadAll(r.Body)

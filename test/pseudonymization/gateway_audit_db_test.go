@@ -263,7 +263,7 @@ func TestGatewayUsageRecord(t *testing.T) {
 // another tenant.
 func TestGatewayRoleIsolation(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	other := worldOn(t, w.d, w.server)
 	w.rec.people("Zelmira", "Ortensio")
 	w.protected(t, "mine", "scrive Zelmira a <EMAIL_90>")
