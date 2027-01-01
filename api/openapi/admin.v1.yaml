@@ -11328,7 +11328,7 @@ components:
         counts: {type: array, items: {$ref: '#/components/schemas/ValueCount'}}
         similar_words: {type: array, items: {$ref: '#/components/schemas/SimilarWord'}}
         unknown_tokens: {type: array, items: {type: string}}
-        ordinary_left: {type: integer}
+        ordinary_left: {type: integer, description: Known name words that the recognizer judged not to be a name.}
         policy: {type: string, description: Name of the policy applied; absent when none applies.}
         allowed: {type: integer, description: Values that the allow list of the policy left in clear.}
     RestoreRequest:
@@ -11374,9 +11374,9 @@ components:
       description: 'A name, as text or as given and family.'
       additionalProperties: false
       properties:
-        text: {type: string}
-        given: {type: string}
-        family: {type: string}
+        text: {type: string, description: 'The name as one: looked for whole, and judged by the recognizer when there is one. Its words alone are not looked for.'}
+        given: {type: string, description: 'The given name: looked for whole, and judged by the recognizer when there is one.'}
+        family: {type: string, description: 'The family name: looked for whole, and judged by the recognizer when there is one.'}
     LabelledValue:
       type: object
       additionalProperties: false
@@ -11386,6 +11386,7 @@ components:
         value: {type: string, maxLength: 256}
     DeclaredPerson:
       type: object
+      description: 'A person. Every value is looked for whole, whatever the capitals. In one that holds a digit, spaces and punctuation do not count, except in an e-mail address and in a value that holds a percent escape, which are looked for with every sign. No value is checked for its form.'
       additionalProperties: false
       required: [id]
       properties:

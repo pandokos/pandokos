@@ -85,17 +85,21 @@ type State struct {
 type entry struct {
 	role           Role
 	asNumber, part bool
+	asWritten      bool // the value is compared as written
 	aliasOf        int
 	key, shown     string
+	second         string // the key of the text, when the value is kept under another; empty for most
 	lastUsed       time.Time
 	declared       int // the declared names of active people that hold it
 }
 
-// identity is what makes a value one entry.
+// identity is what makes a value one entry. A value somebody gave and one as written with the same key are two: they
+// are not looked for alike.
 type identity struct {
 	kind           canon.Kind
 	label          string
 	asNumber, part bool
+	asWritten      bool
 	key            string
 }
 
@@ -324,9 +328,8 @@ func (s *State) Known() Known {
 		case ref.Kind == canon.Name:
 			k.Names = append(k.Names, e.key)
 		case !e.part:
-			k.Values = append(k.Values, KnownValue{Ref: ref, Key: e.key, AsNumber: e.asNumber})
-			if written, other := s.writtenKey(ref, e); other {
-				k.Values = append(k.Values, KnownValue{Ref: ref, Key: written, AsNumber: e.asNumber})
+			for _, key := range e.keys() {
+				k.Values = append(k.Values, KnownValue{Ref: ref, Key: key, AsNumber: e.asNumber, AsWritten: e.asWritten})
 			}
 		}
 	}
@@ -343,29 +346,88 @@ func series(kind canon.Kind, label string) string {
 	return string(kind)
 }
 
-// keyOf is the key of identity of a written value. A key that would lose what tells two values apart, being empty
-// or without the digits of another script, gives way to the value as written.
-func keyOf(k canon.Kind, m canon.Mode, written string) string {
-	key := canon.Key(k, m, written)
-	foreignDigit := func(r rune) bool { return r > unicode.MaxASCII && unicode.IsDigit(r) }
-	if key == "" || k == canon.Phone && strings.ContainsFunc(written, foreignDigit) {
-		return written
+// KeyAs is the key of a value: of one somebody gave, its form; of one kept as written, all its characters. A scope
+// that keeps its values exact keeps the writing. The key of a name word there is composed by the caller.
+func KeyAs(m canon.Mode, asWritten bool, value string) string {
+	if m == canon.Exact {
+		return value
+	}
+	key := canon.Form(value)
+	if asWritten {
+		key = canon.Written(value)
+	}
+	// A key that is empty would tell no two values apart.
+	if key == "" {
+		return value
 	}
 	return key
 }
 
-// writtenKey is the key of a value as it is shown, when that is not the key it is kept under: a value kept under the
-// canonical form the recognizer gave is still the value that was written.
-func (s *State) writtenKey(ref Ref, e *entry) (string, bool) {
-	if ref.Kind == canon.Name || ref.Kind == canon.Text || e.part {
-		return "", false
+// keyOf is the key of a value in a scope and whether the value is given. declared says the application or the tenant
+// gave the value. A canonical form with a sign inside makes the value as written, whoever gave it; one without makes
+// it given.
+func keyOf(m canon.Mode, declared bool, canonical, written string) (key string, given bool) {
+	if m == canon.Exact {
+		return written, false
 	}
-	key := keyOf(ref.Kind, s.Options.Restore, e.shown)
-	return key, key != e.key
+	said, given := written, declared
+	if canonical != "" {
+		said, given = canonical, !signInside(canonical)
+	}
+	return KeyAs(m, !given, said), given
 }
 
-func identityOf(ref Ref, e *entry) identity {
-	return identity{kind: ref.Kind, label: ref.Label, asNumber: e.asNumber, part: e.part, key: e.key}
+// SignedNumber reports whether a JSON number holds a sign that its form would drop, as 12.5 and -125 do: such a
+// number is kept as written, since its form is that of another number.
+func SignedNumber(digits string) bool { return canon.Form(digits) != canon.Written(digits) }
+
+// signInside reports whether s holds a character that is no letter and no number between two that are. A mark is part
+// of its letter.
+func signInside(s string) bool {
+	kept, sign := false, false
+	for _, r := range canon.Written(s) {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsNumber(r):
+			if sign {
+				return true
+			}
+			kept = true
+		case !unicode.IsMark(r):
+			sign = kept
+		}
+	}
+	return false
+}
+
+// writtenKey is the key of the text of a value, when that is not the key it is kept under: a value kept under the
+// canonical form the recognizer gave is still the value that was written. Empty when there is no other key.
+func (s *State) writtenKey(ref Ref, e *entry) string {
+	if ref.Kind == canon.Name || ref.Kind == canon.Text || e.part || e.shown == "" {
+		return ""
+	}
+	if key := KeyAs(s.Options.Restore, e.asWritten, e.shown); key != e.key {
+		return key
+	}
+	return ""
+}
+
+// keys are the keys an entry answers for.
+func (e *entry) keys() []string {
+	if e.second != "" {
+		return []string{e.key, e.second}
+	}
+	return []string{e.key}
+}
+
+func identityOf(ref Ref, e *entry, key string) identity {
+	return identity{kind: ref.Kind, label: ref.Label, asNumber: e.asNumber, part: e.part, asWritten: e.asWritten, key: key}
+}
+
+// claim lets an entry answer for an identity, unless one with a lower number does.
+func (s *State) claim(id identity, ref Ref) {
+	if held, ok := s.index[id]; !ok || ref.Number < held.Number {
+		s.index[id] = ref
+	}
 }
 
 // Apply makes the change of a plan.
@@ -421,16 +483,17 @@ func (s *State) delete(d Deleted) {
 			delete(s.people, id)
 		}
 	}
+	freed := map[identity]bool{}
 	for _, ref := range d.Entries {
 		e := s.entries[ref]
 		if e == nil {
 			continue
 		}
-		s.unindexValue(ref, identityOf(ref, e))
-		if written, other := s.writtenKey(ref, e); other {
-			id := identityOf(ref, e)
-			id.key = written
-			s.unindexValue(ref, id)
+		for _, key := range e.keys() {
+			if id := identityOf(ref, e, key); s.index[id] == ref {
+				delete(s.index, id)
+				freed[id] = true
+			}
 		}
 		delete(s.entries, ref)
 		delete(s.holders, ref)
@@ -441,12 +504,16 @@ func (s *State) delete(d Deleted) {
 			s.texts--
 		}
 	}
-}
-
-// unindexValue forgets that an identity is this entry.
-func (s *State) unindexValue(ref Ref, id identity) {
-	if s.index[id] == ref {
-		delete(s.index, id)
+	if len(freed) == 0 {
+		return
+	}
+	// The next lowest number that has the identity takes its place: one pass, however much was deleted.
+	for ref, e := range s.entries {
+		for _, key := range e.keys() {
+			if id := identityOf(ref, e, key); freed[id] {
+				s.claim(id, ref)
+			}
+		}
 	}
 }
 
@@ -458,22 +525,20 @@ func (s *State) add(p Plan) {
 	}
 	for _, n := range p.Entries {
 		ref := Ref{Kind: n.Kind, Label: n.Label, Number: n.Number}
-		e := &entry{role: n.Role, asNumber: n.AsNumber, part: n.Part, aliasOf: n.AliasOf, key: n.Key, shown: n.Shown, lastUsed: n.LastUsed}
+		e := &entry{role: n.Role, asNumber: n.AsNumber, part: n.Part, asWritten: n.AsWritten, aliasOf: n.AliasOf,
+			key: n.Key, shown: n.Shown, lastUsed: n.LastUsed}
+		e.second = s.writtenKey(ref, e)
 		if _, ok := s.entries[ref]; !ok && ref.Kind == canon.Text {
 			s.texts++
 		}
-		s.entries[ref], s.index[identityOf(ref, e)] = e, ref
+		s.entries[ref] = e
+		for _, key := range e.keys() {
+			s.claim(identityOf(ref, e, key), ref)
+		}
 		if ref.Kind == canon.Name {
 			s.slips = nil
 		}
 		s.counters[series(n.Kind, n.Label)] = max(s.counters[series(n.Kind, n.Label)], n.Number)
-		if written, other := s.writtenKey(ref, e); other {
-			id := identityOf(ref, e)
-			id.key = written
-			if _, taken := s.index[id]; !taken {
-				s.index[id] = ref
-			}
-		}
 	}
 	for _, id := range p.Removed {
 		if x := s.people[id]; x != nil {

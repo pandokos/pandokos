@@ -119,7 +119,7 @@ func (s *Store) ExportPiece(ctx context.Context, t tenant.ID, scopeID string, af
 	}
 	for i, e := range list {
 		// The mode changes a key, never the text to restore.
-		_, text, err := s.open(ctx, t, e.ID.String(), e.KeyVersion, e.Sealed, tokenOf(out[i].Ref, e.AsNumber, e.Part), canon.Normalized)
+		_, text, _, err := s.open(ctx, t, e.ID.String(), e.KeyVersion, e.Sealed, tokenOf(out[i].Ref, e.AsNumber, e.Part), canon.Normalized)
 		if err != nil {
 			return nil, after, err
 		}

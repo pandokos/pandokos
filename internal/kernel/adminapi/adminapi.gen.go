@@ -1531,8 +1531,11 @@ func (v *CredentialUpdate) Validate() []FieldError {
 
 // DeclaredName: A name, as text or as given and family.
 type DeclaredName struct {
-	Text   string `json:"text,omitempty"`
-	Given  string `json:"given,omitempty"`
+	// The name as one: looked for whole, and judged by the recognizer when there is one. Its words alone are not looked for.
+	Text string `json:"text,omitempty"`
+	// The given name: looked for whole, and judged by the recognizer when there is one.
+	Given string `json:"given,omitempty"`
+	// The family name: looked for whole, and judged by the recognizer when there is one.
 	Family string `json:"family,omitempty"`
 }
 
@@ -1546,7 +1549,7 @@ func (v *DeclaredName) Validate() []FieldError {
 	return errs
 }
 
-// DeclaredPerson is a schema of the administration API.
+// DeclaredPerson: A person. Every value is looked for whole, whatever the capitals. In one that holds a digit, spaces and punctuation do not count, except in an e-mail address and in a value that holds a percent escape, which are looked for with every sign. No value is checked for its form.
 type DeclaredPerson struct {
 	ID        string          `json:"id"`
 	Names     []DeclaredName  `json:"names,omitempty"`
@@ -7692,7 +7695,8 @@ type ProtectResponse struct {
 	Counts        []ValueCount    `json:"counts"`
 	SimilarWords  []SimilarWord   `json:"similar_words"`
 	UnknownTokens []string        `json:"unknown_tokens"`
-	OrdinaryLeft  int             `json:"ordinary_left"`
+	// Known name words that the recognizer judged not to be a name.
+	OrdinaryLeft int `json:"ordinary_left"`
 	// Name of the policy applied; absent when none applies.
 	Policy string `json:"policy,omitempty"`
 	// Values that the allow list of the policy left in clear.

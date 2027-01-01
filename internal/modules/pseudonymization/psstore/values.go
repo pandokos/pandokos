@@ -20,9 +20,12 @@ import (
 )
 
 const (
-	// plainText holds the text to restore, which gives back the key of identity; plainKeyed holds the key too, for
-	// the few values whose text to restore would give another key.
+	// The forms of v0.7, read and never written: plainText holds the text to restore; plainKeyed holds a key too.
 	plainText, plainKeyed = 0x01, 0x02
+	// plainNatured is the form written: a byte of flags, the key when the text does not give it back, the text.
+	plainNatured = 0x03
+	// The flags: the value is compared as written; a key follows.
+	flagAsWritten, flagKeyed = 0x01, 0x02
 	// maxPlaintext is the longest plaintext whose sealed form the table takes.
 	maxPlaintext = 640 - 29
 )
@@ -55,80 +58,124 @@ func (t rowToken) head(version byte) []byte {
 	return append(append(b, t.marks()...), 0)
 }
 
-// identityOf is the key of identity a State derives from a text to restore.
-func identityOf(kind canon.Kind, mode canon.Mode, shown string) string {
-	key := canon.Key(kind, mode, shown)
-	if key == "" {
-		return shown
+// keyFrom is the key a State derives from a text: that of the entry is held only when the text to restore gives
+// another. Token-shaped input is compared exactly; a name word of a scope that keeps the writing is composed.
+func keyFrom(kind canon.Kind, mode canon.Mode, asWritten bool, text string) string {
+	switch {
+	case kind == canon.Text:
+		return text
+	case mode == canon.Exact && kind == canon.Name:
+		return canon.NFC(text)
 	}
-	return key
+	return scope.KeyAs(mode, asWritten, text)
+}
+
+// writtenByV07 says whether a row of v0.7 is a given value. v0.7 dropped the separators of these five kinds and of
+// no other; a row of its forms is compared as it compared it. Only stored rows are read this way.
+func writtenByV07(kind canon.Kind) (given bool) {
+	switch kind {
+	case canon.Phone, canon.TaxCode, canon.IBAN, canon.Card, canon.VAT, canon.Name:
+		return true
+	}
+	return false
 }
 
 // plaintext is what is sealed for an entry.
-func plaintext(t rowToken, mode canon.Mode, key, shown string) []byte {
-	if identityOf(canon.Kind(t.kind), mode, shown) == key {
-		return append(t.head(plainText), shown...)
+func plaintext(t rowToken, mode canon.Mode, asWritten bool, key, shown string) []byte {
+	var flags byte
+	if asWritten {
+		flags |= flagAsWritten
 	}
-	b := binary.AppendUvarint(t.head(plainKeyed), uint64(len(key)))
-	return append(append(b, key...), shown...)
+	keyed := keyFrom(canon.Kind(t.kind), mode, asWritten, shown) != key
+	if keyed {
+		flags |= flagKeyed
+	}
+	b := append(t.head(plainNatured), flags)
+	if keyed {
+		b = append(binary.AppendUvarint(b, uint64(len(key))), key...)
+	}
+	return append(b, shown...)
 }
 
-// bound reads a plaintext and compares the token it holds with that of the row. It gives the key of identity and
-// the text to restore.
-func bound(t rowToken, mode canon.Mode, plain []byte) (key, shown string, ok bool) {
+// bound reads a plaintext and compares the token it holds with that of the row. It gives the key, the text to
+// restore and whether the value is compared as written.
+func bound(t rowToken, mode canon.Mode, plain []byte) (key, shown string, asWritten, ok bool) {
 	if len(plain) == 0 {
-		return "", "", false
+		return "", "", false, false
 	}
 	rest, ok := bytes.CutPrefix(plain, t.head(plain[0]))
 	if !ok {
-		return "", "", false
+		return "", "", false, false
 	}
+	kind := canon.Kind(t.kind)
+	keyed := false
 	switch plain[0] {
-	case plainText:
-		shown = string(rest)
-		return identityOf(canon.Kind(t.kind), mode, shown), shown, true
-	case plainKeyed:
+	case plainText, plainKeyed:
+		keyed, asWritten = plain[0] == plainKeyed, !writtenByV07(kind)
+	case plainNatured:
+		if len(rest) == 0 || rest[0]&^(flagAsWritten|flagKeyed) != 0 {
+			return "", "", false, false
+		}
+		keyed, asWritten, rest = rest[0]&flagKeyed != 0, rest[0]&flagAsWritten != 0, rest[1:]
+	default:
+		return "", "", false, false
+	}
+	// A scope that keeps the writing has one way of comparing, and so has token-shaped input.
+	asWritten = asWritten || mode == canon.Exact || kind == canon.Text
+	from := ""
+	if keyed {
 		n, size := binary.Uvarint(rest)
 		if size <= 0 || n > uint64(len(rest)-size) { //nolint:gosec // size is at most len(rest)
-			return "", "", false
+			return "", "", false, false
 		}
 		end := size + int(n) //nolint:gosec // bounded above
-		return string(rest[size:end]), string(rest[end:]), true
+		from, rest = string(rest[size:end]), rest[end:]
 	}
-	return "", "", false
+	shown = string(rest)
+	if !keyed {
+		from = shown
+	}
+	// A number with a sign is not the number without it, in a row of v0.7 too.
+	asWritten = asWritten || t.asNumber && scope.SignedNumber(from)
+	return keyFrom(kind, mode, asWritten, from), shown, asWritten, true
 }
 
 // lookupMessage is the message whose fingerprint is the blind index of an entry: the scope is in it, so that one
-// value has another index in another scope.
-func lookupMessage(scopeID [16]byte, t rowToken, key string) []byte {
-	b := append([]byte{0x01}, scopeID[:]...)
+// value has another index in another scope. The message of v0.7 began with 0x01 and was made over other keys: with
+// another first byte a new index never equals an old one, and no row of v0.7 is rewritten. A value as written and a
+// given one with the same key are two entries, and have two indexes.
+func lookupMessage(scopeID [16]byte, t rowToken, asWritten bool, key string) []byte {
+	b := append([]byte{0x03}, scopeID[:]...)
 	b = append(append(b, t.kind...), 0)
 	b = append(append(b, t.label...), 0)
-	b = append(append(b, t.marks()...), 0)
-	return append(b, key...)
+	b = append(b, t.marks()...)
+	if asWritten {
+		b = append(b, 'w')
+	}
+	return append(append(b, 0), key...)
 }
 
 // nameMessage is the message whose fingerprint takes the place of the name of an erased scope.
 func nameMessage(name string) []byte { return append([]byte{0x02}, name...) }
 
 // open opens the sealed value of an entry.
-func (s *Store) open(ctx context.Context, tid tenant.ID, id string, keyVersion int32, sealed []byte, t rowToken, mode canon.Mode) (key, shown string, err error) {
+func (s *Store) open(ctx context.Context, tid tenant.ID, id string, keyVersion int32, sealed []byte, t rowToken, mode canon.Mode) (key, shown string, asWritten bool, err error) {
 	if s.keysErr != nil {
-		return "", "", s.keysErr
+		return "", "", false, s.keysErr
 	}
 	value, err := s.unsealer.Unseal(ctx, tid, id, keyVersion, sealed)
 	if err != nil {
 		var ue *vault.UnsealError
 		if errors.As(err, &ue) && ue.Cause == "authentication" {
-			return "", "", s.unreadable(ctx, "authentication")
+			return "", "", false, s.unreadable(ctx, "authentication")
 		}
-		return "", "", fmt.Errorf("%w: %w", ErrUnavailable, err)
+		return "", "", false, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
-	key, shown, ok := bound(t, mode, []byte(value.Reveal()))
+	key, shown, asWritten, ok := bound(t, mode, []byte(value.Reveal()))
 	if !ok {
-		return "", "", s.unreadable(ctx, "binding")
+		return "", "", false, s.unreadable(ctx, "binding")
 	}
-	return key, shown, nil
+	return key, shown, asWritten, nil
 }
 
 func (s *Store) unreadable(ctx context.Context, cause string) error {

@@ -233,15 +233,45 @@ func (b *box) register(p ...scope.Person) (scope.RegisterReport, error) {
 	return rep, err
 }
 
-// named is a declared name of these words: a first name and a listed surname as the two parts, each kept whole, and
-// anything else as a text.
+// named is a declared name of these words: one as a text, and two as the two parts, each kept whole.
 func named(words []string) scope.Name {
 	if len(words) > 1 {
-		if family := strings.Join(words[1:], " "); slices.Contains(listedLast, fold(family)) {
-			return scope.Name{Given: words[0], Family: family}
+		return scope.Name{Given: words[0], Family: strings.Join(words[1:], " ")}
+	}
+	return scope.Name{Text: words[0]}
+}
+
+// declareV07 declares a person whose names are stored word by word, in the order of each name, as v0.7 stored them:
+// no declaration makes a name of three words any more.
+func (b *box) declareV07(id string, forms [][]string) (scope.RegisterReport, error) {
+	p := scope.Person{ID: id}
+	for _, f := range forms {
+		for _, w := range f {
+			p.Names = append(p.Names, scope.Name{Text: w})
 		}
 	}
-	return scope.Name{Text: strings.Join(words, " ")}
+	rep, err := b.register(p)
+	if err != nil {
+		return rep, err
+	}
+	// The names of one word give way to the names as they are.
+	var old, names scope.Plan
+	for form, f := range forms {
+		for position, w := range f {
+			for ref, key := range b.words {
+				if key == w || b.s.Options.Restore == canon.Normalized && key == tidy(w) {
+					names.Links = append(names.Links, scope.Link{Person: id, Form: form + 1, Position: position, Ref: ref})
+					break
+				}
+			}
+		}
+	}
+	for form := range p.Names {
+		old.Deleted.Links = append(old.Deleted.Links, scope.Link{Person: id, Form: form + 1})
+	}
+	b.apply(old)
+	b.apply(names)
+	return rep, nil
 }
 
 // declare registers one person, and gives its number.

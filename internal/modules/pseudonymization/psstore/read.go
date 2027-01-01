@@ -182,12 +182,12 @@ func (s *Store) build(ctx context.Context, t tenant.ID, r rows) (*loaded, error)
 	shapes := make([]entryShape, 0, len(r.entries))
 	for _, e := range r.entries {
 		ref := scope.Ref{Kind: canon.Kind(e.Kind), Label: e.Label, Number: int(e.Number)}
-		key, shown, err := s.open(ctx, t, e.ID.String(), e.KeyVersion, e.Sealed, tokenOf(ref, e.AsNumber, e.Part), mode)
+		key, shown, asWritten, err := s.open(ctx, t, e.ID.String(), e.KeyVersion, e.Sealed, tokenOf(ref, e.AsNumber, e.Part), mode)
 		if err != nil {
 			return nil, err
 		}
 		n := scope.NewEntry{Kind: ref.Kind, Label: ref.Label, Number: ref.Number, AsNumber: e.AsNumber, Part: e.Part,
-			Key: key, Shown: shown, LastUsed: e.LastUsedOn}
+			Key: key, Shown: shown, LastUsed: e.LastUsedOn, AsWritten: asWritten}
 		if e.Role != nil {
 			n.Role = roleOf(*e.Role)
 		}

@@ -17,7 +17,7 @@ import (
 var say = []string{
 	"sono {0} {1}", "Arriva {0}", "chiami {1} {0} domani", "quanto costa? chiede {0}", "{0} e {0} {1}",
 	"una maglia rosa per {0}", "Enrcio De Luca", "dice Rossin", "Betta ha la tosse", "mi dia <NAME_1>",
-	"<PERSON_1:NAME_1 SURNAME_2> <TEXT_1>", "<PERSONA_1:NOME_1 COGNOME_2> <TESTO_1>", "D' Angelo e de luca",
+	"<PERSON_1:NAME_1 SURNAME_2> <TEXT_1>", "<PERSONA_1:NOME_1 COGNOME_2> <TESTO_1>", "D'Angelo e de luca",
 	"<Nome>{0} {1}</Nome>", "x \x001\x00 {0}", "Rosa Maria Costa", "Maria Rosa Costa", "mi dia <name 1> e <TEXT_2>",
 }
 
@@ -157,7 +157,7 @@ func attack(t *testing.T, seed int, count *stats) []call {
 			case "Elisabetta":
 				forms = append(forms, []string{"Betta"})
 			case "Rosa":
-				forms = [][]string{{"Rosa", "Maria", "Costa"}, {"Rosa", "Costa"}}
+				forms = [][]string{{"Maria", "Costa"}, {"Rosa", "Costa"}}
 			}
 			person := scope.Person{ID: caller}
 			for _, f := range forms {

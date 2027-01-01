@@ -14,6 +14,21 @@ import (
 // regenerate says how the traces are written again: only on purpose.
 const regenerate = "the traces of the model are written by vault_golden.py: see the README of the experiments"
 
+var closed = strings.NewReplacer("' ", "'", "\u2019 ", "\u2019")
+
+// same compares two restored texts. The model writes a name with capitals and with no space after an apostrophe; the
+// scope restores it as it was written.
+func same(a, b string) bool { return strings.EqualFold(closed.Replace(a), closed.Replace(b)) }
+
+// closeUp takes out of a call of the model the space after an apostrophe.
+func closeUp(x *call) {
+	at := func(i int) int { return len(closed.Replace(x.Text[:i])) }
+	for i, f := range x.Found {
+		x.Found[i][0], x.Found[i][1] = at(f[0]), at(f[1])
+	}
+	x.Text = closed.Replace(x.Text)
+}
+
 // english translates the tokens the model writes with the Italian labels. The model guesses the role of a word, which
 // the scope takes from what it is told: only that a token is one of a name word, and its number, count.
 func english(out string) string {
@@ -51,10 +66,23 @@ func TestGoldenTraces(t *testing.T) {
 		if h[0].Exact {
 			b.s.Options.Restore = canon.Exact
 		}
+		// Where the model held the word with a space after its apostrophe as the word without it, the scope is given the
+		// word without: the scope holds the two apart.
+		joined := !slices.ContainsFunc(h, func(x call) bool {
+			for _, v := range x.Restores {
+				if v != nil && closed.Replace(*v) != *v {
+					return true
+				}
+			}
+			return false
+		})
 		table := map[string]string{}
 		words, texts := 0, 0
 		for _, x := range h {
 			where := fmt.Sprintf("history %d, call %d (%s)", x.H, x.I, x.Op)
+			if joined {
+				closeUp(&x)
+			}
 			for k, v := range x.Restores {
 				kind, n, _ := strings.Cut(k, ":")
 				number, err := strconv.Atoi(n)
@@ -99,11 +127,12 @@ func TestGoldenTraces(t *testing.T) {
 				if got, want := english(a.out[0]), english(x.Out); got != want {
 					t.Fatalf("%s: tokens %v, the model's %v: %s", where, reToken.FindAllString(got, -1), reToken.FindAllString(want, -1), regenerate)
 				}
-				if back, _ := b.restore(a.out[0]); back != x.Back {
+				if back, _ := b.restore(a.out[0]); !same(back, x.Back) {
 					t.Fatalf("%s: the text restores otherwise than the model's: %s", where, regenerate)
 				}
 			case "register":
 				p := scope.Person{ID: x.Caller}
+				long := slices.ContainsFunc(x.Forms, func(f []string) bool { return len(f) > 2 })
 				for _, f := range x.Forms {
 					// A surname of two words is one word of the model: it is declared as a part that is kept whole.
 					if len(f) == 1 && strings.Contains(f[0], " ") {
@@ -112,7 +141,13 @@ func TestGoldenTraces(t *testing.T) {
 					}
 					p.Names = append(p.Names, named(f))
 				}
-				rep, err := b.register(p)
+				var rep scope.RegisterReport
+				var err error
+				if long {
+					rep, err = b.declareV07(x.Caller, x.Forms)
+				} else {
+					rep, err = b.register(p)
+				}
 				if err != nil || len(rep.People) != 1 || rep.People[0].Number != x.Person {
 					t.Fatalf("%s: %v, or not person %d: %s", where, err, x.Person, regenerate)
 				}
@@ -128,7 +163,7 @@ func TestGoldenTraces(t *testing.T) {
 					if !ok {
 						want = token
 					}
-					if got, _ := b.restore(token); got != want {
+					if got, _ := b.restore(token); !same(got, want) {
 						t.Fatalf("%s: %s restores otherwise than in the model: %s", where, token, regenerate)
 					}
 				}

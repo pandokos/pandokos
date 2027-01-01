@@ -121,8 +121,8 @@ func TestKindsOfTheRecognizer(t *testing.T) {
 
 func first(s string, _ scope.RestoreReport) string { return s }
 
-// TestDeclaredNamesWithoutARole: a given and a family name are each one word whole; a name given as a text is divided
-// at white space, and no role is guessed.
+// TestDeclaredNamesWithoutARole: a given and a family name are each one word whole, and so is a name given as a
+// text, whose role is not guessed.
 func TestDeclaredNamesWithoutARole(t *testing.T) {
 	b := newBox(t, scope.Options{})
 	if _, err := b.register(scope.Person{ID: "a", Names: []scope.Name{{Given: "Anna  Lia", Family: "De Quarti"}}}); err != nil {
@@ -132,7 +132,7 @@ func TestDeclaredNamesWithoutARole(t *testing.T) {
 	if _, err := b.register(scope.Person{ID: "b", Names: []scope.Name{{Text: "Zeno Dal Bo"}}}); err != nil {
 		t.Fatal(err)
 	}
-	expect(t, "text", first(b.restore("<NAME_5> <NAME_6> <NAME_7>")), "Zeno Dal Bo")
+	expect(t, "text", first(b.restore("<NAME_5>")), "Zeno Dal Bo")
 }
 
 // TestSimilarWords: no new word is taken for a known one, and the links a scope already holds go on: the word takes
@@ -152,7 +152,7 @@ func TestSimilarWords(t *testing.T) {
 	expect(t, "stored link", one(b, "Enrcio"), "<NAME_1>")
 	expect(t, "one slip", one(b, "Enrcoi"), "<NAME_3>")
 
-	plan, _, err := b.s.Register([]scope.Person{{ID: "c1", Names: []scope.Name{{Text: "Enrcio Kelti"}}}})
+	plan, _, err := b.s.Register([]scope.Person{{ID: "c1", Names: []scope.Name{{Given: "Enrcio", Family: "Kelti"}}}})
 	if err != nil || !slices.Equal(plan.Cleared, []int{2}) {
 		t.Errorf("declaring a similar word: %v, cleared %v, want [2]", err, plan.Cleared)
 	}
