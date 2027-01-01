@@ -68,7 +68,7 @@ func TestDocumentValidation(t *testing.T) {
 		"no name":                     {one("{default: true}"), "name"},
 		"a bad name":                  {one("{name: 'Bad Name'}"), "policies[0]"},
 		"no kinds":                    {one("{name: a}"), "kinds is required"},
-		"a kind of release 0.7":       {one("{name: a, kinds: [name]}"), "kinds is not one of"},
+		"a kind that is not one":      {one("{name: a, kinds: [name]}"), "kinds is not one of"},
 		"an unknown kind":             {one("{name: a, kinds: [passport]}"), "kinds"},
 		"a bad expression":            {one("{name: a, kinds: [], patterns: [{label: CASE, expression: '" + secret + "('}]}"), "patterns[0].expression"},
 		"a short term":                {one("{name: a, kinds: [], terms: [{label: CASE, values: [z]}], allow: [" + secret + "]}"), "terms[0].values[0]"},

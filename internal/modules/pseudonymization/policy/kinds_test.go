@@ -109,8 +109,8 @@ func TestUsable(t *testing.T) {
 		{"kinds and no recognizer", compiled("email"), policy.Installation{}, "", "recognizer_not_configured"},
 		{"kinds and no catalogue", compiled("email"), policy.Installation{Configured: true}, "", "recognizer_unavailable"},
 		{"a kind the recognizer does not list", compiled("phone"), held, "", "kind_unknown"},
-		{"a kind of the earlier release", compiled("name"), held, "", "kind_unknown"},
-		{"the other one", compiled("iban"), held, "", "kind_unknown"},
+		{"a kind that is not one", compiled("name"), held, "", "kind_unknown"},
+		{"another", compiled("iban"), held, "", "kind_unknown"},
 		{"a kind listed with no label", compiled("a_kind_without_label"), held, "", "kind_unknown"},
 		{"a national kind and no country", compiled("tax_code"), held, "", "country_required"},
 		{"a national kind and a country", compiled("tax_code"), held, "US", ""},
@@ -127,11 +127,8 @@ func TestUsable(t *testing.T) {
 	}
 }
 
-// TestWeakerKinds is T-2755: no policy is no kinds, the two renamed kinds are no weakening and a kind less is one.
+// TestWeakerKinds is T-2755: no policy is no kinds, and a kind less is a weakening.
 func TestWeakerKinds(t *testing.T) {
-	if policy.Renamed["name"] != "person" || policy.Renamed["iban"] != "bank_account" || len(policy.Renamed) != 2 {
-		t.Errorf("renamed %v", policy.Renamed)
-	}
 	of := func(kinds ...scope.Kind) *policy.Policy {
 		p := policy.Normalize(withKinds(kinds...))
 		return &p
@@ -145,10 +142,7 @@ func TestWeakerKinds(t *testing.T) {
 		{"no policy for one kind", nil, of("email"), nil},
 		{"the removal of a policy with no kind", of(), nil, []string{"removed"}},
 		{"the removal of a policy with kinds", of("person"), nil, []string{"removed", "kinds"}},
-		{"written again with the new names", of("name", "iban", "email"), of("person", "bank_account", "email"), nil},
-		{"back to the old names", of("person", "bank_account"), of("name", "iban"), nil},
 		{"a kind less", of("person", "email"), of("person"), []string{"kinds"}},
-		{"a renamed kind less", of("name", "email"), of("email"), []string{"kinds"}},
 		{"one code for another", of("tax_code"), of("id_code"), []string{"kinds"}},
 	} {
 		if got := policy.Weaker(c.prev, c.next); !slices.Equal(got, c.want) {

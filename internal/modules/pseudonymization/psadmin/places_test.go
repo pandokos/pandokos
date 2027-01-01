@@ -115,9 +115,9 @@ func TestProtectUnusablePolicy(t *testing.T) {
 		status int
 		code   adminapi.ProblemCode
 	}{
-		"a kind of an earlier release": {true, []scope.Kind{scope.KindName}, 409, adminapi.ProblemCodePolicyUnusable},
-		"a national kind, no country":  {true, []scope.Kind{scope.KindTaxCode}, 409, adminapi.ProblemCodePolicyUnusable},
-		"no catalogue":                 {false, []scope.Kind{scope.KindEmail}, 503, adminapi.ProblemCodeRecognizerUnavailable},
+		"a kind that is not one":      {true, []scope.Kind{scope.KindName}, 409, adminapi.ProblemCodePolicyUnusable},
+		"a national kind, no country": {true, []scope.Kind{scope.KindTaxCode}, 409, adminapi.ProblemCodePolicyUnusable},
+		"no catalogue":                {false, []scope.Kind{scope.KindEmail}, 503, adminapi.ProblemCodeRecognizerUnavailable},
 	} {
 		s, f, r := recognized(t, x.held, x.kinds)
 		_, err := protecting(s, "", "", "a text")
