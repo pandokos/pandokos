@@ -12,7 +12,6 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psgateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
@@ -61,7 +60,7 @@ func TestBounds(t *testing.T) {
 
 	slow := recognizing(t, nil)
 	slow.sleep = 2 * time.Second
-	refused("time", with(func(p *policy.Policy) { p.Kinds = []canon.Kind{canon.Name} }), func(o *psgateway.Options) {
+	refused("time", with(func(p *policy.Policy) { p.Kinds = []canon.Kind{"person"} }), func(o *psgateway.Options) {
 		o.Recognizer, o.ProtectTimeout = slow.client(t), 100*time.Millisecond
 	}, call("s", "Ada"), "protection_unavailable")
 }
@@ -120,7 +119,7 @@ func TestManyParticipants(t *testing.T) {
 	leaving := &readStore{memStore: full(t), read: func() {
 		time.AfterFunc(30*time.Millisecond, func() { ended = time.Now(); cancel() })
 	}}
-	_, err := psgateway.New(psgateway.Options{Store: leaving, Lists: names.Load()}).
+	_, err := psgateway.New(psgateway.Options{Store: leaving, Recognizer: recognizing(t, nil).client(t)}).
 		Begin(ctx, participants(call("full", "ciao"), 300_000))
 	if code(t, err) != "protection_unavailable" {
 		t.Fatalf("a call that ended: %v", err)
@@ -201,7 +200,7 @@ func reaches(v reflect.Value, part string, seen map[uintptr]bool) bool {
 func TestRecognizerMemory(t *testing.T) {
 	const text = "please write to Ada Verdi about the yellow folder"
 	w := recognizing(t, map[string]string{"Ada Verdi": "person"})
-	s := with(func(p *policy.Policy) { p.Kinds = []canon.Kind{canon.Name} })
+	s := with(func(p *policy.Policy) { p.Kinds = []canon.Kind{"person"} })
 	g := gatewayOf(t, s, func(o *psgateway.Options) { o.Recognizer = w.client(t) })
 	first := begin(t, g, call("", text)).Texts()[0]
 	again := begin(t, g, call("", text)).Texts()[0]

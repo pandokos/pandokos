@@ -19,7 +19,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psgateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
@@ -110,13 +109,21 @@ func with(change func(*policy.Policy)) *memStore {
 	return &memStore{applied: psstore.Applied{Source: "binding", ID: "p1", Version: 1, Policy: &p}}
 }
 
-func gatewayOf(t *testing.T, s *memStore, change func(*psgateway.Options)) *psgateway.Gateway {
+func gatewayOf(t testing.TB, s *memStore, change func(*psgateway.Options)) *psgateway.Gateway {
 	t.Helper()
-	o := psgateway.Options{Store: s, Lists: names.Load()}
+	o := psgateway.Options{Store: s}
+	if lists(s.applied, canon.Email) {
+		o.Recognizer = recognizing(t, nil).client(t)
+	}
 	if change != nil {
 		change(&o)
 	}
 	return psgateway.New(o)
+}
+
+// lists reports whether the policy that applies lists the kind: then there is a recognizer to find it.
+func lists(a psstore.Applied, kind canon.Kind) bool {
+	return a.Policy != nil && slices.Contains(a.Policy.Kinds, kind)
 }
 
 var acme = func() tenant.ID {
@@ -162,6 +169,8 @@ func code(t *testing.T, err error) string {
 	return r.Code
 }
 
+var emailAddress = regexp.MustCompile(`[A-Za-z0-9._-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+`)
+
 var tokenInText = regexp.MustCompile(`<[A-Z]+_[0-9]+>`)
 
 // issued protects values, each in a text of its own, and gives the session and the token of each.
@@ -177,8 +186,8 @@ func issued(t *testing.T, g *psgateway.Gateway, values ...string) (*psgateway.Se
 	return s, tokens
 }
 
-// words is a recognizer of version 2 that finds some words, as persons or as addresses, calls every candidate a
-// name, and remembers what it was sent.
+// words is a recognizer of version 2 that finds some words, as persons or as addresses, and every e-mail address,
+// which it has verified; it calls every candidate a name, and remembers what it was sent.
 type words struct {
 	*httptest.Server
 	mu     sync.Mutex
@@ -215,7 +224,7 @@ func theCatalogue(digest string) map[string]any {
 			"max_total_chars": 20000, "max_candidates": 4096}}
 }
 
-func recognizing(t *testing.T, find map[string]string) *words {
+func recognizing(t testing.TB, find map[string]string) *words {
 	t.Helper()
 	w := &words{find: find, digest: "sha256:" + strings.Repeat("a", 64)}
 	w.Server = httptest.NewServer(http.HandlerFunc(w.serve))
@@ -254,12 +263,20 @@ func (w *words) serve(rw http.ResponseWriter, r *http.Request) {
 	results := []any{}
 	for i, text := range in.Texts {
 		type found struct {
-			Start int              `json:"start"`
-			End   int              `json:"end"`
-			Kind  string           `json:"kind"`
-			Parts []map[string]any `json:"parts,omitempty"`
+			Start     int              `json:"start"`
+			End       int              `json:"end"`
+			Kind      string           `json:"kind"`
+			Canonical string           `json:"canonical,omitempty"`
+			Parts     []map[string]any `json:"parts,omitempty"`
 		}
 		findings := []found{}
+		if slices.Contains(in.Kinds, "email") {
+			for _, at := range emailAddress.FindAllStringIndex(text, -1) {
+				start := utf8.RuneCountInString(text[:at[0]])
+				findings = append(findings, found{Start: start, End: start + utf8.RuneCountInString(text[at[0]:at[1]]),
+					Kind: "email", Canonical: strings.ToLower(text[at[0]:at[1]])})
+			}
+		}
 		for word, kind := range w.find {
 			at := strings.Index(text, word)
 			if at < 0 || !slices.Contains(in.Kinds, kind) {
@@ -293,13 +310,13 @@ func (w *words) serve(rw http.ResponseWriter, r *http.Request) {
 }
 
 // client is one that holds the catalogue, as after a probe.
-func (w *words) client(t *testing.T) *recognizer.Client {
+func (w *words) client(t testing.TB) *recognizer.Client {
 	t.Helper()
 	return connected(t, w.URL)
 }
 
 // connected is a client of the recognizer at an address, its catalogue read.
-func connected(t *testing.T, address string) *recognizer.Client {
+func connected(t testing.TB, address string) *recognizer.Client {
 	t.Helper()
 	u, err := url.Parse(address)
 	if err != nil {
