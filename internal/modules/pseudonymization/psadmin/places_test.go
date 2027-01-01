@@ -151,3 +151,26 @@ func TestProtectWithNoPolicy(t *testing.T) {
 		t.Errorf("%q, asked %+v", out.Texts[0].Text, r.Asked())
 	}
 }
+
+// T-2760: a word learnt in the call is replaced in every text of it, unless it is judged no name where it stands.
+func TestProtectReplacesAWordLearntInTheCall(t *testing.T) {
+	t.Parallel()
+	for _, not := range []bool{false, true} {
+		s, _, r := recognized(t, true, []canon.Kind{"person"})
+		r.Person("Ms Zelda Quor", personal.Part{Text: "Ms", Role: "title"},
+			personal.Part{Text: "Zelda", Role: "given"}, personal.Part{Text: "Quor", Role: "family"})
+		want := "then <NAME_1> left"
+		if not {
+			r.NotAName("Zelda")
+			want = "then Zelda left"
+		}
+		out, err := s.ProtectTexts(caller(), adminapi.ProtectTextsInput{Tenant: aTenant, Body: adminapi.ProtectRequest{
+			Scope: "c", Language: "en", Texts: []adminapi.ProtectText{{Text: "Ms Zelda Quor"}, {Text: "then Zelda left"}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if first, second := out.Texts[0].Text, out.Texts[1].Text; first != "Ms <NAME_1> <SURNAME_2>" || second != want {
+			t.Errorf("no name %v: %q, %q", not, first, second)
+		}
+	}
+}
