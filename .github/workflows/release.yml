@@ -349,7 +349,7 @@ jobs:
           want=$(awk '$1 == "digest" {print $2}' recognizer/model.lock)
           test -n "$want"
           docker run -d --name recognizer --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
-            --memory 600m "${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}" > /dev/null
+            --memory 1000m "${RECOGNIZER_IMAGE}@${RECOGNIZER_DIGEST}" > /dev/null
           got=$(docker exec recognizer python3 -I -c '
           import json, time, urllib.request
           for attempt in range(60):
@@ -358,7 +358,7 @@ jobs:
                   break
               except OSError:
                   time.sleep(1)
-          print(json.load(urllib.request.urlopen("http://127.0.0.1:8090/v1/info", timeout=5))["model"]["digest"])
+          print(json.load(urllib.request.urlopen("http://127.0.0.1:8090/v2/info", timeout=5))["model"]["digest"])
           ') || { docker logs recognizer; exit 1; }
           echo "$got"
           test "$got" = "$want"

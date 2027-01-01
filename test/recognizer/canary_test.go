@@ -4,274 +4,131 @@ package recognizer_test
 
 import (
 	"crypto/rand"
-	"encoding/binary"
-	"errors"
+	"encoding/json"
 	"fmt"
-	"net"
+	"math/big"
 	"net/http"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
-// TestT1890QueueAndTime is T-1890: the surplus of callers is refused at once, a timeout stops a long text, health
-// answers throughout, and a short message is answered before a long text.
-func TestT1890QueueAndTime(t *testing.T) {
-	long := strings.Repeat("La pratica resta aperta in attesa del documento richiesto. ", 260)[:15000]
-	t.Run("a full queue", func(t *testing.T) {
-		c := start(t, startOptions{Env: []string{"RECOGNIZER_QUEUE=1"}})
-		stop := make(chan struct{})
-		slowest := make(chan time.Duration, 1)
-		go func() {
-			var worst time.Duration
-			client := &http.Client{Timeout: 5 * time.Second}
-			for {
-				select {
-				case <-stop:
-					slowest <- worst
-					return
-				case <-time.After(50 * time.Millisecond):
-				}
-				began := time.Now()
-				status, _, _, err := call(client, "GET", "http://"+c.Health+"/healthz", nil, nil)
-				d := time.Since(began)
-				if err != nil || status != 200 {
-					d = time.Hour
-				}
-				worst = max(worst, d)
-			}
-		}()
-		body := requestOf(t, []string{long}, nil)
-		var wg sync.WaitGroup
-		var mu sync.Mutex
-		counts := map[string]int{}
-		for range 10 {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				status, header, out, err := call(http.DefaultClient, "POST", "http://"+c.API+"/v1/analyze", body, nil)
-				mu.Lock()
-				defer mu.Unlock()
-				switch {
-				case err != nil:
-					counts["error "+err.Error()]++
-				case status == 503 && strings.Contains(string(out), `"overloaded"`) && header.Get("Retry-After") == "1":
-					counts["overloaded"]++
-				case status == 200 || status == 504:
-					counts["answered"]++
-				default:
-					counts[fmt.Sprintf("%d %s", status, out)]++
-				}
-			}()
-		}
-		done := make(chan struct{})
-		go func() { wg.Wait(); close(done) }()
-		select {
-		case <-done:
-		case <-time.After(90 * time.Second):
-			t.Fatal("a caller hangs")
-		}
-		close(stop)
-		if d := <-slowest; d > 100*time.Millisecond {
-			t.Errorf("/healthz took %s", d)
-		}
-		if counts["overloaded"] == 0 || counts["answered"] == 0 || counts["overloaded"]+counts["answered"] != 10 {
-			t.Errorf("the answers: %v", counts)
-		}
-	})
-
-	// Peers that send a body a byte at a time hold the places of reading for ten seconds in all, and no longer.
-	t.Run("peers that send a byte at a time", func(t *testing.T) {
-		c := start(t, startOptions{})
-		var wg sync.WaitGroup
-		began := time.Now()
-		for range 32 {
-			conn, err := net.Dial("tcp", c.API)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer conn.Close()
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				if _, err := conn.Write([]byte("POST /v1/analyze HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n")); err != nil {
-					return
-				}
-				for range 1000 {
-					if _, err := conn.Write([]byte(" ")); err != nil {
-						return
-					}
-					_ = conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
-					var b [256]byte
-					var timeout net.Error
-					if _, err := conn.Read(b[:]); err != nil && (!errors.As(err, &timeout) || !timeout.Timeout()) {
-						return // closed
-					}
-				}
-			}()
-		}
-		time.Sleep(time.Second)
-		status, header, body, err := call(http.DefaultClient, "POST", "http://"+c.API+"/v1/analyze", requestOf(t, []string{"Buongiorno"}, nil), nil)
-		if err != nil || status != 503 || !strings.Contains(string(body), `"overloaded"`) || header.Get("Retry-After") != "1" {
-			t.Errorf("one more than are read: %d %v %s", status, err, body)
-		}
-		if status, _, _, err := call(http.DefaultClient, "GET", "http://"+c.Health+"/healthz", nil, nil); err != nil || status != 200 {
-			t.Errorf("/healthz meanwhile: %d %v", status, err)
-		}
-		done := make(chan struct{})
-		go func() { wg.Wait(); close(done) }()
-		select {
-		case <-done:
-		case <-time.After(20 * time.Second):
-			t.Fatal("a slow peer is still read after 20 s")
-		}
-		if d := time.Since(began); d > 15*time.Second {
-			t.Errorf("the slow peers were read for %s", d)
-		}
-		c.analyze(t, "Sono Maria Bianchi")
-	})
-
-	// More silent connections than bodies may be read: both listeners answer, and close them after three seconds.
-	t.Run("silent peers", func(t *testing.T) {
-		c := start(t, startOptions{})
-		for _, u := range []string{c.Health, c.API} {
-			for range 100 {
-				conn, err := net.Dial("tcp", u)
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer conn.Close()
-			}
-		}
-		time.Sleep(200 * time.Millisecond)
-		for _, u := range []string{c.Health + "/healthz", c.API + "/v1/info"} {
-			if status, _, body, err := call(http.DefaultClient, "GET", "http://"+u, nil, nil); err != nil || status != 200 {
-				t.Errorf("%s with silent peers: %d %v %s", u, status, err, body)
-			}
-		}
-	})
-
-	t.Run("timeout_ms and a short message", func(t *testing.T) {
-		c := start(t, startOptions{})
-		status, _, body, err := call(http.DefaultClient, "POST", "http://"+c.API+"/v1/analyze", requestOf(t, []string{long}, map[string]any{"timeout_ms": 1}), nil)
-		if err != nil || status != 504 || !strings.Contains(string(body), `"timeout"`) {
-			t.Errorf("timeout_ms 1: %d %v %s", status, err, body)
-		}
-		var longDone time.Time
-		var longStatus int
-		done := make(chan struct{})
-		longBody := requestOf(t, []string{long}, nil)
-		go func() {
-			defer close(done)
-			longStatus, _, _, _ = call(http.DefaultClient, "POST", "http://"+c.API+"/v1/analyze", longBody, nil)
-			longDone = time.Now()
-		}()
-		time.Sleep(100 * time.Millisecond)
-		c.analyze(t, "Sono Maria Bianchi")
-		shortDone := time.Now()
-		<-done
-		if longStatus != 200 || !shortDone.Before(longDone) {
-			t.Errorf("the long text: %d, done %s after the short message", longStatus, longDone.Sub(shortDone))
-		}
-	})
-}
-
-// letters returns n random lower-case letters.
-func letters(t *testing.T, n int) string {
+func random(t *testing.T, n int, alphabet string) string {
 	t.Helper()
 	b := make([]byte, n)
-	if _, err := rand.Read(b); err != nil {
-		t.Fatal(err)
-	}
 	for i := range b {
-		b[i] = 'a' + b[i]%26
+		at, err := rand.Int(rand.Reader, big.NewInt(int64(len(alphabet))))
+		if err != nil {
+			t.Fatal(err)
+		}
+		b[i] = alphabet[at.Int64()]
 	}
 	return string(b)
 }
 
-// canaries are six invented values made at run time, and every word of them longer than four letters.
-func canaries(t *testing.T) (values, search []string) {
+const (
+	lower = "abcdefghijklmnopqrstuvwxyz"
+	upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	digit = "0123456789"
+)
+
+// luhn is the check digit that makes digits a card number.
+func luhn(digits string) string {
+	sum := 0
+	for i := range len(digits) {
+		d := int(digits[len(digits)-1-i] - '0')
+		if i%2 == 0 {
+			d = d*2%10 + d*2/10
+		}
+		sum += d
+	}
+	return strconv.Itoa((10 - sum%10) % 10)
+}
+
+// ibanOf is an Italian account number with right check digits.
+func ibanOf(t *testing.T) string {
+	bban := random(t, 1, upper) + random(t, 22, digit)
+	var n strings.Builder
+	for _, r := range bban + "IT00" {
+		if unicode.IsLetter(r) {
+			fmt.Fprint(&n, int(r-'A')+10)
+		} else {
+			n.WriteRune(r)
+		}
+	}
+	value, _ := new(big.Int).SetString(n.String(), 10)
+	return fmt.Sprintf("IT%02d%s", 98-new(big.Int).Mod(value, big.NewInt(97)).Int64(), bban)
+}
+
+type canary struct {
+	values []string // one of every kind, made at run time
+	name   string   // the person, whose words are candidates
+	search []string // what must appear nowhere
+}
+
+func canaries(t *testing.T) canary {
 	t.Helper()
-	title := func(s string) string { return strings.ToUpper(s[:1]) + s[1:] }
-	var n [8]byte
-	if _, err := rand.Read(n[:]); err != nil {
-		t.Fatal(err)
+	word := func(n int) string { return random(t, 1, upper) + random(t, n-1, lower) }
+	card := "4" + random(t, 14, digit)
+	name := word(9) + " " + word(11)
+	c := canary{name: name, values: []string{
+		name,
+		"via " + word(10) + " " + random(t, 2, "123456789"),
+		word(10),
+		random(t, 8, lower) + "@" + random(t, 8, lower) + ".example",
+		"+39 395 " + random(t, 7, digit),
+		card + luhn(card),
+		ibanOf(t),
+		random(t, 1, "12") + random(t, 1, "012345678") + "/0" + random(t, 1, "123456789") + "/19" + random(t, 2, digit),
+		word(12) + " S.r.l.",
+		"user_" + random(t, 10, lower),
+		random(t, 8, lower) + random(t, 8, digit),
+		"10." + random(t, 2, "123456789") + "." + random(t, 2, "123456789") + "." + random(t, 2, "123456789"),
+		"https://" + random(t, 10, lower) + ".example/" + random(t, 8, lower),
+		"45." + random(t, 6, digit) + ", 9." + random(t, 6, digit),
+		random(t, 2, upper) + random(t, 3, digit) + random(t, 2, upper),
+		random(t, 2, upper) + random(t, 7, digit),
+		random(t, 6, upper) + "85T10" + random(t, 1, upper) + random(t, 3, digit) + random(t, 1, upper),
+		random(t, 11, digit),
+		"C" + random(t, 1, upper) + random(t, 5, digit) + random(t, 2, upper),
+	}}
+	if len(c.values) != len(allKinds) {
+		t.Fatal("not a value of every kind")
 	}
-	number := binary.BigEndian.Uint64(n[:])
-	values = []string{
-		title(letters(t, 9)), title(letters(t, 11)),
-		"via " + title(letters(t, 10)) + " " + fmt.Sprint(number%90+10),
-		letters(t, 8) + "@" + letters(t, 8) + ".example",
-		"+39 395 " + fmt.Sprintf("%07d", number%10_000_000),
-		letters(t, 16),
-	}
-	for _, v := range values {
-		search = append(search, v)
-		for _, w := range strings.FieldsFunc(v, func(r rune) bool { return r == ' ' || r == '@' || r == '.' || r == '+' }) {
-			if len(w) > 4 {
-				search = append(search, w)
+	for _, v := range c.values {
+		c.search = append(c.search, v)
+		for _, w := range strings.FieldsFunc(v, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+			// The words that the values share with any text are not secrets of this one.
+			if len(w) > 4 && w != "https" && w != "example" {
+				c.search = append(c.search, w)
 			}
 		}
 	}
-	return values, search
+	return c
 }
 
-// TestT1891Canary is T-1891: values planted in valid and in refused requests appear in no answer, header or line
-// of the log, and the container writes no file and has no volume.
-func TestT1891Canary(t *testing.T) {
-	values, search := canaries(t)
-	text := "Sono " + values[0] + " " + values[1] + ", " + values[2] + ", " + values[3] + ", " + values[4] + " " + values[5]
-	c := start(t, startOptions{})
-	var seen strings.Builder
-	keep := func(status int, header http.Header, body []byte) { fmt.Fprintln(&seen, status, header, string(body)) }
-	// The answers of valid requests hold positions only.
-	for _, texts := range [][]string{{text}, {text, strings.Repeat(text+". ", 40)}} {
-		status, header, body, err := call(http.DefaultClient, "POST", "http://"+c.API+"/v1/analyze", requestOf(t, texts, nil), nil)
-		if err != nil || status != 200 {
-			t.Fatalf("a valid request: %d %v", status, err)
-		}
-		keep(status, header, body)
-	}
-	for _, b := range badRequests(text) {
-		keep(c.send(t, b))
-	}
-	marker := values[5]
-	good := requestOf(t, []string{text}, nil)
-	for _, r := range []struct {
-		method, address, path string
-		headers               map[string]string
-	}{
-		{"GET", c.API, "/v1/" + marker, nil},
-		{"GET", c.API, "/v1/info?name=" + url.QueryEscape(text), nil},
-		{"POST", c.API, "/v1/analyze?q=" + marker, nil},
-		{"POST", c.API, "/v1/analyze", map[string]string{"X-Pandokos-Request-Id": marker + " " + values[0]}},
-		{"POST", c.API, "/v1/analyze", map[string]string{"X-Pandokos-Request-Id": strings.Repeat(marker, 20)}},
-		{"POST", c.API, "/v1/analyze", map[string]string{"Content-Type": "application/" + marker}},
-		{"POST", c.API, "/v1/analyze", map[string]string{"X-Other": text, "User-Agent": text}},
-		{strings.ToUpper(marker), c.API, "/v1/analyze", nil},
-		{"GET", c.Health, "/" + marker, nil},
-	} {
-		var body []byte
-		if r.method == "POST" {
-			body = good
-		}
-		status, header, out, err := call(http.DefaultClient, r.method, "http://"+r.address+r.path, body, r.headers)
-		if err == nil {
-			keep(status, header, out)
-		}
-	}
-	// Without a version on the request line.
-	fmt.Fprintln(&seen, string(c.raw(t, "GET /v1/info?q="+marker+"\r\n\r\n")), string(c.raw(t, "GET /"+marker+"\r\n\r\n")))
-	// A request cut before its end.
-	b := bad{name: "cut", method: "POST", path: "/v1/analyze", body: []byte(`{"texts":["` + text), noLength: true}
-	keep(c.send(t, b))
+func (c canary) text() string {
+	return "Sono " + strings.Join(c.values, "; poi ") + "."
+}
+
+// candidates points at the two words of the planted name.
+func (c canary) candidates() []candidate {
+	first, second, _ := strings.Cut(c.name, " ")
+	return []candidate{{5, 5 + len(first), "known"}, {6 + len(first), 6 + len(first) + len(second), "similar"}}
+}
+
+// quiet fails when the container wrote a file, has a mount, or a planted value is in the headers or in its log.
+func (c *container) quiet(t *testing.T, headers string, search []string) {
+	t.Helper()
 	time.Sleep(time.Second)
 	c.running(t)
-	testutil.AssertAbsent(t, "the answers", seen.String(), search...)
+	testutil.AssertAbsent(t, "the headers", headers, search...)
 	testutil.AssertAbsent(t, "the log of the container", c.log(t), search...)
 	if diff := strings.TrimSpace(mustDocker(t, "diff", c.ID)); diff != "" {
 		t.Errorf("the container changed files:\n%s", diff)
@@ -279,4 +136,183 @@ func TestT1891Canary(t *testing.T) {
 	if m := strings.TrimSpace(mustDocker(t, "inspect", "-f", "{{len .Mounts}}", c.ID)); m != "0" {
 		t.Errorf("%s mounts", m)
 	}
+}
+
+// TestT2730CanaryValid is T-2730: values of every kind in texts and candidates of valid requests appear in no header
+// and no line of the log, and the container writes no file.
+func TestT2730CanaryValid(t *testing.T) {
+	planted := canaries(t)
+	c := start(t, startOptions{})
+	var headers strings.Builder
+	every := c.info(t).kindsOf("IT")
+	for _, more := range []fields{
+		italian(fields{"candidates": [][]candidate{planted.candidates()}}),
+		{"country": "IT"},
+		{"country": "IT", "language": "en", "timeout_ms": 1},
+	} {
+		body := marshal(t, request([]string{planted.text()}, every, more))
+		status, header, _, err := call(http.DefaultClient, http.MethodPost, "http://"+c.API+"/v2/analyze", body,
+			map[string]string{"X-Pandokos-Request-Id": "canary-1"})
+		if err != nil || (status != 200 && status != 504) {
+			t.Fatalf("a valid request: %d %v", status, err)
+		}
+		fmt.Fprintln(&headers, header)
+	}
+	c.quiet(t, headers.String(), planted.search)
+}
+
+// TestT2731CanaryInvalid is T-2731: values in invalid requests come back nowhere, but a name of the allowed form.
+func TestT2731CanaryInvalid(t *testing.T) {
+	planted := canaries(t)
+	text, marker := planted.text(), planted.values[9]
+	c := start(t, startOptions{})
+	var headers, answers strings.Builder
+	send := func(method, address, path string, body []byte, h map[string]string) []byte {
+		status, header, out, err := call(http.DefaultClient, method, "http://"+address+path, body, h)
+		if err != nil {
+			return nil
+		}
+		fmt.Fprintln(&headers, status, header)
+		return out
+	}
+	post := func(body []byte, h map[string]string) {
+		answers.Write(send(http.MethodPost, c.API, "/v2/analyze", body, h))
+	}
+
+	first, _, _ := strings.Cut(planted.name, " ")
+	for _, change := range []fields{
+		{"kinds": nil}, {"kinds": text}, {"kinds": []string{first, first}}, {"kinds": []string{planted.name}},
+		{"language": planted.name}, {"language": nil}, {"country": planted.name}, {"timeout_ms": text}, {text: 1},
+		{"texts": text}, {"texts": []any{text, 1}}, {"candidates": text}, {"candidates": []any{[]any{fields{text: 1}}}},
+		{"candidates": [][]fields{{{"start": 0, "end": 4, "mark": marker}}}},
+		{"candidates": [][]fields{{{"start": 9999, "end": 10000, "mark": "known"}}}},
+		{"language": nil, "candidates": [][]candidate{planted.candidates()}},
+	} {
+		body := fields{"texts": []string{text}, "kinds": []string{"person"}}
+		for k, v := range change {
+			body[k] = v
+		}
+		post(marshal(t, body), nil)
+	}
+	good := marshal(t, request([]string{text}, []string{"person"}, nil))
+	quoted := string(marshal(t, text))
+	for _, body := range []string{quoted, "[" + quoted + "]", `{"texts":[` + quoted, `{"texts":[` + quoted + `],"texts":[],"kinds":[]}`,
+		`{"texts":[` + quoted + `],"kinds":[],"timeout_ms":NaN}`, `{"texts":["` + marker + `\ud800"],"kinds":[]}`,
+		`{"texts":["` + marker + "\xff" + `"],"kinds":[]}`} {
+		post([]byte(body), nil)
+	}
+	post(marshal(t, request([]string{strings.Repeat(text+" ", 2000)}, []string{"person"}, nil)), nil)
+	similar := fields{"candidates": [][]candidate{planted.candidates()}}
+	post(marshal(t, request([]string{text}, []string{"person"}, similar)), nil)
+	for _, more := range []fields{{"language": "zz"}, {"country": "ZZ"}, nil} {
+		post(marshal(t, request([]string{text}, []string{"person", "tax_code"}, more)), nil)
+	}
+	// An unknown kind of the allowed form comes back, in the answer alone.
+	kind := "k" + random(t, 12, lower)
+	out := send(http.MethodPost, c.API, "/v2/analyze", marshal(t, request([]string{text}, []string{kind}, nil)), nil)
+	var r reply
+	if err := json.Unmarshal(out, &r); err != nil || r.Error == nil || r.Error.Value != kind {
+		t.Errorf("an unknown kind: %.200s", out)
+	}
+	answers.WriteString(strings.ReplaceAll(string(out), kind, ""))
+
+	for _, x := range []struct {
+		method, address, path string
+		headers               map[string]string
+	}{
+		{"GET", c.API, "/v2/" + marker, nil},
+		{"GET", c.API, "/v2/info?name=" + url.QueryEscape(text), nil},
+		{"POST", c.API, "/v2/analyze?q=" + marker, nil},
+		{"POST", c.API, "/v2/analyze", map[string]string{"X-Pandokos-Request-Id": marker + " " + first}},
+		{"POST", c.API, "/v2/analyze", map[string]string{"X-Pandokos-Request-Id": strings.Repeat(marker, 20)}},
+		{"POST", c.API, "/v2/analyze", map[string]string{"Content-Type": "application/" + marker}},
+		{"POST", c.API, "/v2/analyze", map[string]string{"X-Other": text, "User-Agent": text}},
+		{strings.ToUpper(marker), c.API, "/v2/analyze", nil},
+		{"GET", c.Health, "/" + marker, nil},
+	} {
+		var body []byte
+		if x.method == http.MethodPost {
+			body = good
+		}
+		out := send(x.method, x.address, x.path, body, x.headers)
+		if x.headers["X-Other"] == "" { // that one is a valid request: its answer has canonical forms
+			answers.Write(out)
+		}
+	}
+	// Without a version on the request line, and a request cut before its end.
+	answers.WriteString(c.raw(t, "GET /v2/info?q="+marker+"\r\n\r\n"))
+	answers.WriteString(c.raw(t, "GET /"+marker+"\r\n\r\n"))
+	answers.WriteString(c.raw(t, "POST /v2/analyze HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 100000\r\n\r\n{\"texts\":[\""+marker))
+
+	search := slices.Clone(planted.search)
+	testutil.AssertAbsent(t, "the answers", answers.String(), search...)
+	c.quiet(t, headers.String(), append(search, kind))
+}
+
+// TestT2744CanaryLoad is T-2744: after the texts of 200 values of the measures have been analyzed, the log holds no
+// word of any of them. A failure says how many, never which: the texts are measure files.
+func TestT2744CanaryLoad(t *testing.T) {
+	c := start(t, startOptions{})
+	c.ask(t, []string{"ok"}, []string{"person"}, italian())
+	// What the log says by itself.
+	own := spoken(c.log(t))
+	sent, words := 0, []string{}
+	for _, pair := range pairs {
+		language, country, _ := strings.Cut(pair, "-")
+		var batch []string
+		picked := 0
+		for i, row := range texts(t, pair+"-measure.jsonl") {
+			if i%20 != 0 || picked >= 34 {
+				continue
+			}
+			for _, e := range row.Entities {
+				if len(e.Value) < 6 || picked >= 34 {
+					continue
+				}
+				picked++
+				if !slices.Contains(batch, row.Text) {
+					batch = append(batch, row.Text)
+				}
+				for _, w := range strings.FieldsFunc(e.Value, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+					if len(w) > 4 && !strings.Contains(own, strings.ToLower(w)) {
+						words = append(words, strings.ToLower(w))
+					}
+				}
+			}
+		}
+		sent += picked
+		c.findings(t, batch, measuredKinds[:7], language, country)
+	}
+	time.Sleep(time.Second)
+	c.running(t)
+	if sent < 200 {
+		t.Fatalf("%d values sampled, want 200", sent)
+	}
+	log, held := spoken(c.log(t)), 0
+	for _, w := range words {
+		if strings.Contains(log, w) {
+			held++
+		}
+	}
+	if held != 0 {
+		t.Errorf("the log holds %d words of the values", held)
+	}
+}
+
+// spoken is the log without its times and durations, in lower case.
+func spoken(log string) string {
+	var out strings.Builder
+	for _, line := range strings.Split(log, "\n") {
+		var m map[string]any
+		if json.Unmarshal([]byte(line), &m) != nil {
+			out.WriteString(line + "\n")
+			continue
+		}
+		delete(m, "time")
+		delete(m, "duration_ms")
+		delete(m, "queue_ms")
+		b, _ := json.Marshal(m)
+		out.Write(append(b, '\n'))
+	}
+	return strings.ToLower(out.String())
 }

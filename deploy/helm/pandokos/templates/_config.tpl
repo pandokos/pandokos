@@ -92,7 +92,7 @@ start with them.
 {{- range $key, $_ := dig "pseudonymization" "recognizer" (dict) .Values.config -}}
 {{- if eq $key "address" -}}
 {{- fail "config.pseudonymization.recognizer.address is set by the chart: use recognizer.enabled" -}}
-{{- else if and (eq $.Values.topology "split") (not (has $key (list "model_digest" "request_timeout"))) -}}
+{{- else if and (eq $.Values.topology "split") (not (has $key (list "digest" "request_timeout"))) -}}
 {{- fail (printf "config.pseudonymization.recognizer.%s cannot be set with recognizer.enabled and topology split: the worker pods have no address" $key) -}}
 {{- end -}}
 {{- end -}}
@@ -160,7 +160,7 @@ the job. Returns the YAML of the file.
 {{- $file := mergeOverwrite (dict) $derived (deepCopy $v.config) $managed -}}
 {{- if and $v.recognizer.enabled (eq $v.topology "split") -}}
 {{- with dig "pseudonymization" "recognizer" (dict) $file -}}
-{{- $_ := unset . "model_digest" -}}
+{{- $_ := unset . "digest" -}}
 {{- $_ := unset . "request_timeout" -}}
 {{- end -}}
 {{- end -}}

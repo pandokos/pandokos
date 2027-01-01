@@ -1,6 +1,6 @@
-//go:build recognizer2
+//go:build recognizer
 
-package recognizer2_test
+package recognizer_test
 
 import (
 	"errors"

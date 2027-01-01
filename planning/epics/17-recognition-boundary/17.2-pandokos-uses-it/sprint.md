@@ -14,7 +14,7 @@ design: accepted 2027-01-01
 - Decided already and not reopened here: the accepted [recognition design](../../../proposals/recognition-design.md)
   ("step n" below), [ADR 0113](../../../../docs/adr/0113-the-recognizer-finds-and-pandokos-replaces.md),
   [ADR 0114](../../../../docs/adr/0114-kinds-their-levels-language-and-country.md),
-  [contract version 2](../../../../docs/reference/recognizer-contract-v2.md) and what
+  [contract version 2](../../../../docs/reference/recognizer-contract.md) and what
   [sprint 17.1](../17.1-the-new-recognizer/sprint.md) built (its §11 and §13).
 - Decided by the maintainer for this sprint: PSN-12 is amended here (1,000 MB; 100 ms at the 95th percentile for a
   chat message of 85 characters; the time of 1,500 characters published with no bar). The new image takes the place

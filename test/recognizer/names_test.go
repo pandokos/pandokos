@@ -1,6 +1,6 @@
-//go:build recognizer2
+//go:build recognizer
 
-package recognizer2_test
+package recognizer_test
 
 import (
 	"encoding/json"
@@ -14,7 +14,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/pandokos/pandokos/test/recognizer2/score"
+	"github.com/pandokos/pandokos/test/recognizer/score"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
@@ -74,10 +74,10 @@ func languageOf(pair string) string {
 	return language
 }
 
-// floorsOf reads one section of test/recognizer2/floors.json: nothing while there is none.
+// floorsOf reads one section of test/recognizer/floors.json: nothing while there is none.
 func floorsOf(t *testing.T, section string) map[string]map[string]float64 {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "test", "recognizer2", "floors.json"))
+	b, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "test", "recognizer", "floors.json"))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -152,7 +152,7 @@ func holding[T any](rows []score.Row, want func(int) []T) ([]score.Row, [][]T) {
 // them.
 func particles(t *testing.T) []string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "recognizer2", "modules", "international", "names.toml"))
+	b, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "recognizer", "modules", "international", "names.toml"))
 	if err != nil {
 		t.Fatal(err)
 	}

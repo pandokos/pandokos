@@ -704,130 +704,9 @@ jobs:
           output-format: table
 
   recognizer:
-    # The second image (sprint 16.1): built for both platforms, its unit tests, the tests against it, SBOM and
-    # scan. The model is built on the runner's platform and the packages are chosen for each target, so nothing
-    # is emulated.
-    #
-    # The tests against the image take more than 50 minutes one after the other, so they run in three groups. The
-    # group image runs whatever the other two do not name: a new test is never left out.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - group: image
-            select: -skip
-            tests: '^TestT189[5678]'
-          - group: coverage
-            select: -run
-            tests: '^TestT189[568]'
-          - group: long-texts
-            select: -run
-            tests: '^TestT1897'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: .go-version
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        with:
-          driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
-      # The other jobs use the race detector, under which this limit of time is wider.
-      - name: Time of the rules on long texts
-        if: matrix.group == 'image'
-        run: go test -count=1 -run '^TestLongTexts$' ./internal/modules/pseudonymization/rules/
-      # The stage test runs on the runner's platform and imports the packages of the target: amd64 only.
-      - name: Unit tests of the recognizer
-        if: matrix.group == 'image'
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: recognizer/Dockerfile
-          target: test
-          platforms: linux/amd64
-          push: false
-          provenance: false
-          sbom: false
-          cache-from: type=gha,scope=recognizer
-      # mode=max keeps the stages between too: the model is downloaded once for each cache.
-      - name: Build both platforms
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: recognizer/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: false
-          provenance: false
-          sbom: false
-          cache-from: type=gha,scope=recognizer
-          cache-to: ${{ matrix.group == 'image' && 'type=gha,scope=recognizer,mode=max' || '' }}
-      - name: Load the amd64 image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: recognizer/Dockerfile
-          platforms: linux/amd64
-          load: true
-          tags: pandokos-recognizer:ci
-          provenance: false
-          sbom: false
-          cache-from: type=gha,scope=recognizer
-      - name: Build the Pandokos image beside it
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          platforms: linux/amd64
-          load: true
-          tags: pandokos:ci
-          provenance: false
-          sbom: false
-          build-args: |
-            VERSION=ci
-            COMMIT=${{ github.sha }}
-      - name: Tests against the image
-        run: go test -tags recognizer -count=1 -v -timeout 45m "$SELECT" "$TESTS" ./test/recognizer/
-        env:
-          SELECT: ${{ matrix.select }}
-          TESTS: ${{ matrix.tests }}
-          PANDOKOS_TEST_IMAGE: pandokos:ci
-          PANDOKOS_TEST_RECOGNIZER_IMAGE: pandokos-recognizer:ci
-      - name: Compose tests of the recognizer
-        if: matrix.group == 'image'
-        run: go test -tags compose -count=1 -timeout 15m -run '^TestRecognizer' ./test/compose/
-        env:
-          PANDOKOS_TEST_IMAGE: pandokos:ci
-          PANDOKOS_TEST_RECOGNIZER_IMAGE: pandokos-recognizer:ci
-      - name: Measurements of the run
-        if: always()
-        run: |
-          if [ -f local/recognizer/report.md ]; then cat local/recognizer/report.md | tee -a "$GITHUB_STEP_SUMMARY"; fi
-          if [ -f local/recognizer/report.json ]; then cat local/recognizer/report.json; fi
-      - name: SBOM
-        if: matrix.group == 'image'
-        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
-        with:
-          image: pandokos-recognizer:ci
-          format: spdx-json
-          output-file: sbom-recognizer.spdx.json
-          artifact-name: sbom-recognizer-ci.spdx.json
-          upload-artifact: true
-          upload-release-assets: false
-      - name: Scan
-        if: matrix.group == 'image'
-        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
-        with:
-          image: pandokos-recognizer:ci
-          fail-build: true
-          severity-cutoff: high
-          only-fixed: true
-          output-format: table
-
-  recognizer2:
-    # The recognizer that speaks contract version 2, beside the one Pandokos uses: built for amd64 alone, its unit
-    # tests, the tests against it, SBOM and scan. Nothing is published.
+    # The second image: built for both platforms, its unit tests, the tests against it, SBOM and scan. The model is
+    # built on the runner's platform and the packages are chosen for each target, so nothing is emulated: the image
+    # for arm64 is built and not run.
     #
     # The measures run in a group of their own, with every CPU of the runner: on 4 CPUs the measure by kind took about
     # 18 minutes, the verdicts 7 and the parts of names 4. The group image runs whatever the group measure does not
@@ -859,66 +738,96 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: recognizer2/Dockerfile
+          file: recognizer/Dockerfile
           target: test
           platforms: linux/amd64
           push: false
           provenance: false
           sbom: false
-          cache-from: type=gha,scope=recognizer2
+          cache-from: type=gha,scope=recognizer
       # mode=max keeps the stages between too: the model is downloaded once for each cache.
+      - name: Build the image for arm64
+        if: matrix.group == 'image'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: recognizer/Dockerfile
+          platforms: linux/arm64
+          push: false
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=recognizer
       - name: Build the image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: recognizer2/Dockerfile
+          file: recognizer/Dockerfile
           platforms: linux/amd64
           load: true
-          tags: pandokos-recognizer:next-ci
+          tags: pandokos-recognizer:ci
           provenance: false
           sbom: false
-          cache-from: type=gha,scope=recognizer2
-          cache-to: ${{ matrix.group == 'image' && 'type=gha,scope=recognizer2,mode=max' || '' }}
+          cache-from: type=gha,scope=recognizer
+          cache-to: ${{ matrix.group == 'image' && 'type=gha,scope=recognizer,mode=max' || '' }}
       # The texts hold invented secrets: they are written outside the repository and never exported to the cache.
       - name: Make the texts of the measures
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: recognizer2/Dockerfile
+          file: recognizer/Dockerfile
           target: texts
           platforms: linux/amd64
           outputs: type=local,dest=${{ runner.temp }}/pandokos-texts
           provenance: false
           sbom: false
-          cache-from: type=gha,scope=recognizer2
+          cache-from: type=gha,scope=recognizer
+      - name: Build the Pandokos image beside it
+        if: matrix.group == 'image'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: pandokos:ci
+          provenance: false
+          sbom: false
+          build-args: |
+            VERSION=ci
+            COMMIT=${{ github.sha }}
       # Times are written in the report and not asserted: the machine of the CI is shared.
       - name: Tests against the image
-        run: go test -tags recognizer2 -count=1 -v -timeout 80m "$SELECT" "$TESTS" ./test/recognizer2/...
+        run: go test -tags recognizer -count=1 -v -timeout 80m "$SELECT" "$TESTS" ./test/recognizer/...
         env:
           SELECT: ${{ matrix.select }}
           TESTS: ${{ matrix.tests }}
-          PANDOKOS_TEST_RECOGNIZER2_IMAGE: pandokos-recognizer:next-ci
+          PANDOKOS_TEST_RECOGNIZER_IMAGE: pandokos-recognizer:ci
           PANDOKOS_TEST_TEXTS: ${{ runner.temp }}/pandokos-texts
+      - name: Compose tests of the recognizer
+        if: matrix.group == 'image'
+        run: go test -tags compose -count=1 -timeout 15m -run '^TestRecognizer' ./test/compose/
+        env:
+          PANDOKOS_TEST_IMAGE: pandokos:ci
+          PANDOKOS_TEST_RECOGNIZER_IMAGE: pandokos-recognizer:ci
       - name: Measurements of the run
         if: always()
         run: |
-          if [ -f local/recognizer2/report.md ]; then cat local/recognizer2/report.md | tee -a "$GITHUB_STEP_SUMMARY"; fi
-          if [ -f local/recognizer2/report.json ]; then cat local/recognizer2/report.json; fi
+          if [ -f local/recognizer/report.md ]; then cat local/recognizer/report.md | tee -a "$GITHUB_STEP_SUMMARY"; fi
+          if [ -f local/recognizer/report.json ]; then cat local/recognizer/report.json; fi
       - name: SBOM
         if: matrix.group == 'image'
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
-          image: pandokos-recognizer:next-ci
+          image: pandokos-recognizer:ci
           format: spdx-json
-          output-file: sbom-recognizer2.spdx.json
-          artifact-name: sbom-recognizer2-ci.spdx.json
+          output-file: sbom-recognizer.spdx.json
+          artifact-name: sbom-recognizer-ci.spdx.json
           upload-artifact: true
           upload-release-assets: false
       - name: Scan
         if: matrix.group == 'image'
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
-          image: pandokos-recognizer:next-ci
+          image: pandokos-recognizer:ci
           fail-build: true
           severity-cutoff: high
           only-fixed: true

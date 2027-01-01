@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/pandokos/pandokos/test/recognizer2/score"
+	"github.com/pandokos/pandokos/test/recognizer/score"
 )
 
 // Six texts written by hand, with invented people and codes that cannot exist, and the findings of an answer.
