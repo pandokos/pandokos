@@ -1,6 +1,7 @@
 package detect
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
@@ -37,7 +38,26 @@ func Protect(p Finder, state *scope.State, texts []scope.Text, spans Spans, scan
 	}
 	fresh := &scope.State{Options: state.Options}
 	fresh.Apply(scope.Plan{Entries: out.Plan.Entries})
-	return protect(p, state, texts, spans, scanned, known.With(fresh.Known()))
+	again, err := protect(p, state, texts, spans, scanned, known.With(fresh.Known()))
+	if err != nil {
+		return Protected{}, err
+	}
+	// To the second search every value of the call is a known one. The report is of what found each first, and what
+	// only the second search found, such as a word learnt in the call, counts as known.
+	stages := maps.Clone(out.Report.Stages)
+	if more := sum(again.Report.Stages) - sum(stages); more > 0 {
+		stages[stageKnown] += more
+	}
+	again.Report.Stages, again.Report.Allowed = stages, out.Report.Allowed
+	return again, nil
+}
+
+// sum adds up the findings of the stages.
+func sum(stages map[string]int) (n int) {
+	for _, count := range stages {
+		n += count
+	}
+	return n
 }
 
 // protect is Protect for the values that are known, in one pass.
