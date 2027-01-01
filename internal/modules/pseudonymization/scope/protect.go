@@ -146,18 +146,19 @@ func (c *protecting) run(view string, run []Found, out []jsontext.Replacement) (
 // does not have whole and that is made only of words it has takes those.
 func (c *protecting) name(f Found) ([]Ref, error) {
 	mode := c.s.Options.Restore
-	said := f.Written
+	said := shownAs(mode, f.Written)
 	if mode == canon.Normalized && f.Canonical != "" && len(f.Canonical) <= maxValue {
-		said = f.Canonical
+		said = shownAs(mode, f.Canonical)
 	}
 	word := func(w string) identity {
-		return identity{kind: canon.Name, asWritten: mode == canon.Exact, key: canon.Key(canon.Name, mode, w)}
+		key, given := keyOf(mode, true, "", canon.NFC(w))
+		return identity{kind: canon.Name, asWritten: !given, key: key}
 	}
 	id := word(said)
 	if ref, ok := c.find(id); ok {
 		return []Ref{ref}, nil
 	}
-	if words := canon.Words(said); len(words) > 1 {
+	if words := strings.Fields(said); len(words) > 1 {
 		var refs []Ref
 		for _, w := range words {
 			if ref, ok := c.find(word(w)); ok {
@@ -172,7 +173,7 @@ func (c *protecting) name(f Found) ([]Ref, error) {
 	if f.Family {
 		role = Family
 	}
-	ref, err := c.add(id, NewEntry{Role: role, Shown: canon.Shown(canon.Name, mode, said)})
+	ref, err := c.add(id, NewEntry{Role: role, Shown: said})
 	if err != nil {
 		return nil, err
 	}
@@ -180,32 +181,34 @@ func (c *protecting) name(f Found) ([]Ref, error) {
 }
 
 // Whole reports whether these name words, in this order, are every word of a declared name of an active person.
-func (s *State) Whole(_ []Ref) bool { return false }
+func (s *State) Whole(words []Ref) bool { return len(s.declarers(words)) > 0 }
 
-// personNamed gives the number of the one active person who declared these words as a name: two words in either
-// order, one word or three and more as declared.
+// personNamed gives the number of the one active person who declared these words as a name.
 func (s *State) personNamed(words []Ref) (int, bool) {
+	people := s.declarers(words)
+	if len(people) != 1 {
+		return 0, false
+	}
+	for id := range people {
+		return s.people[id].number, true
+	}
+	return 0, false
+}
+
+// declarers are the active people who declared these words as a name: two words in either order, one word or three
+// and more as declared.
+func (s *State) declarers(words []Ref) map[string]bool {
 	sigs := []string{signature(words)}
 	if len(words) == 2 {
 		sigs = append(sigs, signature([]Ref{words[1], words[0]}))
 	}
-	one := ""
+	people := map[string]bool{}
 	for _, sig := range sigs {
-		people := s.forms[sig]
-		if len(people) > 1 {
-			return 0, false
-		}
-		for id := range people {
-			if one != "" && one != id {
-				return 0, false
-			}
-			one = id
+		for id := range s.forms[sig] {
+			people[id] = true
 		}
 	}
-	if one == "" {
-		return 0, false
-	}
-	return s.people[one].number, true
+	return people
 }
 
 func signature(words []Ref) string {
@@ -242,7 +245,7 @@ func (c *protecting) value(f Found, out []jsontext.Replacement) ([]jsontext.Repl
 	ref, ok := c.stands(id, signed || canonical != "" && !given, written, canonical)
 	if !ok {
 		var err error
-		if ref, err = c.add(id, NewEntry{Shown: canon.Shown(f.Kind, mode, written)}); err != nil {
+		if ref, err = c.add(id, NewEntry{Shown: shownAs(mode, written)}); err != nil {
 			return nil, err
 		}
 	}
@@ -300,6 +303,15 @@ func (c *protecting) typed(view string, f Found, protected bool, out []jsontext.
 	}
 	c.use(ref)
 	return append(out, jsontext.Replacement{Start: f.Start, End: f.End, With: c.token(ref)}), nil
+}
+
+// shownAs is the text to restore: the writing with each run of white space as one space, and in a scope that keeps
+// the writing, the writing.
+func shownAs(m canon.Mode, written string) string {
+	if m == canon.Exact {
+		return written
+	}
+	return strings.Join(strings.Fields(written), " ")
 }
 
 // stored reports whether the scope holds every one of these.

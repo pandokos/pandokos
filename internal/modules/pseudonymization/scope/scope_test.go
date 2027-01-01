@@ -122,13 +122,17 @@ func TestPeople(t *testing.T) {
 		t.Errorf("unknown: %v", rep.Unknown)
 	}
 	// Declaring the same again changes nothing.
-	plan, _, err := b.s.Register([]scope.Person{{ID: "c1", Names: []scope.Name{{Text: "Mario Rossi"}}}})
+	plan, _, err := b.s.Register([]scope.Person{{ID: "c1", Names: []scope.Name{{Given: "Mario", Family: "Rossi"}}}})
 	if err != nil || len(plan.Entries)+len(plan.People)+len(plan.Deleted.Entries)+len(plan.Deleted.People) != 0 {
 		t.Errorf("a repeated registration: %v, %d entries, %d people", err, len(plan.Entries), len(plan.People))
 	}
 
 	// Three words only as declared.
-	rosa := b.declare("c2", "Rosa Maria Costa")
+	three, err := b.declareV07("c2", [][]string{{"Rosa", "Maria", "Costa"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rosa := three.People[0].Number
 	if got := b.say("Rosa Maria Costa"); !strings.HasPrefix(got, fmt.Sprintf("<PERSON_%d:", rosa)) {
 		t.Errorf("three words as declared: %v", reToken.FindAllString(got, -1))
 	}

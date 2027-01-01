@@ -816,7 +816,7 @@ func TestKeyOfIdentitySurvivesTheSeal(t *testing.T) {
 	s := b.store()
 	tid := b.tenant("keys")
 	p := scope.Person{ID: "p1", Others: []scope.Value{{Label: "BADGE", Text: "ab  12"}}, Emails: []string{"a  b@example.test"},
-		Names: []scope.Name{{Text: "\u0131zqx \u03c2qz"}}}
+		Names: []scope.Name{{Given: "\u0131zqx", Family: "\u03c2qz"}}}
 	first, err := register(b.ctx, s, tid, "contact-1", p)
 	if err != nil {
 		t.Fatal(err)
@@ -918,7 +918,7 @@ func TestWorker(t *testing.T) {
 	tid, other := b.tenant("worker"), b.tenant("stays")
 	first, last := word(), word()
 	for _, id := range []tenant.ID{tid, other} {
-		if _, err := register(b.ctx, s, id, "contact-1", scope.Person{ID: "p1", Names: []scope.Name{{Text: first + " " + last}},
+		if _, err := register(b.ctx, s, id, "contact-1", scope.Person{ID: "p1", Names: []scope.Name{{Given: first, Family: last}},
 			Phones: []string{"333 000 0000"}, Emails: []string{"nobody@example.test"}}); err != nil {
 			t.Fatal(err)
 		}
