@@ -403,10 +403,10 @@ func (f *finding) tokens(near func(string) bool) {
 
 // claimAll gives the bytes to what the stages found, and says how many values the allow list left and how many
 // known words were left as no names. A finding that contains another takes it whole, but for a known value that is
-// no name word, which the recognizer takes nothing from. Of two that overlap, the earlier keeps its span and what is
-// left of the other is a part: the known values that are no name words come first, the longest first, then the
-// expressions, the terms, the recognized and the known name words. judged says that a known name word is no name
-// where it stands.
+// no name word, which the recognizer takes only with a canonical form of its kind. Of two that overlap, the earlier
+// keeps its span and what is left of the other is a part: the known values that are no name words come first, the
+// longest first, then the expressions, the terms, the recognized and the known name words. judged says that a known
+// name word is no name where it stands.
 func (f *finding) claimAll(matches []piece, scanned hits, recognized []piece,
 	judged func(piece) bool) (allowed, ordinaryLeft int) {
 	// Of two known values of one span, one stays.
@@ -436,6 +436,21 @@ func (f *finding) claimAll(matches []piece, scanned hits, recognized []piece,
 	for _, list := range [][]piece{values, names} {
 		slices.SortStableFunc(list, func(a, b piece) int { return cmp.Compare(b.end-b.start, a.end-a.start) })
 	}
+	// A known value gives way to what says more of its place: a finding of its kind with a canonical form, which the
+	// scope knows the value by, and, when it is a given one, a term of its label, which is stored as the policy has it.
+	more := map[piece]occurrences{} // by kind and label
+	for _, p := range slices.Concat(scanned.terms, recognized) {
+		if p.given || p.canonical != "" {
+			of := piece{kind: p.kind, label: p.label}
+			more[of] = append(more[of], [2]int{p.start, p.end})
+		}
+	}
+	for _, places := range more {
+		places.index()
+	}
+	values = slices.DeleteFunc(values, func(v piece) bool {
+		return (v.given || v.kind != scope.KindOther) && more[piece{kind: v.kind, label: v.label}].inside(v.start, v.end)
+	})
 	lists := [][]piece{slices.Clone(values), scanned.custom, scanned.terms, recognized, names}
 	var words []piece
 	if len(scanned.allowed) > 0 {
@@ -444,24 +459,6 @@ func (f *finding) claimAll(matches []piece, scanned hits, recognized []piece,
 	outermost(lists)
 	// A known value is taken by a longer value, an expression, a term or a known word, never by what was recognized.
 	inner := innerSpans([][]piece{values, lists[1], lists[2], lists[4]})
-	// A known value that is also what was found, whatever signs it was found with around it, takes the canonical form
-	// given for it, so that its writings are one, and when it is a given value, which its signs do not change, the
-	// writing found: a value learnt in this call is stored as the text has it, signs and all.
-	found := map[piece]piece{}
-	for _, p := range lists[3] {
-		text, sign := f.text[p.start:p.end], func(r rune) bool { return !matters(p.kind)(r) }
-		bare := piece{start: p.end - len(strings.TrimLeftFunc(text, sign)),
-			end: p.start + len(strings.TrimRightFunc(text, sign)), kind: p.kind}
-		found[bare], found[piece{start: p.start, end: p.end, kind: p.kind}] = p, p
-	}
-	for i, v := range values {
-		if p, ok := found[piece{start: v.start, end: v.end, kind: v.kind}]; ok {
-			values[i].canonical = p.canonical
-			if v.given {
-				values[i].written = f.text[p.start:p.end]
-			}
-		}
-	}
 	lists[0] = slices.DeleteFunc(values, func(p piece) bool { return inner[[2]int{p.start, p.end}] })
 	var permitted []value
 	if len(scanned.allowed) > 0 {

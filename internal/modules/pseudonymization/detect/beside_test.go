@@ -92,8 +92,9 @@ func TestBesideAnything(t *testing.T) {
 			v := holding(value{kind: x.kind, label: x.label, key: x.key})
 			written := x.written
 			if exact {
-				v = holding(value{kind: x.kind, label: x.label, key: written})
-				v.state.Options.Restore = canon.Exact
+				v = newVault()
+				v.state.Options.Restore = canon.Exact // before the value is held, which is compared as the scope says
+				v.hold(value{kind: x.kind, label: x.label, key: written})
 			}
 			random := rand.New(rand.NewPCG(1, uint64(i)))
 			pick := func() string {

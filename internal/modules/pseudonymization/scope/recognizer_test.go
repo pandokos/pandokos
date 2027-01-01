@@ -84,8 +84,9 @@ func TestCanonicalForm(t *testing.T) {
 	}
 }
 
-// TestKnownAsWritten: a value kept under its canonical form is still looked for as it was first written, and erased
-// when it is named that way.
+// TestKnownAsWritten: a value kept under its canonical form is looked for as it was first written, and by that alone:
+// its canonical form would be found beside signs or digits that it does not restore. It is erased when it is named as
+// it was written.
 func TestKnownAsWritten(t *testing.T) {
 	b := newBox(t, scope.Options{})
 	b.found("012 345 678", scope.Found{Start: 0, End: 11, Kind: scope.KindPhone, Canonical: "+990012345678"})
@@ -93,8 +94,7 @@ func TestKnownAsWritten(t *testing.T) {
 	for _, v := range b.s.Known().Values {
 		keys = append(keys, v.Key)
 	}
-	slices.Sort(keys)
-	if !slices.Equal(keys, []string{"012345678", "990012345678"}) {
+	if !slices.Equal(keys, []string{"012345678"}) {
 		t.Errorf("%d keys are looked for, or other ones", len(keys))
 	}
 	expect(t, "found without the canonical form", b.found("012-345-678",

@@ -108,14 +108,20 @@ func (s *State) Similar(word string) (number int, ok bool) {
 	if s.slips == nil {
 		s.slips = &slipIndex{}
 		for ref, e := range s.entries {
-			if ref.Kind == KindName {
-				s.slips.add(e.key, ref.Number)
+			if ref.Kind != KindName {
+				continue
 			}
+			// A word taken for another counts as that one; a link to a word the scope no longer has is no link.
+			number := ref.Number
+			if s.entries[Ref{Kind: KindName, Number: e.aliasOf}] != nil {
+				number = e.aliasOf
+			}
+			s.slips.add(e.key, number)
 		}
 	}
 	found := s.slips.near(key)
-	// A link to a word the scope no longer has is no link.
-	if len(found) != 1 || s.entries[Ref{Kind: KindName, Number: s.TakenFor(found[0])}] != nil {
+	// It is the word itself that is one slip away, not only one taken for it.
+	if len(found) != 1 || !oneSlip(key, s.entries[Ref{Kind: KindName, Number: found[0]}].key) {
 		return 0, false
 	}
 	return found[0], true

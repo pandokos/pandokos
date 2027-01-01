@@ -299,7 +299,7 @@ type Known struct {
 	Names  []string // the keys of the name words
 }
 
-// KnownValue is one stored value that is looked for, under one of its keys. AsWritten says that every character of
+// KnownValue is one stored value that is looked for, by the key of its text. AsWritten says that every character of
 // the key counts.
 type KnownValue struct {
 	Ref       Ref
@@ -328,9 +328,9 @@ func (s *State) Known() Known {
 		case ref.Kind == KindName:
 			k.Names = append(k.Names, e.key)
 		case !e.part:
-			for _, key := range e.keys() {
-				k.Values = append(k.Values, KnownValue{Ref: ref, Key: key, AsNumber: e.asNumber, AsWritten: e.asWritten})
-			}
+			// By what was written alone: a canonical form that says more than the writing would be found where the writing
+			// does not restore it.
+			k.Values = append(k.Values, KnownValue{Ref: ref, Key: cmp.Or(e.second, e.key), AsNumber: e.asNumber, AsWritten: e.asWritten})
 		}
 	}
 	slices.SortStableFunc(k.Values, func(a, b KnownValue) int { return compareRefs(a.Ref, b.Ref) })
@@ -553,6 +553,7 @@ func (s *State) add(p Plan) {
 	for _, n := range p.Cleared {
 		if e := s.entries[Ref{Kind: KindName, Number: n}]; e != nil {
 			e.aliasOf = 0
+			s.slips = nil
 		}
 	}
 	for _, c := range p.Roles {
