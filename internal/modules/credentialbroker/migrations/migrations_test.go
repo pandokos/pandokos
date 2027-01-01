@@ -52,8 +52,8 @@ func TestMigration0028(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(withProbe) != 57 || withProbe[56].Name != "probe" {
-		t.Errorf("with the probe the list has %d migrations, want 57 ending with the probe", len(withProbe))
+	if len(withProbe) != 58 || withProbe[57].Name != "probe" {
+		t.Errorf("with the probe the list has %d migrations, want 58 ending with the probe", len(withProbe))
 	}
 
 	sum, err := os.ReadFile("migrations.sum")

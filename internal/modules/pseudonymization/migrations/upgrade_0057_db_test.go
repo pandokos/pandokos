@@ -2,17 +2,15 @@ package migrations_test
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgconn"
-
 	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/kernel/module"
+	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/store/migrate"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/test/dbtest"
@@ -166,20 +164,22 @@ func (a *at56) apply() error {
 	return err
 }
 
-// stops applies 0057 where it must stop and change nothing, and returns the error.
-func (a *at56) stops(tenants int) *pgconn.PgError {
+// stops applies 0057 where it must stop and change nothing, and returns the detail of the error.
+func (a *at56) stops(tenants int) string {
 	a.t.Helper()
 	catalogue, rows := a.catalogue(), a.rows()
-	var pe *pgconn.PgError
-	if err := a.apply(); !errors.As(err, &pe) {
-		a.t.Fatalf("0057 did not stop: %v", err)
+	err := a.apply()
+	if err == nil {
+		a.t.Fatal("0057 did not stop")
 	}
 	want := fmt.Sprintf("v1.0.0 does not read the pseudonymization data of release 0.x: %d tenant(s) hold some", tenants)
-	if pe.Code != "55000" || pe.ConstraintName != "pseudonymization_of_0x" || pe.Message != want {
-		a.t.Errorf("stopped with %s, constraint %q: %s", pe.Code, pe.ConstraintName, pe.Message)
+	code, constraint, message := store.SQLState(err), store.ErrorConstraint(err), store.ErrorMessage(err)
+	if code != "55000" || constraint != "pseudonymization_of_0x" || message != want {
+		a.t.Errorf("stopped with %s, constraint %q: %s", code, constraint, message)
 	}
-	if !strings.Contains(pe.Hint, "restore the backup") || !strings.Contains(pe.Hint, `docs/operations/upgrade.md, "Pseudonymization data of 0.x"`) {
-		a.t.Errorf("the hint: %s", pe.Hint)
+	detail, hint := store.DetailAndHint(err)
+	if !strings.Contains(hint, "restore the backup") || !strings.Contains(hint, `docs/operations/upgrade.md, "Pseudonymization data of 0.x"`) {
+		a.t.Errorf("the hint: %s", hint)
 	}
 	if v := a.version(); v != "56" {
 		a.t.Errorf("the schema is at %s after a stop", v)
@@ -190,7 +190,7 @@ func (a *at56) stops(tenants int) *pgconn.PgError {
 	if got := a.rows(); got != rows {
 		a.t.Errorf("a stop changed rows:\n%s\nwere\n%s", got, rows)
 	}
-	return pe
+	return detail
 }
 
 // TestUpgrade0057 is T-2822: release 1.0 reads no pseudonymization data of release 0.x, so 0057 stops, changing
@@ -240,7 +240,7 @@ func TestUpgrade0057(t *testing.T) {
 		if got := plain(changed(after, before)); !slices.Equal(got, plain(slices.Clone(gone[2:4]))) {
 			t.Errorf("new or changed:\n%s", strings.Join(got, "\n"))
 		}
-		for _, tbl := range []string{"pseudonymization_policy", "pseudonymization_entry"} {
+		for _, tbl := range []string{"tenant", "pseudonymization_policy", "pseudonymization_entry"} {
 			if !slices.Contains(after, "security "+tbl+" true true") {
 				t.Errorf("row security of %s is not forced", tbl)
 			}
@@ -248,10 +248,7 @@ func TestUpgrade0057(t *testing.T) {
 
 		tid := a.tenant("up57-empty")
 		scope := a.scope(tid)
-		violates := func(err error) bool {
-			var pe *pgconn.PgError
-			return errors.As(err, &pe) && pe.Code == "23514"
-		}
+		violates := func(err error) bool { return store.SQLState(err) == "23514" }
 		for i, k := range policyKinds {
 			if err := a.policy(tid, fmt.Sprintf("p%d", i), []string{k}); err != nil {
 				t.Errorf("a policy with the kind %s: %v", k, err)
@@ -323,9 +320,9 @@ func TestUpgrade0057(t *testing.T) {
 			tid := a.tenant("up57-data")
 			a.tenant("up57-without")
 			with.seed(a, tid)
-			pe := a.stops(1)
-			if want := "tenant up57-data (" + tid.String() + "): " + with.items; pe.Detail != want {
-				t.Errorf("the detail is %q, want %q", pe.Detail, want)
+			detail := a.stops(1)
+			if want := "tenant up57-data (" + tid.String() + "): " + with.items; detail != want {
+				t.Errorf("the detail is %q, want %q", detail, want)
 			}
 		})
 	}
@@ -361,7 +358,7 @@ func TestUpgrade0057(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		lines := strings.Split(a.stops(21).Detail, "\n")
+		lines := strings.Split(a.stops(21), "\n")
 		if len(lines) != 20 || !strings.HasPrefix(lines[0], "tenant up57-00 (") || !strings.HasPrefix(lines[19], "tenant up57-19 (") {
 			t.Errorf("%d lines:\n%s", len(lines), strings.Join(lines, "\n"))
 		}

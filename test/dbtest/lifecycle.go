@@ -110,10 +110,10 @@ func (d *Database) populatePolicies(tb testing.TB, tid tenant.ID, sfx, bound str
 	}
 	id := tid.String()
 	sealed := `INSERT INTO pandokos.pseudonymization_policy (tenant_id, name, is_default, kinds, terms, key_version, sealed)
-		VALUES ($1::uuid, 'pop-' || $2, true, '{email,name}', 1, 1, decode(repeat('00', 61), 'hex'))`
+		VALUES ($1::uuid, 'pop-' || $2, true, '{email,person}', 1, 1, decode(repeat('00', 61), 'hex'))`
 	if !withSecrets {
 		sealed = `INSERT INTO pandokos.pseudonymization_policy (tenant_id, name, is_default, kinds)
-		VALUES ($1::uuid, 'pop-' || $2, true, '{email,name}')`
+		VALUES ($1::uuid, 'pop-' || $2, true, '{email,person}')`
 	}
 	d.superExec(tb, "populate: default policy", sealed, id, sfx)
 	second := d.seedScalar(tb, "populate: second policy", `INSERT INTO pandokos.pseudonymization_policy (tenant_id, name, kinds)

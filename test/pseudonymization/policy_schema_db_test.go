@@ -27,8 +27,8 @@ var policyGrants = map[string]map[string]struct {
 }{
 	"pseudonymization_policy": {
 		"gateway": {table: "S"},
-		"admin": {table: "SID", update: "allowed analyse content_lost description exempt_models is_default key_version kinds labels " +
-			"ordinary_words patterns scope_required sealed terms unreadable updated_at version"},
+		"admin": {table: "SID", update: "allowed analyse content_lost description exempt_models is_default key_version kinds " +
+			"patterns scope_required sealed terms unreadable updated_at version"},
 		"worker": {table: "SD", hidden: "sealed"},
 	},
 	"pseudonymization_binding": {
@@ -60,7 +60,7 @@ func seedPolicies(t testing.TB, d *dbtest.Database, name string) seededPolicies 
 		return id
 	}
 	s.main = one(`INSERT INTO pandokos.pseudonymization_policy (tenant_id, name, is_default, kinds, terms, key_version, sealed)
-		VALUES ($1::uuid, 'main', true, '{email,name}', 1, 1, decode(repeat('00', 61), 'hex')) RETURNING id::text`, s.tid)
+		VALUES ($1::uuid, 'main', true, '{email,person}', 1, 1, decode(repeat('00', 61), 'hex')) RETURNING id::text`, s.tid)
 	s.bound = one(`INSERT INTO pandokos.pseudonymization_policy (tenant_id, name, kinds)
 		VALUES ($1::uuid, 'second', '{email}') RETURNING id::text`, s.tid)
 	one(`INSERT INTO pandokos.pseudonymization_binding (tenant_id, service_account_id, policy_id)
@@ -134,8 +134,6 @@ func TestPolicySchema(t *testing.T) {
 		{"pseudonymization_policy_description_length", set + `description = repeat('a', 501)` + where, main},
 		{"pseudonymization_policy_kinds_valid", set + `kinds = '{email,other}'` + where, main},
 		{"pseudonymization_policy_kinds_valid", set + `kinds = '{text}'` + where, main},
-		{"pseudonymization_policy_ordinary_valid", set + `ordinary_words = 'never'` + where, main},
-		{"pseudonymization_policy_labels_valid", set + `labels = 'fr'` + where, main},
 		{"pseudonymization_policy_unreadable_valid", set + `unreadable = 'analyse'` + where, main},
 		{"pseudonymization_policy_models_count", set + `exempt_models = array_fill('p/m'::text, ARRAY[51])` + where, main},
 		{"pseudonymization_policy_counts", set + `patterns = 21` + where, main},
@@ -179,7 +177,7 @@ func TestPolicySchema(t *testing.T) {
 	for _, sql := range []string{
 		`description = repeat('a', 500)`, `exempt_models = array_fill('p/m'::text, ARRAY[50])`, `patterns = 20, terms = 2000, allowed = 200`,
 		`sealed = decode(repeat('00', 30), 'hex')`, `sealed = decode(repeat('00', 786432), 'hex')`,
-		`kinds = '{email,phone,tax_code,iban,card,vat,name,address}'`, `version = version + 1`,
+		`kinds = '{email,phone,tax_code,bank_account,card,vat,person,address}'`, `version = version + 1`,
 		`sealed = NULL, key_version = NULL, content_lost = true`,
 	} {
 		tx, err := super.Begin(ctx)

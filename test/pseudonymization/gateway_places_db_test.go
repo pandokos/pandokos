@@ -53,11 +53,16 @@ func (g *gw) twice(t testing.TB, a account, path string, body any, header http.H
 }
 
 // T-2770: the two headers of a model call are read, refused when they are not what they say or given twice, and
-// never forwarded, also where no policy applies. A stored policy of an earlier release refuses the call, and nothing
-// is written.
+// never forwarded, also where no policy applies. A stored policy with a kind that the recognizer does not list refuses
+// the call, and nothing is written.
 func TestGatewayLanguageAndCountry(t *testing.T) {
 	t.Parallel()
 	g := newGateway(t)
+	// A gateway that reads a catalogue without one of the kinds.
+	unlisted := personal.DefaultCatalogue()
+	delete(unlisted.Kinds, "vehicle")
+	g.rec.Catalogue(unlisted)
+	g.proc = g.start(t)
 	a, plain := g.bound(t, withNames()), g.account(t)
 	paths := []string{chatPath, respPath, embPath, msgPath, countPath}
 	notForwarded := func(t *testing.T) {
@@ -102,11 +107,11 @@ func TestGatewayLanguageAndCountry(t *testing.T) {
 	}
 
 	old := g.bound(t, obj{"kinds": []string{"email"}, "scope_required": false, "description": "old"})
-	g.super(t, `UPDATE pandokos.pseudonymization_policy SET kinds = '{name}' WHERE description = 'old'`)
+	g.super(t, `UPDATE pandokos.pseudonymization_policy SET kinds = '{vehicle}' WHERE description = 'old'`)
 	written := rows(t, g.d, g.tid)
 	for _, path := range paths {
 		before := g.up.count()
-		g.unavailable(t, path+" under a policy of an earlier release",
+		g.unavailable(t, path+" under a policy with a kind that is not listed",
 			g.call(t, old, path, bodyFor(path, "Zelmira "+address(1), false), scopeHeader, "old-policy"), before)
 	}
 	for table, n := range rows(t, g.d, g.tid) {

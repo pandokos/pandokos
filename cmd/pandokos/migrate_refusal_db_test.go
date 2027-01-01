@@ -10,8 +10,8 @@ import (
 	"github.com/pandokos/pandokos/test/instance"
 )
 
-// TestMigratePrintsARefusal is T-2111 and T-2823: what migrate prints when the check before the removal of v0.4 or
-// the stop on pseudonymization data of 0.x refuses, and what the upgrade commands print.
+// TestMigratePrintsARefusal is T-2111: what migrate prints when the check before the removal of v0.4 refuses, and
+// what the upgrade commands print.
 func TestMigratePrintsARefusal(t *testing.T) {
 	t.Parallel()
 
@@ -38,37 +38,6 @@ func TestMigratePrintsARefusal(t *testing.T) {
 			"run \"pandokos upgrade complete\", then migrate.\n"
 		if !strings.Contains(errs, want) {
 			t.Errorf("migrate does not print the items indented and the hint:\n%s\nwant it to hold %q", errs, want)
-		}
-	})
-
-	t.Run("pseudonymization data of 0.x", func(t *testing.T) {
-		t.Parallel()
-		tree := instance.Build(t)
-		d := dbtest.New(t)
-		d.MigrateTo(t, 56)
-		id := d.SeedOrganizationTenant(t, dbtest.NewOrganization(t, d), "holds-a-policy")
-		if _, err := d.Super(t).Exec(t.Context(), `INSERT INTO pandokos.pseudonymization_policy (tenant_id, name, kinds)
-			VALUES ($1::uuid, 'standard', '{name}')`, id.String()); err != nil {
-			t.Fatal(err)
-		}
-		before := ledgerRows(t, d)
-		code, out, errs := tree.Run(t, d.Env(t), "migrate")
-		if code != 1 {
-			t.Fatalf("exit %d, want 1\n%s%s", code, out, errs)
-		}
-		if got := ledgerRows(t, d); got != before {
-			t.Errorf("the ledger has %d rows, want %d: nothing is applied", got, before)
-		}
-		for _, want := range []string{
-			"v1.0.0 does not read the pseudonymization data of release 0.x: 1 tenant(s) hold some",
-			"\n  tenant holds-a-policy (" + id.String() + "): 1 policies, 0 stored values\nhint: This step changed nothing",
-		} {
-			if !strings.Contains(errs, want) {
-				t.Errorf("migrate does not print %q:\n%s", want, errs)
-			}
-		}
-		if strings.Contains(errs, "standard") {
-			t.Errorf("the stop names a policy:\n%s", errs)
 		}
 	})
 

@@ -11169,7 +11169,7 @@ components:
         name: {type: string}
         description: {type: string}
         default: {type: boolean}
-        kinds: {type: array, items: {type: string}, description: 'A policy written before release 1.0 may hold name or iban.'}
+        kinds: {type: array, items: {$ref: '#/components/schemas/PseudonymizationPolicyKind'}}
         usable: {type: boolean, description: 'Whether the installation can apply the policy now.'}
         unusable_reason: {type: string, description: 'Why it cannot: recognizer_not_configured, recognizer_unavailable, kind_unknown, country_required or label_reserved.'}
         unreadable: {$ref: '#/components/schemas/PseudonymizationUnreadable'}

@@ -14,7 +14,7 @@ import (
 
 const appliedPolicy = `-- name: AppliedPolicy :one
 SELECT (b.service_account_id IS NOT NULL)::boolean AS bound, coalesce(b.exempt, false)::boolean AS exempt,
-       s.language, s.country, p.tenant_id, p.id, p.name, p.description, p.is_default, p.kinds, p.ordinary_words, p.labels, p.unreadable, p.exempt_models, p.patterns, p.terms, p.allowed, p.key_version, p.sealed, p.content_lost, p.version, p.created_at, p.updated_at, p."analyse", p.scope_required
+       s.language, s.country, p.tenant_id, p.id, p.name, p.description, p.is_default, p.kinds, p.unreadable, p.exempt_models, p.patterns, p.terms, p.allowed, p.key_version, p.sealed, p.content_lost, p.version, p.created_at, p.updated_at, p."analyse", p.scope_required
   FROM (SELECT $1::uuid AS account) a
   LEFT JOIN pandokos.pseudonymization_binding b ON b.service_account_id = a.account
   LEFT JOIN pandokos.pseudonymization_policy p
@@ -33,8 +33,6 @@ type AppliedPolicyRow struct {
 	Description   *string
 	IsDefault     *bool
 	Kinds         []string
-	OrdinaryWords *string
-	Labels        *string
 	Unreadable    *string
 	ExemptModels  []string
 	Patterns      *int32
@@ -66,8 +64,6 @@ func (q *Queries) AppliedPolicy(ctx context.Context, account pgtype.UUID) (Appli
 		&i.Description,
 		&i.IsDefault,
 		&i.Kinds,
-		&i.OrdinaryWords,
-		&i.Labels,
 		&i.Unreadable,
 		&i.ExemptModels,
 		&i.Patterns,
@@ -132,7 +128,7 @@ func (q *Queries) GetBinding(ctx context.Context, account pgtype.UUID) (GetBindi
 
 const getPolicy = `-- name: GetPolicy :one
 
-SELECT p.tenant_id, p.id, p.name, p.description, p.is_default, p.kinds, p.ordinary_words, p.labels, p.unreadable, p.exempt_models, p.patterns, p.terms, p.allowed, p.key_version, p.sealed, p.content_lost, p.version, p.created_at, p.updated_at, p."analyse", p.scope_required,
+SELECT p.tenant_id, p.id, p.name, p.description, p.is_default, p.kinds, p.unreadable, p.exempt_models, p.patterns, p.terms, p.allowed, p.key_version, p.sealed, p.content_lost, p.version, p.created_at, p.updated_at, p."analyse", p.scope_required,
        (SELECT count(*) FROM pandokos.pseudonymization_binding b WHERE b.policy_id = p.id)::integer AS bound_accounts
   FROM pandokos.pseudonymization_policy p WHERE p.name = $1::text
 `
@@ -153,8 +149,6 @@ func (q *Queries) GetPolicy(ctx context.Context, name string) (GetPolicyRow, err
 		&i.PandokosPseudonymizationPolicy.Description,
 		&i.PandokosPseudonymizationPolicy.IsDefault,
 		&i.PandokosPseudonymizationPolicy.Kinds,
-		&i.PandokosPseudonymizationPolicy.OrdinaryWords,
-		&i.PandokosPseudonymizationPolicy.Labels,
 		&i.PandokosPseudonymizationPolicy.Unreadable,
 		&i.PandokosPseudonymizationPolicy.ExemptModels,
 		&i.PandokosPseudonymizationPolicy.Patterns,
