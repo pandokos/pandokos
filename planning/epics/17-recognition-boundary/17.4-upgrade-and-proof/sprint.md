@@ -569,7 +569,8 @@ Run on a shared virtual machine that is not the reference server, during the spr
 - `test/upgrade` with the binary of v0.7, `test/pseudonymization` and `test/isolation`: passed.
 - The commands of §5.5 with the binary of v0.7 (part 0).
 - On the recognizer's image built with the corrections: T-2734, T-2736, T-2738, T-2774 to T-2776, T-2802 to T-2804
-  passed. Two cases of T-2743 (all the characters, all the texts) took more than the 30 s of the default and failed.
+  passed. Two cases of T-2743 (all the characters, all the texts) took more than the 30 s of the default while other tests had the processors;
+  run alone they pass, in 23 s.
 
 TODO-DRILL
 
@@ -587,9 +588,10 @@ Not run:
 ### The review
 
 Three reviewers that wrote none of the code, each with one part, and a second reader:
-[threat-model-review-2027-01.md](../../../../docs/architecture/threat-model-review-2027-01.md). Fourteen findings, F-128 to F-141:
-one high and four medium, corrected; nine low, which are limits or sentences that were wrong, now stated in the documents.
-No report shows a separate reader for the corrections made after the second reader. What the assessment of December 2026
+[threat-model-review-2027-01.md](../../../../docs/architecture/threat-model-review-2027-01.md). Fifteen findings, F-128 to F-142:
+one high and four medium, corrected; ten low, which are limits or sentences that were wrong, now stated in the documents.
+The corrections of the recognizer, made after the second reader, were read and attacked by the reviewer who had found the
+defects; the last change of migration `0057` was not read by a separate reader of that review. What the assessment of December 2026
 said of this module was read again: nothing is open again. Identity and sessions stay not assessed.
 
 ### Open
