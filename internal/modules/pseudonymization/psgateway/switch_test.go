@@ -504,3 +504,20 @@ func TestNamesOfParticipants(t *testing.T) {
 	refused(t, marked, "marked", c,
 		psgateway.Refusal{Code: "content_not_protectable", Reason: "identifier", Member: "messages[].name"})
 }
+
+// A language or a country of the tenant that the recognizer does not list is refused before it is asked, as it would
+// not be for the answers of another recognizer.
+func TestTheTenantsPlaceUnlisted(t *testing.T) {
+	for reason, place := range map[string][2]string{"language": {"zz", "IT"}, "country": {"it", "ZZ"}} {
+		w := asking(t, []string{"email"})
+		w.store.applied.Language, w.store.applied.Country = place[0], place[1]
+		refused(t, w, reason, call("s1", "hello"), psgateway.Refusal{Code: "protection_unavailable", Reason: reason})
+		if n := len(w.recognizer.Asked()); n != 0 {
+			t.Errorf("%s: %d questions", reason, n)
+		}
+		// A value that the call gives instead is the one asked.
+		c := call("s1", "hello")
+		c.Language, c.Country = "fr", "FR"
+		begin(t, w.Gateway, c)
+	}
+}

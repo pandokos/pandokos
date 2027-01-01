@@ -202,3 +202,20 @@ func TestProtectLongTexts(t *testing.T) {
 		t.Errorf("%d questions, then %d: %v", asked, len(r.Asked()), err)
 	}
 }
+
+// A language or a country of the tenant that the recognizer does not list is refused before it is asked.
+func TestProtectTheTenantsPlaceUnlisted(t *testing.T) {
+	t.Parallel()
+	for name, place := range map[string][2]string{"language": {"zz", "IT"}, "country": {"it", "ZZ"}} {
+		s, f, r := recognized(t, true, []canon.Kind{"email"})
+		f.applied.Language, f.applied.Country = place[0], place[1]
+		_, err := protecting(s, "", "", "a text")
+		refusedWith(t, name, err, 409, adminapi.ProblemCodePolicyUnusable)
+		if n := len(r.Asked()); n != 0 || f.writes != 0 {
+			t.Errorf("%s: %d questions, %d writes", name, n, f.writes)
+		}
+		if _, err := protecting(s, "fr", "FR", "a text"); err != nil {
+			t.Errorf("%s: a value of the request is refused: %v", name, err)
+		}
+	}
+}
