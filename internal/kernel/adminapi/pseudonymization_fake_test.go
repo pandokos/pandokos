@@ -56,6 +56,10 @@ func (f *fake) GetPseudonymizationSettings(_ context.Context, in adminapi.GetPse
 	f.rec("getPseudonymizationSettings", in)
 	return &adminapi.PseudonymizationSettings{}, nil
 }
+func (f *fake) GetPseudonymizationKinds(_ context.Context, in adminapi.GetPseudonymizationKindsInput) (*adminapi.PseudonymizationCatalogue, error) {
+	f.rec("getPseudonymizationKinds", in)
+	return &adminapi.PseudonymizationCatalogue{}, nil
+}
 func (f *fake) UpdatePseudonymizationSettings(_ context.Context, in adminapi.UpdatePseudonymizationSettingsInput) (*adminapi.PseudonymizationSettings, error) {
 	f.rec("updatePseudonymizationSettings", in)
 	return &adminapi.PseudonymizationSettings{}, nil

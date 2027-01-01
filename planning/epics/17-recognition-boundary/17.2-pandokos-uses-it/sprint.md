@@ -3,7 +3,7 @@ id: SPRINT-17.2
 title: Pandokos uses it
 epic: EPIC-17
 release: v1.0
-status: in-progress
+status: done
 design: accepted 2027-01-01
 ---
 
@@ -868,3 +868,130 @@ the maintainer at the end of the epic, and each can still be changed in 17.4.
    The answer measured is: what a rule verified, and not what the model alone says.
 7. **A word learnt during a call** is a known word with no verdict yet: the second question of §5.6.
 
+
+## 12. As built
+
+Written on 2027-01-01. Pandokos speaks contract version 2 and holds no list, rule or format that finds personal data.
+
+### Count
+
+From the merge of 17.1 (`52ec07fc`) to the end of this sprint: 479 files changed, 15,153 lines added and 207,872 deleted, documents and planning included. By path:
+
+| Path | Before | After, or the change |
+|---|---|---|
+| `recognizer/` | 25 files, 62,812 lines (v0.7) | the recognizer of 17.1 under its name: 64 files; +3,683, −59,667 against v0.7 |
+| `…/pseudonymization/names/` | 12 files, 130,026 lines | gone |
+| `…/pseudonymization/pattern/` | 17 files, 2,133 lines | gone |
+| `…/pseudonymization/rules/` | 19 files, 1,609 lines | gone (1,249 lines deleted; the rest moved) |
+| `…/pseudonymization/role/` | 3 files, 253 lines | gone |
+| `…/pseudonymization/recognizer/` | client of version 1 | +1,489, −836 |
+| `…/pseudonymization/detect/` | | +1,558, −1,839 |
+| `…/pseudonymization/scope/` | | +371, −452 |
+| `…/pseudonymization/canon/` | | +55, −24 |
+| `test/recognizer/` | | +3,585, −3,013 |
+| `test/`, all | | +4,615, −5,372 |
+
+In `experiments/`, `golden.py`, `kinds/known/equal.go` and `presidio/b/gofind.go` are deleted, as §4 says. The scripts
+there that read the lists of names are kept: they need the tag `v0.7.0`, as their README says.
+
+### What differs from the design, and why
+
+The corrections dated in the text above say each in its place.
+
+| Where | Built | Why |
+|---|---|---|
+| §5.2, §5.6 | The question that looks for values has no candidate; a second, with no kinds, judges the known words, those learnt in the call included, where no finding touches them | With the candidates in the first question, every word learnt made it a question never asked, and the memory did not serve a call made again |
+| §5.2 | A candidate goes in every part that holds it whole; a person and another kind that overlap at a cut become the other kind | Found while building |
+| §5.5 | A known value keeps its own span and the rest of the finding around it is replaced | The first text discarded the finding and left the rest in clear |
+| §5.8 | The names of tools and of their members are not read; M-5 is withdrawn | v0.7 did not read them either: the design was wrong about what v0.7 did |
+| §5.8 | The name of a participant is asked about, and a person there refuses | An undeclared name would have reached the provider, where v0.7 refused |
+| §5.8 | A finding joined at a cut that lost its canonical form still counts as verified | Fail closed |
+| §5.5 | A lower-case letter after a literal backslash is never trimmed from a finding, and a finding is not widened to word limits | The recognizer says where a value is |
+| §5.5 | A known value with the span and kind of a finding takes its canonical form; identifiers are searched for known values before the recognizer is asked | A call that will be refused sends nothing |
+| §5.8 | Under `analyse: marked` with a national kind, metadata values need a country from the header or the tenant | They have no marker to give one |
+| §5.6 | A scope too busy to be read is not asked for verdicts: every known word is replaced | As v0.7: the recognizer is not asked under the lock |
+| §5.3 | Without a policy the two headers are removed and not checked | The call is not protected |
+| §5.2 | The memory is sealed through the vault (`vault.Ephemeral`) | One place for the cipher |
+| T-R277 | Twelve compiled expressions, seven of which check the shape of the recognizer's answers | §8 first said five |
+| Plan, rule 4 | `test/personal/values.go` computes the check characters of invented values | The recognizer verifies them when it runs from its image |
+
+Of what is found, these stay in clear: in a name, a title, initials and the signs of no part; the signs beside a known
+value; punctuation alone at the ends of what is left of a finding; a known word inside a longer name judged not a name.
+The guide of pseudonymization says so.
+
+### Tests first, and what was seen
+
+- The tests of the interface were seen to fail before the code. In the part that changed `detect/` and `scope/` the
+  new tests were **not** committed red: the old ones were already red, and no commit with the new tests alone built.
+- **A measure file was seen by mistake.** A recursive search printed about ten lines of
+  `test/recognizer/corpus/structured.jsonl`, a set of v0.7. Nothing was written from it. **17.4 does not count that
+  set as unseen.**
+
+### Measures
+
+Taken with the built images on a virtual machine that was not the reference server (Intel Xeon at 2.30 GHz, 4 CPUs),
+**while other builds and tests ran on it**: the figures of time in particular compare, and are not a claim.
+
+**T-2776**, a protected model call of Italian prose with names, the recognizer on 2 CPUs, the times of Pandokos at their
+defaults. Each cell is the calls made until one passed.
+
+| New characters | The question that looks for values carries the candidates (first build) | As built |
+|---|---|---|
+| 1,500, first call | 1.52 s | 0.57 s |
+| 1,500, made again | 1.26 s | 0.01 s |
+| 14,000, first call | 13.57 s | 5.15 s |
+| 14,000, made again | 13.92 s | 0.01 s |
+| 60,000, first call | 6 calls of 14 to 19 s, 5 refused | 2 calls: 19.55 s refused, 4.12 s |
+| 60,000, made again | 4 calls, 3 refused | 0.04 s |
+
+With the two questions a call made again asks the recognizer nothing: the first call and the call made again together
+took half the time of the first build or less. The two runs had different loads, so their first calls are not compared.
+
+**T-2775**, values invented at run time, asked with `it`, `IT`.
+
+- Names of tools, asked with `person` alone, share with a finding as words and as written: 400 English names 0.8 and
+  15.0; 250 Italian 11.2 and 60.8; 84 Italian with a first name 88.1 and 94.0; 48 holding a person 100 and 100.
+- Identifier-like values with every kind: 100 in 100 of each set but the ten ordinary words (30). Verified by a rule:
+  12 in 100 whole numbers of 10 to 13 digits, 4.5 in 100 UUIDs of version 7, none of the other sets.
+- Values of a tool result in JSON (500) that `protect` replaced: 89 with the measured kinds, mostly `event_id` and
+  `sequence` (35 and 40 of 50); 400 with every kind. This is risk 3 of §11: a policy with every kind over structured
+  content replaces most of it.
+
+### Open
+
+- M-1 to M-4 are the maintainer's.
+- `test/live` runs under `kinds: []`: **the tokens of the kinds other than names are not tried with real models.**
+- The declarative document has no language and no country of a tenant.
+- `canon` still knows how some values are written, and is the exception of T-R277: 17.3.
+- The time of a long first call: 60,000 new characters needed several calls. No bar; the guide says to retry or to
+  raise `protect_timeout`. T-2776 is repeated on the reference server in 17.4.
+
+### Not verified
+
+- The release workflow was changed and not run.
+- `arm64` is built; no figure is of it.
+- No figure was taken on the reference server.
+- The French, German and Spanish labels were not reviewed by native speakers.
+
+### Definition of done (§9)
+
+| Point | Evidence |
+|---|---|
+| The tests of §8 pass in CI; canaries; `make secrets` | `make secrets` passes. CI of pull request 281 at `9162e9a3`: `lint`, `generate`, `vuln`, `secrets`, `upgrade`, `chart`, `drill`, `sentinel`, `browser`, `idp`, `transit` and the SDK jobs succeeded. A test failed in `internal/kernel/adminapi` (the operation of the kinds was not counted nor called), corrected in `8d1fcad3` and `96553ea1`. **The run of the last commit had not been seen when this was written: the merge waits for it** |
+| No package of §4; `recognizer2` only in history and planning | The four directories hold no file. `git grep recognizer2` also finds `test/repo/kept_out_test.go`, which keeps it out |
+| A new installation protects and restores in five languages (T-2774) | `TestT2774Deployment` passes against both images, here (the image of Pandokos made from a binary built on the host) and in the CI job `recognizer` |
+| A migrated database of v0.7 refuses and restores (T-2770, T-2773) | T-2770: `test/pseudonymization` passes here. T-2773, in `test/upgrade`: the `upgrade` job of CI at `9162e9a3` |
+| `test/upgrade` passes | The `upgrade` job of CI, on `9162e9a3` |
+| Documents | PSN-02, 03, 04, 11 and 12 amended in the requirements; ADR 0115; ADR 0114 points 5 and 6 marked built; the contract page is version 2; the guides of the recognizer and of pseudonymization rewritten, and their sentences checked against the code |
+| The release workflow is changed and not run | As said |
+| Section 12 | This |
+
+Verified at the end on this machine: `go mod tidy -diff` empty, `make generate-check`, `make vuln`, golangci-lint 2.5.0
+on the whole module, `-race` for the pseudonymization module and `cmd/pandokos` with their database and counter store, the suite in
+`test/pseudonymization`, the chart tests with Helm 4 and Helm 3, `make fuzz` for 5 s on each target, `make secrets`, and
+T-2774 and T-2776 against the built images.
+
+`git grep` for what still names a deleted thing: `model_digest` and `ordinary_words` are in the refusals of the removed
+key, in the columns that stay until 17.4, in the upgrade guide and in tests; `/v1/analyze` in the fake of the tests,
+which serves version 1 to the binary of v0.7 in the upgrade test, and in experiments and tests that expect `404`;
+`names/data` only in experiments; `detect` as a member of `protect` nowhere.

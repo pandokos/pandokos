@@ -1550,4 +1550,4 @@ A change of a policy or of a binding protects less than what it replaced, made b
 Level: error
 Fields: `request_id`, `cause`
 
-The policy that applies to a caller, or that was asked for, has a content that cannot be read, and the request was refused: nothing was protected. `authentication`: the sealed content does not open with the tenant's data key; `format`: it opens and is not the content of a policy; `lost`: its key is lost; `expression`: an expression of it does not compile. Write the policy again.
+The policy that applies to a caller, or that was asked for, has a content that cannot be read. `authentication`: the sealed content does not open with the tenant's data key; `format`: it opens and is not the content of a policy; `lost`: its key is lost; `expression`: an expression of it does not compile. In each of these the request was refused and nothing was protected: write the policy again. `read`: a policy that was listed or read could not be opened for another reason, such as a key service or a database that did not answer; it is answered as not usable, with no reason. Check those two, then read it again.

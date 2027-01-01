@@ -327,6 +327,10 @@ func (s *Server) usable(ctx context.Context, t tenant.ID, r psstore.PolicyRow, u
 		case errors.Is(err, psstore.ErrNotFound): // deleted since it was listed
 		case err != nil:
 			// Whatever keeps this one content shut, the others are still listed; only the end of the request is an error.
+			// An unusable content was said by the store; of another failure the line holds no error.
+			if ctx.Err() == nil && !errors.Is(err, psstore.ErrPolicyUnusable) {
+				s.o.Logger.ErrorContext(ctx, "pseudonymization policy unusable", "request_id", admin.RequestID(ctx), "cause", "read")
+			}
 			return false, "", ctx.Err()
 		}
 		for _, x := range whole.Policy.Content.Patterns {

@@ -167,7 +167,7 @@ Pandokos writes four lines ([log reference](../reference/logs.md)): `recognizer 
 (request ID, outcome, status). Three instruments ([metrics reference](../reference/metrics.md)):
 `pandokos.recognizer.up` (M90, 1 when the last probe passed), `pandokos.recognizer.requests` (M91) and
 `pandokos.recognizer.duration` (M92), by outcome. M91 and M92 count the requests that analyze texts, those of
-`protect`; the probes are not counted.
+the direct API and those of protected model calls; the probes are not counted.
 
 The recognizer writes JSON lines to standard output: `recognizer started` (digest, model, threads and queue),
 `request` for each request of the API (the request ID, the path, the status, the error code, `duration_ms` and
