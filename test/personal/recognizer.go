@@ -25,11 +25,15 @@ type Recognizer struct {
 	tb        testing.TB
 	mu        sync.Mutex
 	marks     []mark
-	notNames  map[string]bool
+	verdicts  []verdict
 	catalogue Catalogue
 	down      bool
 	asked     []Asked
+	marked    []Marked
 }
+
+// verdict is what a test said of a word; before is what stands before it, and mark is "" for any.
+type verdict struct{ before, word, mark, say string }
 
 type mark struct {
 	text, kind, canonical string
@@ -67,6 +71,9 @@ type Asked struct {
 	Texts, Candidates int
 }
 
+// Marked is a candidate of a request of /v2/analyze: the word it points at and its mark.
+type Marked struct{ Word, Mark string }
+
 // DefaultCatalogue is the catalogue a Recognizer starts with, a new one at every call.
 func DefaultCatalogue() Catalogue {
 	c := Catalogue{Digest: "sha256:" + strings.Repeat("d", 64), Languages: map[string]CatalogLanguage{},
@@ -91,7 +98,7 @@ func DefaultCatalogue() Catalogue {
 // NewRecognizer starts one on loopback; it is stopped when the test ends.
 func NewRecognizer(tb testing.TB) *Recognizer {
 	tb.Helper()
-	r := &Recognizer{tb: tb, notNames: map[string]bool{}, catalogue: DefaultCatalogue()}
+	r := &Recognizer{tb: tb, catalogue: DefaultCatalogue()}
 	r.srv = httptest.NewServer(http.HandlerFunc(r.serve))
 	tb.Cleanup(r.srv.Close)
 	return r
@@ -140,11 +147,28 @@ func (r *Recognizer) Person(text string, parts ...Part) {
 // Address makes it find the text as an address.
 func (r *Recognizer) Address(text string) { r.Value("address", text) }
 
-// NotAName makes a candidate that is this word not a name; every other candidate is one.
-func (r *Recognizer) NotAName(word string) {
+// NotAName makes a candidate that is this word not a name; every candidate that no verdict was given for is one.
+func (r *Recognizer) NotAName(word string) { r.Judge("", word, "", "not_a_name") }
+
+// Judge makes say the verdict of a candidate that is this word, has this mark ("" for any) and has before standing
+// before it in its text ("" for anywhere). Of two verdicts that hold, the later one is said. A known word is never
+// misspelled.
+func (r *Recognizer) Judge(before, word, mark, say string) {
+	if !slices.Contains([]string{"", "known", "similar"}, mark) ||
+		!slices.Contains([]string{"name", "misspelled", "not_a_name"}, say) || say == "misspelled" && mark != "similar" {
+		r.tb.Error("the contract has no such mark or verdict")
+		return
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.notNames[word] = true
+	r.verdicts = append(r.verdicts, verdict{before, word, mark, say})
+}
+
+// Marked are the candidates of the requests of /v2/analyze that were answered, in their order.
+func (r *Recognizer) Marked() []Marked {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.marked)
 }
 
 // Catalogue changes what /v2/info lists, and so what a request may name.
@@ -530,11 +554,20 @@ func (r *Recognizer) judge(text []rune, findings []finding, words []candidate) (
 		inside := slices.ContainsFunc(findings, func(f finding) bool {
 			return f.Kind != "person" && f.Start <= w.start && w.end <= f.End && f.End-f.Start > w.end-w.start
 		})
-		if inside || r.notNames[string(text[w.start:w.end])] {
-			verdicts = append(verdicts, "not_a_name")
+		word, say := string(text[w.start:w.end]), "name"
+		r.marked = append(r.marked, Marked{word, w.mark})
+		for _, v := range r.verdicts {
+			if v.word == word && (v.mark == "" || v.mark == w.mark) && strings.HasSuffix(string(text[:w.start]), v.before) {
+				say = v.say
+			}
+		}
+		if inside {
+			say = "not_a_name"
+		}
+		verdicts = append(verdicts, say)
+		if say == "not_a_name" {
 			continue
 		}
-		verdicts = append(verdicts, "name")
 		left := []finding{}
 		for _, f := range findings {
 			if f.Kind == "person" || f.End <= w.start || w.end <= f.Start {
