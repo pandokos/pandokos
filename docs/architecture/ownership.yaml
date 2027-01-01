@@ -103,7 +103,6 @@ packages:
     - internal/modules/pseudonymization/psexport
     - internal/modules/pseudonymization/psgateway
     - internal/modules/pseudonymization/psstore
-    - internal/modules/pseudonymization/psupgrade
     - internal/modules/pseudonymization/queries
     - internal/modules/pseudonymization/recognizer
     - internal/modules/pseudonymization/role

@@ -125,7 +125,6 @@ does not concern your installation is done when you have checked that it does no
 
 | | What to do | Who | Detail |
 |---|---|---|---|
-| A0 | **First of all: get the image of v1.0.0, verify it, and run `pandokos upgrade check` with it, while v0.7 serves.** It changes nothing. It lists the calls that will be refused and what will be protected less. With a recognizer, start the one of 1.0.0 beside the old one and give the check its address | operator, with the administrators of the tenants listed | [the check before the upgrade](#the-check-before-the-upgrade) |
 | A1 | **Decide how long usage and audit rows are kept.** v1.0.0 deletes rows older than 24 months, for good, unless you say otherwise. To keep everything, write `retention.usage_months: 0` and `retention.audit_months: 0` in the configuration before the first start of v1.0.0 (v0.7 takes them already). With the chart they go under `config.retention` | operator, with who answers for the data | [release page](../releases/v1.0.0.md#usage-and-audit-rows-are-kept-for-24-months-by-default), [how to write it](#the-upgrade-to-v100) |
 | A2 | Read what was assessed before this release, what was not, and the limits that are known. Decide if you accept them | who answers for the risk | [release page](../releases/v1.0.0.md#the-security-assessment-and-its-limits) |
 | A3 | Plan a window without service, and tell the people and the programs that call Pandokos. The way back is a restore of the backup | operator | [section 4](#4-the-procedure-of-a-minor-upgrade), [section 6](#6-going-back) |
@@ -149,7 +148,7 @@ On Kubernetes, the commands `upgrade status` and `upgrade complete` run in a pod
 | | What to do | Who | Detail |
 |---|---|---|---|
 | C1 | In programs, and in the settings of their SDKs, find the members that let another model answer, such as `fallbacks` and `models`. Remove them | developer | [release page](../releases/v1.0.0.md#model-calls), [gateway guide](gateway.md#3-what-pandokos-changes-in-a-request) |
-| C2 | For accounts with a pseudonymization policy: write the JSON of tools with an encoder that leaves `<` and `>` as they are, put markers in texts only, send as strings the numbers that look like a personal value, and declare each value alone, with no other words | developer | [release page](../releases/v1.0.0.md#protected-calls), [protected calls](protected-calls.md#8-protecting-only-what-you-mark) |
+| C2 | For accounts with a pseudonymization policy: write the JSON of tools with an encoder that leaves `<` and `>` as they are, put markers in texts only, send as strings the numbers that look like a personal value, and declare phones without words in them | developer | [release page](../releases/v1.0.0.md#protected-calls), [protected calls](protected-calls.md#8-protecting-only-what-you-mark) |
 | C3 | Clients of the administration API: stop using the operations, members and codes that are removed | developer | [release page](../releases/v1.0.0.md#administration-api) |
 | C4 | Scripts of the command line: replace the commands and flags that are removed. Give `--server` the final address, because redirects are not followed. Give `organization-move release` the digest of the receipt with `--receipt-sha256`. Take a text of several lines from `-o json`. A script that installs Pandokos sets the endpoint of a provider before the credentials | operator, developer | [release page](../releases/v1.0.0.md#command-line) |
 | C5 | Programs that call with a token: a tenant's program needs an issuer of its organization and a mapping in its tenant. An issuer of the platform serves the platform's accounts only | operator, organization | [release page](../releases/v1.0.0.md#authentication), [tokens guide](tokens.md) |
@@ -158,11 +157,6 @@ On Kubernetes, the commands `upgrade status` and `upgrade complete` run in a pod
 | C8 | Programs that read a tenant export: do not expect the file `platform_issuers.ndjson` | developer | [release page](../releases/v1.0.0.md#tenant-export-moves-and-backups) |
 | C9 | Programs that start a person's consent: start a new one when none comes back in ten minutes. `expired` is not an `error` of the return | developer | [connections guide](connections.md#the-return) |
 | C10 | Programs whose own timeout is shorter than the answer of the provider: raise it, set an output limit, or stream. A call that its caller leaves is counted. Set `max_output_tokens` on every model | developer, operator | [limits guide](limits.md#7-how-a-request-ends) |
-| C11 | Files and programs that write pseudonymization policies: list `kinds` in every policy, write `person` for `name` and `bank_account` for `iban`, remove `ordinary_words` and `labels`. A policy without `kinds` or with an old member is refused | developer, tenant | [release page](../releases/v1.0.0.md#recognition-of-personal-data) |
-| C12 | Programs that call the direct API without a policy: write a policy, or only the values a scope already knows are replaced. Stop sending `detect` | developer, tenant | [release page](../releases/v1.0.0.md#recognition-of-personal-data) |
-| C13 | Programs that read tokens by their word, such as `<NAME_1>`: new tokens are in the language of the tenant, which the upgrade sets to Italian. Match both | developer | [release page](../releases/v1.0.0.md#what-changes-for-whoever-uses-v07) |
-| C14 | Labels of your own expressions and terms that now name a kind, such as `DATE`, `CODE` or `CONTO`: rename them in the policy. The check of A0 lists them | tenant | [release page](../releases/v1.0.0.md#what-changes-for-whoever-uses-v07) |
-| C15 | Programs that declare people: give `given` and `family` when you have them. A name given as one text is found only whole | developer | [release page](../releases/v1.0.0.md#what-changes-for-whoever-uses-v07) |
 
 #### D. Prepare v1.0.0, without applying it
 
@@ -174,7 +168,6 @@ On Kubernetes, the commands `upgrade status` and `upgrade complete` run in a pod
 | D4 | Compare the pools with `max_connections` of PostgreSQL and with the pooler. The ledger can use up to four connections of the gateway pool, and never more than half: look at a `database.gateway.max_connections` below 8 | operator | [database guide](database.md#how-large-the-pooler-must-be) |
 | D5 | If the administration listener serves TLS itself and the same host name also serves plain HTTP, set `listeners.admin.tls.hsts_max_age: 0s` | operator | [sign-in guide](sign-in.md#8-authpublic_origin-reverse-proxies-and-hsts) |
 | D6 | Look at what stands beside Pandokos. The proxy of `upstream.proxy.url` must refuse internal destinations. The access log of your load balancer must not hold the query of a request; the HAProxy references leave it out, so a program that reads their lines needs a change | operator | [gateway guide](gateway.md#7-tls-and-proxy), [load balancer guide](load-balancer.md#1-the-ten-requirements) |
-| D7 | With a recognizer: plan the new image beside the new Pandokos, with 1,000 MB of memory. In the configuration, replace `pseudonymization.recognizer.model_digest` by `pseudonymization.recognizer.digest`; with the old key v1.0.0 does not start. Without a recognizer, and with policies that list kinds: install one, or those calls are refused | operator | [release page](../releases/v1.0.0.md#recognition), [recognizer guide](recognizer.md) |
 
 #### E. The window
 
@@ -182,9 +175,9 @@ On Kubernetes, the commands `upgrade status` and `upgrade complete` run in a pod
 |---|---|---|---|
 | E1 | Back up the database, the keys and the configuration, and keep the heads of the audit chains (platform, organizations, tenants) with their `seq`. What is written after the backup is lost if you go back: with a longer window, take the backup of the database after E2 | operator | [backup guide](backup-and-restore.md#1-what-to-back-up) |
 | E2 | Stop **every** instance of v0.7. On Kubernetes, scale the Deployments to zero | operator | [section 4](#4-the-procedure-of-a-minor-upgrade), [Kubernetes guide](kubernetes.md#9-upgrading) |
-| E3 | Run `pandokos migrate` of v1.0.0. It must end with `schema is at version 57`. With the chart, the upgrade does it when `migration.rollingOnly` is `false` | operator | [what it changes](../releases/v1.0.0.md#database), [Kubernetes guide](kubernetes.md#9-upgrading) |
+| E3 | Run `pandokos migrate` of v1.0.0. It must end with `schema is at version 55`. With the chart, the upgrade does it when `migration.rollingOnly` is `false` | operator | [what it changes](../releases/v1.0.0.md#database), [Kubernetes guide](kubernetes.md#9-upgrading) |
 | E4 | If `migrate` refuses with a list, nothing was changed: start v0.7 again, resolve each item, run `pandokos upgrade complete` of v0.7, and repeat from E1. For any other error, read "What can go wrong" | operator | [each item](#before-v100), [what can go wrong](#the-upgrade-to-v100), [on Kubernetes](kubernetes.md#9-upgrading) |
-| E5 | Start v1.0.0 with the configuration of D2, and the recognizer of 1.0.0 in place of the old one. The two versions do not work with each other. With the chart, the upgrade has done it, but for a gateway with the autoscaler: scale it up from zero yourself | operator | [section 4](#4-the-procedure-of-a-minor-upgrade), [Kubernetes guide](kubernetes.md#9-upgrading) |
+| E5 | Start v1.0.0 with the configuration of D2. With the chart, the upgrade has done it, but for a gateway with the autoscaler: scale it up from zero yourself | operator | [section 4](#4-the-procedure-of-a-minor-upgrade), [Kubernetes guide](kubernetes.md#9-upgrading) |
 | E6 | Run `pandokos upgrade complete`. It records that the upgrade is finished; there is nothing left to convert | operator | [the upgrade to v1.0.0](#the-upgrade-to-v100) |
 | E7 | Do the checks of step 7 of the procedure: `migrate status`, `/readyz`, `vault ready`, a call with a tenant's key, the audit chains. `migrate status` needs the owner's user, as `migrate` does; with the chart only the migration job has it, and `upgrade status` says the schema version | operator | [section 4](#4-the-procedure-of-a-minor-upgrade) |
 
@@ -193,69 +186,12 @@ On Kubernetes, the commands `upgrade status` and `upgrade complete` run in a pod
 | | What to do | Who | Detail |
 |---|---|---|---|
 | F1 | Going back stays possible for as long as you have the backup of E1, its keys and the v0.7 image. It is a restore, and it loses everything that was written since. Decide from which hour you correct v1.0.0 instead | operator | [section 6](#6-going-back) |
-| F2 | On the first day, watch the metrics `pandokos.upgrade.pending` (0 after E6), `pandokos.egress.blocked` with the reason `forbidden_address`, `pandokos.gateway.first_reads.refused` and `pandokos.pseudonymization.gateway.refusals`, **by its reason**: it says why protection refused a call | operator | [metrics](../reference/metrics.md) |
+| F2 | On the first day, watch the metrics `pandokos.upgrade.pending` (0 after E6), `pandokos.egress.blocked` with the reason `forbidden_address`, `pandokos.gateway.first_reads.refused` and `pandokos.pseudonymization.gateway.refusals` | operator | [metrics](../reference/metrics.md) |
 | F3 | On the first day, look in the log for `retention default in force` (A1 was not decided), `invalid_reason: other_model` (C1), `credential_reason: other_address` (B4), `ledger: tenant_share` and `ledger records held` | operator | [logs](../reference/logs.md), [gateway guide](gateway.md#5-limits) |
 | F4 | Before the first `apply` of each declarative document, run it with `--dry-run` and read what it would change | operator, organization, tenant | [declarative guide](declarative.md#3-apply-and-its-rules) |
 | F5 | From now on, plan a change of a provider's address with its tenants. After it, a tenant's calls to that provider are refused until the tenant replaces its credential | operator | [catalogue guide](catalogue.md#2a-changing-the-address-of-a-provider) |
 | F6 | Add to your restore procedure the script `advance-event-sequences.sql`, before the first start. Use the scripts of `deploy/postgres` of the version that you run | operator | [backup guide](backup-and-restore.md#step-5-f) |
 | F7 | New, if you want it: the role `platform-metrics` for the key of a scraper, and `security.strict_secret_files`, which the chart already turns on | operator | [telemetry guide](telemetry.md#10-the-scrape-endpoint), [secret files](configuration.md#secret-files) |
-| F8 | With pseudonymization: check the language and the country of each tenant, which the upgrade set to `it` and `IT`, and change them where that is wrong. New tenants start with neither | tenant | [release page](../releases/v1.0.0.md#recognition) |
-
-### The check before the upgrade
-
-This is the detail of line A0 of [the checklist](#the-upgrade-to-v100-step-by-step).
-
-```
-pandokos upgrade check [--config FILE] [-o text|json]
-```
-
-**What it is for.** The upgrade never refuses because of what a tenant stored about personal data. So what cannot be carried over is told before.
-Run the command of **v1.0.0**, as a job of its own, while v0.7 serves. v0.7 has no such command.
-
-**How to run it.**
-
-1. Get the image of v1.0.0 by digest and verify it ([container guide](container.md#verifying-a-release)).
-2. Give it the configuration that v1.0.0 will start with. It needs the database with the administration's user, and the key, as
-   `pandokos kek check` does. Run it where you would run that command, and nowhere wider.
-3. With a recognizer: v1.0.0 cannot ask the recognizer of v0.7. Start the recognizer of 1.0.0 beside the old one, and set
-   `pseudonymization.recognizer.address` (`PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_ADDRESS`) to it for this run. Leave the serving instances
-   as they are. With no recognizer configured, the command says that every policy with a kind will be refused.
-
-The command only reads. It writes no row, no audit row and no file. It opens the content of policies, to read the labels of their expressions
-and terms, and **no value of the vault**. Its output holds tenants' and policies' names and identifiers, kinds, reserved words and counts, and
-no personal value.
-
-**What it lists.** One line for each item:
-
-| Class | Reason | Meaning | What to do |
-|---|---|---|---|
-| `refused` | `recognizer_not_configured` | a policy lists a kind, and there is no recognizer | install the recognizer of 1.0.0 |
-| `refused` | `kind_unknown` | a policy lists a kind that the recognizer does not find | change the kinds of the policy |
-| `refused` | `label_reserved` | an expression or a term has a label that is now a word of a kind | rename the label |
-| `refused` | `label_held` | values are stored under such a label. The line says in how many scopes and how many values. Their tokens are still restored, and the kind is refused in those scopes | rename the label; to use the kind in those scopes, erase the values |
-| `refused` | `unread` | the content of a policy could not be opened, so its labels were not read | give the run the key, or compare the labels yourself |
-| `less` | `ordinary_words_always` | the policy had `ordinary_words: always`: the recognizer may now leave a name word in clear | accept it, or declare whole names |
-
-After the items come notes: the schema version; the recognizer asked and its digest, or that none is configured; how many policies the upgrade
-renames kinds in; how many tenants get `it` and `IT`; and how many tenants will see Italian labels in new tokens. The last line is
-`refused: N  less: M`.
-
-| Exit code | Meaning |
-|---|---|
-| 0 | nothing is refused and nothing is protected less |
-| 1 | the check could not be made: the configuration, the database, a schema older than v0.7, or a recognizer that is not of 1.0 |
-| 2 | wrong usage |
-| 3 | at least one item. Read the list |
-
-**What it does not list.** Read [what cannot be carried over](../releases/v1.0.0.md#what-cannot-be-carried-over) too:
-
-- calls of the direct API without a policy, which now replace only known values;
-- programs that read tokens by their word;
-- a stored address written with other commas or dots;
-- what the rules of v0.7 found and the recognizer does not;
-- stored values that become one. Both tokens are still restored.
-
-Run after the migration, it can no longer tell what `ordinary_words` and `labels` were, and says so.
 
 ### Before v1.0.0
 
@@ -329,10 +265,8 @@ changes nothing. Check the clock of the database: it decides what is old
 ([audit guide](audit.md#6-retention-of-the-logs)).
 
 **The migration.** `pandokos migrate` of v1.0.0 either refuses with [the list above](#before-v100), or applies `0045` to
-`0057` and says `schema is at version 57`. From here on each provider credential belongs to the address that its provider
-has at this moment. `0056` and `0057` change pseudonymization: they allow the new kinds, rename `name` and `iban` in stored
-policies, write `it` and `IT` for the tenants that used it, and drop the columns of `ordinary_words` and `labels`. No stored
-value is rewritten.
+`0055` and says `schema is at version 55`. From here on each provider credential belongs to the address that its provider
+has at this moment.
 
 **The completion.** `pandokos upgrade complete` records that the upgrade is finished; nothing is left to convert. The gauge
 `pandokos_upgrade_pending` (M78) is 1 until then. `pandokos upgrade status` prints the schema version, the completed
@@ -347,12 +281,10 @@ What can go wrong:
   every instance and run it again. A deadlock (SQLSTATE `40P01`) is possible for the same reason, with the same
   outcome: nothing changes; stop the old instance and run `migrate` again.
 - A failure of `0046` after `0045` was applied (a lost connection, a lock) leaves the schema at 45, where no binary
-  starts. Run `pandokos migrate` again: it applies `0046` to `0057`. The same holds after a failure of any later file: run
-  the command again, and it applies what is left.
+  starts. Run `pandokos migrate` again: it applies `0046` to `0055`.
 - `pandokos migrate --rolling-only`, which the Helm chart runs on an upgrade, exits 3 and applies nothing: follow the
   [Kubernetes guide](kubernetes.md#9-upgrading) for a minor that does not roll.
-- Going back is a restore of the backup taken before `migrate` (section 6). v0.7 cannot read a value of a new kind, and the
-  dropped columns are gone.
+- Going back is a restore of the backup taken before `migrate` (section 6).
 
 <a id="deprecated-in-v05"></a>
 

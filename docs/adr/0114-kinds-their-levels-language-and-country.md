@@ -70,5 +70,3 @@ The maintainer accepted this with the bar at which a word is taken as a person, 
 ## History
 
 - 2026-12-31: proposed, for release v1.0.0.
-- 2027-01-01: the translation at the upgrade is migration `0057`: `name` becomes `person` and `iban` becomes `bank_account` in stored policies,
-  with no kind added. Stored values are not converted: a value keeps the kind it was sealed with.

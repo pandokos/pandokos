@@ -37,27 +37,7 @@ move between cells that run the same version ([move guide](../operations/organiz
 | **Command line** | The commands, the flags, the exit codes and the output of `-o json` | The text for people. New commands, flags and members of the JSON output |
 | **Metrics** ([reference](metrics.md)) | The names, the units, the kinds, and the names and the listed values of the attributes. This includes the names that come from the OpenTelemetry conventions | New instruments, attributes and values. The buckets of a histogram |
 | **Logs** ([reference](logs.md)) | The message and the names of the fields of every line that can have the level `warn` or `error` | Lines that have only the levels `info` and `debug`. New lines and new fields |
-| **Recognizer** ([contract](recognizer-contract.md)) | Version 2 of the contract | Which text is found. A new model changes it, and the release page says so. New optional members, kinds, languages and countries |
-
-### Personal data
-
-- **The names of the kinds** and **the members of a pseudonymization policy** are stable, as the rest of the administration API.
-- **A token that was written is still restored.** The words of the labels, in each language, are not changed or given to another kind.
-- **A kind or a language added later reserves new words.** You may already use one of them as a label of your own. Your old tokens stay readable: in
-  a scope that holds values under that label, the word goes on naming your values, and that kind is refused there until you erase them. A policy that
-  writes such a label is refused until you rename it. The release page names the new words.
-
-### The exit codes of `pandokos upgrade check`
-
-| Code | Meaning |
-|---|---|
-| 0 | nothing is refused and nothing is protected less |
-| 1 | the check could not be made |
-| 2 | wrong usage |
-| 3 | at least one item to read |
-
-A new reason of an item can be added in a minor version. A program reads the code and the members it knows
-([upgrade guide](../operations/upgrade.md#the-check-before-the-upgrade)).
+| **Recognizer** ([contract](recognizer-contract.md)) | Version 1 of the contract | Which text is found. A new model changes it, and the release page says so |
 
 ### Upgrades
 
