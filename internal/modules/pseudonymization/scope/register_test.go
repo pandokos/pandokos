@@ -37,33 +37,16 @@ func TestDeclaredNames(t *testing.T) {
 	if got, want := b.s.Known().Names, []string{"de luca", "mamma di leo", "paolo"}; !slices.Equal(got, want) {
 		t.Errorf("looked for %q, want %q", got, want)
 	}
-	name := func(n int) scope.Ref { return scope.Ref{Kind: canon.Name, Number: n} }
-	// The people took the numbers 1 and 3.
-	text, given, family := name(2), name(4), name(5)
-	for what, c := range map[string]struct {
-		words []scope.Ref
-		whole bool
-	}{
-		"a text":         {[]scope.Ref{text}, true},
-		"both":           {[]scope.Ref{given, family}, true},
-		"either order":   {[]scope.Ref{family, given}, true},
-		"one of two":     {[]scope.Ref{given}, false},
-		"with another":   {[]scope.Ref{given, family, text}, false},
-		"nothing at all": {nil, false},
-	} {
-		if got := b.s.Whole(c.words); got != c.whole {
-			t.Errorf("%s: whole %v", what, got)
-		}
-	}
-	// The same words declared by two people are whole too.
+	// A name found whole is the person's, until two people have declared it.
+	expect(t, "a text", b.found("Mamma di Leo",
+		scope.Found{Start: 0, End: 12, Kind: canon.Name, NameRun: 1}), "<PERSON_1:NAME_2>")
+	expect(t, "either order", b.found("De Luca Paolo",
+		scope.Found{Start: 0, End: 7, Kind: canon.Name, NameRun: 1},
+		scope.Found{Start: 8, End: 13, Kind: canon.Name, NameRun: 1}), "<PERSON_3:SURNAME_5 NAME_4>")
 	b.entries(scope.Person{ID: "c", Names: []scope.Name{{Given: "Paolo", Family: "De Luca"}}})
-	if !b.s.Whole([]scope.Ref{given, family}) {
-		t.Error("a name of two people is not whole")
-	}
-	b.remove("b", "c")
-	if b.s.Whole([]scope.Ref{given, family}) {
-		t.Error("the name of removed people is whole")
-	}
+	expect(t, "two people", b.found("Paolo De Luca",
+		scope.Found{Start: 0, End: 5, Kind: canon.Name, NameRun: 1},
+		scope.Found{Start: 6, End: 13, Kind: canon.Name, NameRun: 1}), "<NAME_4> <SURNAME_5>")
 }
 
 // TestDeclaredAgain is T-2784: a person declared again takes the new words, and keeps as their own those they had
@@ -87,9 +70,9 @@ func TestDeclaredAgain(t *testing.T) {
 	p := scope.Person{ID: "a", Names: []scope.Name{{Text: "Paolo De Luca"}}}
 	b.entries(p)
 	b.entries(p)
-	if b.s.Whole([]scope.Ref{{Kind: canon.Name, Number: 2}, {Kind: canon.Name, Number: 3}}) {
-		t.Error("the words of the old form are still a declared name")
-	}
+	expect(t, "the old form is no longer a name", b.found("Paolo De Luca",
+		scope.Found{Start: 0, End: 5, Kind: canon.Name, NameRun: 1},
+		scope.Found{Start: 6, End: 13, Kind: canon.Name, NameRun: 1}), "<NAME_2> <NAME_3>")
 	// Zeno is in no name declared now: it is no longer the person's.
 	if rep := b.erase(scope.Selector{People: []string{"a"}}); rep.Entries != 3 {
 		t.Errorf("%d entries erased with the person, want 3", rep.Entries)

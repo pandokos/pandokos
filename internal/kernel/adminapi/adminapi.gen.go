@@ -1531,11 +1531,11 @@ func (v *CredentialUpdate) Validate() []FieldError {
 
 // DeclaredName: A name, as text or as given and family.
 type DeclaredName struct {
-	// The name as one whole, looked for as it is and always replaced; its words alone are not looked for.
+	// The name as one: looked for whole, and judged by the recognizer when there is one. Its words alone are not looked for.
 	Text string `json:"text,omitempty"`
-	// The given name, looked for whole. Found without the family name, a recognizer judges whether it is a name there.
+	// The given name: looked for whole, and judged by the recognizer when there is one.
 	Given string `json:"given,omitempty"`
-	// The family name, looked for whole. Found without the given name, a recognizer judges whether it is a name there.
+	// The family name: looked for whole, and judged by the recognizer when there is one.
 	Family string `json:"family,omitempty"`
 }
 

@@ -11374,9 +11374,9 @@ components:
       description: 'A name, as text or as given and family.'
       additionalProperties: false
       properties:
-        text: {type: string, description: 'The name as one whole, looked for as it is and always replaced; its words alone are not looked for.'}
-        given: {type: string, description: 'The given name, looked for whole. Found without the family name, a recognizer judges whether it is a name there.'}
-        family: {type: string, description: 'The family name, looked for whole. Found without the given name, a recognizer judges whether it is a name there.'}
+        text: {type: string, description: 'The name as one: looked for whole, and judged by the recognizer when there is one. Its words alone are not looked for.'}
+        given: {type: string, description: 'The given name: looked for whole, and judged by the recognizer when there is one.'}
+        family: {type: string, description: 'The family name: looked for whole, and judged by the recognizer when there is one.'}
     LabelledValue:
       type: object
       additionalProperties: false

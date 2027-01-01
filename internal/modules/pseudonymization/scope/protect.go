@@ -180,35 +180,30 @@ func (c *protecting) name(f Found) ([]Ref, error) {
 	return []Ref{ref}, nil
 }
 
-// Whole reports whether these name words, in this order, are every word of a declared name of an active person.
-func (s *State) Whole(words []Ref) bool { return len(s.declarers(words)) > 0 }
-
-// personNamed gives the number of the one active person who declared these words as a name.
+// personNamed gives the number of the one active person who declared these words as a name: two words in either
+// order, one word or three and more as declared.
 func (s *State) personNamed(words []Ref) (int, bool) {
-	people := s.declarers(words)
-	if len(people) != 1 {
-		return 0, false
-	}
-	for id := range people {
-		return s.people[id].number, true
-	}
-	return 0, false
-}
-
-// declarers are the active people who declared these words as a name: two words in either order, one word or three
-// and more as declared.
-func (s *State) declarers(words []Ref) map[string]bool {
 	sigs := []string{signature(words)}
 	if len(words) == 2 {
 		sigs = append(sigs, signature([]Ref{words[1], words[0]}))
 	}
-	people := map[string]bool{}
+	one := ""
 	for _, sig := range sigs {
-		for id := range s.forms[sig] {
-			people[id] = true
+		people := s.forms[sig]
+		if len(people) > 1 {
+			return 0, false
+		}
+		for id := range people {
+			if one != "" && one != id {
+				return 0, false
+			}
+			one = id
 		}
 	}
-	return people
+	if one == "" {
+		return 0, false
+	}
+	return s.people[one].number, true
 }
 
 func signature(words []Ref) string {
