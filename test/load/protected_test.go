@@ -8,73 +8,73 @@ package load_test
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"github.com/pandokos/pandokos/test/fixture"
 	"github.com/pandokos/pandokos/test/load/drive"
+	"github.com/pandokos/pandokos/test/personal"
 )
 
 const (
 	recognizerTime = 40 * time.Millisecond
-	// The one name that the stand-in reports.
+	// The one person of the messages, who is also declared in every scope.
 	person = "Mario Rossi"
 )
 
-// standInRecognizer speaks the recognizer's contract, version 1.
+// standInRecognizer is the shared fake of a recognizer, told the values of message, whose answers about texts are
+// recognizerTime late.
 func standInRecognizer(t *testing.T) string {
 	t.Helper()
-	recognizerModel := map[string]string{"name": "stand-in", "digest": "sha256:" + strings.Repeat("a", 64)}
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /v1/info", func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{"contract": "1.0", "engine": map[string]string{"name": "stand-in", "version": "1"},
-			"model": recognizerModel, "languages": []string{"it"}, "kinds": []string{"person", "address"}})
-	})
-	mux.HandleFunc("POST /v1/analyze", func(w http.ResponseWriter, r *http.Request) {
-		start := time.Now()
-		var req struct{ Texts []string }
-		body, err := io.ReadAll(r.Body)
-		if err != nil || json.Unmarshal(body, &req) != nil {
-			w.WriteHeader(http.StatusBadRequest)
-			return
+	fake := personal.NewRecognizer(t)
+	fake.Person(person, personal.Part{Text: "Mario", Role: "given"}, personal.Part{Text: "Rossi", Role: "family"})
+	fake.Canonical("email", emailAddress(), emailAddress())
+	for _, v := range [][3]string{
+		{"phone", phone, "+390805550101"}, {"tax_code", taxCode, taxCode}, {"bank_account", account, account},
+		{"card", card, "4111111111111111"}, {"vat", vat, vat},
+	} {
+		fake.Canonical(v[0], v[1], v[2])
+	}
+	_, address, _ := strings.Cut(fake.Env()[0], "=")
+	target, err := url.Parse(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	forward := httputil.NewSingleHostReverseProxy(target)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			time.Sleep(recognizerTime)
 		}
-		results := []any{}
-		for _, text := range req.Texts {
-			spans := []any{}
-			for from := 0; ; {
-				i := strings.Index(text[from:], person)
-				if i < 0 {
-					break
-				}
-				at := utf8.RuneCountInString(text[:from+i]) // positions are in characters
-				spans = append(spans, map[string]any{"start": at, "end": at + len(person), "kind": "person", "score": 0.9})
-				from += i + len(person)
-			}
-			results = append(results, map[string]any{"spans": spans})
-		}
-		time.Sleep(time.Until(start.Add(recognizerTime)))
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"model": recognizerModel, "results": results})
-	})
-	srv := httptest.NewServer(mux)
+		forward.ServeHTTP(w, r)
+	}))
 	t.Cleanup(srv.Close)
 	return srv.URL
 }
 
-// message is a chat message of about size characters with a value of each of the six kinds and a name, all invented.
+// The other values of message, all invented.
+const (
+	phone   = "+39 080 555 0101"
+	taxCode = "RSSMRA85T10A562S"
+	account = "IT60X0542811101000000123456"
+	card    = "4111 1111 1111 1111"
+	vat     = "12345678903"
+)
+
+func emailAddress() string { return strings.Join([]string{"anna.verdi", "esempio.test"}, "@") }
+
+// message is a chat message of about size characters with a value of each of six kinds and a name, all invented.
 // ref, of letters, makes it unlike any other, so that the recognizer's cache does not answer for it.
 func message(size int, ref string) string {
-	email := strings.Join([]string{"anna.verdi", "esempio.test"}, "@")
-	s := "Pratica " + ref + ". " + person + " scrive da " + email + ", telefono +39 080 555 0101, codice fiscale RSSMRA85T10A562S, " +
-		"IBAN IT60X0542811101000000123456, carta 4111 1111 1111 1111, partita IVA 12345678903. "
+	s := "Pratica " + ref + ". " + person + " scrive da " + emailAddress() + ", telefono " + phone + ", codice fiscale " + taxCode +
+		", IBAN " + account + ", carta " + card + ", partita IVA " + vat + ". "
 	const rest = "Il resto del messaggio non ha nulla da proteggere. "
 	if len(s) >= size {
 		return s[:size]
@@ -102,9 +102,10 @@ type protection struct {
 	batch   *int // of the runs made so far: no two have a text in common
 }
 
-// protections are no policy, six kinds, six kinds with 20 expressions and 2,000 terms, and names.
+// protections are no policy, known people with no kinds, six kinds and the person, and the same with 20
+// expressions and 2,000 terms.
 func protections() []*protection {
-	six := []string{"email", "phone", "tax_code", "iban", "card", "vat"}
+	kinds := []string{"email", "phone", "tax_code", "bank_account", "card", "vat", "person"}
 	// The slowest patterns that validation accepts: two of the largest shape and eighteen small ones.
 	patterns := []any{map[string]any{"label": "CASE", "expression": `(a|\pL){60}=`}}
 	for i := range 19 {
@@ -116,10 +117,10 @@ func protections() []*protection {
 	}
 	return []*protection{
 		{variant: "no policy"},
-		{variant: "six kinds", policy: map[string]any{"name": "six", "kinds": six}},
-		{variant: "six kinds, 20 expressions, 2,000 terms", policy: map[string]any{"name": "large", "kinds": six,
-			"patterns": patterns, "terms": []any{map[string]any{"label": "PROJECT", "values": terms}}}},
-		{variant: "names, recognizer of 40 ms", policy: map[string]any{"name": "names", "kinds": []string{"name"}}},
+		{variant: "known people, no kinds", policy: map[string]any{"name": "known", "kinds": []string{}}},
+		{variant: "kinds, recognizer of 40 ms", policy: map[string]any{"name": "kinds", "kinds": kinds}},
+		{variant: "kinds, 20 expressions, 2,000 terms, recognizer of 40 ms", policy: map[string]any{"name": "large",
+			"kinds": kinds, "patterns": patterns, "terms": []any{map[string]any{"label": "PROJECT", "values": terms}}}},
 	}
 }
 
@@ -144,9 +145,10 @@ func (p *protection) account(t *testing.T, w *world, tn *fixture.Tenant, n int) 
 	}
 	w.cli(t, tn.Admin, "pseudonymization", "policy", "apply", "--tenant", tn.ID, "--file", file)
 	w.cli(t, tn.Admin, "pseudonymization", "account", "bind", "--tenant", tn.ID, "--policy", p.policy["name"].(string), sa)
-	// 96 declared values; with those of the message the scope holds about 100.
+	// The person of the messages and 96 other declared values: the scope holds about 100.
 	p.scope = "chat-" + strconv.Itoa(n)
-	var people []any
+	people := []any{map[string]any{"id": "contact", "names": []any{map[string]string{"given": "Mario", "family": "Rossi"}},
+		"emails": []string{emailAddress()}, "phones": []string{phone}}}
 	for i := range 4 {
 		var values []any
 		for v := range 24 {
@@ -216,6 +218,12 @@ func protectedCall(t *testing.T, x *experiment) {
 		env:  []string{"PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_ADDRESS=" + standInRecognizer(t)},
 	})
 	tn := w.tenants.Add("protected")
+	// The national kinds need a country.
+	settings := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(settings, []byte(`{"language":"it","country":"IT"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w.cli(t, tn.Admin, "pseudonymization", "settings", "update", "--tenant", tn.ID, "--file", settings)
 	all := protections()
 	batch := 0
 	for i, p := range all {
