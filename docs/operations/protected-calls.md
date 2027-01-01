@@ -195,8 +195,8 @@ The figures of this section are the defaults; the operator can change them with 
 `pseudonymization.gateway.*` keys of the [configuration](configuration.md).
 
 **The time of a call is mostly the time of the text the gateway has not seen before**, spent by the recognizer. With
-the measured kinds and a recognizer on 2 CPUs, a chat message of 85 characters took about 45 ms, 1,500 characters of
-prose about 400 ms, and 20,000 characters of prose about 7 s; with every kind, 16 to 28.5 s. Text full of codes is
+the measured kinds and a recognizer on 2 CPUs, a chat message of 85 characters took 34 to 50 ms, 1,500 characters of
+prose 0.3 to 0.4 s, and 20,000 characters of prose 5 to 7 s, on the reference machine of 1.0; with every kind, 16 to 28.5 s on another machine. Text full of codes is
 several times slower ([figures](recognizer.md#coverage-and-resources)).
 
 - **The previous answer is new text.** It comes back to you with values, and you send it again in the history.

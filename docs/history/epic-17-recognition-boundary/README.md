@@ -84,7 +84,7 @@ ADRs 0113, 0114 and 0115 are accepted.
 | The restore drill on schema 57, the load of ordinary calls, and the figures of the release | [17.4, section 12](17.4-upgrade-and-proof/sprint.md#12-as-built) |
 | The review: fifteen findings, none critical, 1 high, 4 medium, 10 low; the five above low corrected | [record](../../architecture/threat-model-review-2027-01.md) |
 
-After the sprints the maintainer chose the reference machine of 1.0, a virtual machine in the cloud (Intel Xeon at 2.30 GHz, 4 CPUs), and the figures that the
+After the sprints the maintainer chose the reference machine of 1.0, a virtual machine in the cloud (Intel Xeon at 2.30 GHz, 4 CPUs), and the figures of time, memory and load that the
 sprints left as not measured were taken there on 2027-01-01. They are on the [release page](../../releases/v1.0.0.md#recognition): the time and the memory of PSN-12 are met.
 
 ## Decisions recorded

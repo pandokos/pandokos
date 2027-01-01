@@ -287,7 +287,7 @@ for example 11.2 to 59.3 for `organization`. Nothing is promised of them.
 Names and addresses are as in version 0.7. **Two to four times as many harmless words are marked**: a harmless word
 replaced by a token costs the model some meaning and is restored in the answer.
 
-**Time**, at the 95th percentile on 2 vCPU of the machine above, measured kinds, `it` and `IT`, over four runs:
+**Time**, at the 95th percentile on 2 vCPU of the machine above, measured kinds, `it` and `IT`, over five runs, one request after another:
 
 | Load | p95 |
 |---|---|
@@ -295,12 +295,13 @@ replaced by a token costs the model some meaning and is restored in the answer.
 | A chat message of 200 characters | 64 to 73 ms |
 | 1,500 characters of prose | 297 to 380 ms |
 | 1,500 characters of codes | 1.5 to 2.3 s |
-| 20,000 characters of prose | 5.2 to 6.7 s |
+| 20,000 characters of prose | 5.1 to 6.7 s |
+| Chat messages of 85 characters, at 1, 2 or 5 a second | 38 to 59 ms |
 
 **These times depend on the machine.** On the one of CI (AMD EPYC 7763, 2 CPUs for the recognizer), with the image that CI built, the same
 loads took 101 ms, 204 ms, 1.1 s, 4.9 s and 16.6 s, in the order of the table. Measure on yours: `make recognizer-budget`.
 
 With every kind, 20,000 characters of prose took from 16 to 28.5 s, with an earlier build on an Intel Xeon at 2.60 GHz: send less text where the time matters.
 
-**Memory**, limit 1,000 MB: the container was never killed; the peak of the server itself was 831 MiB with five callers
-each sending a request at the limit of text of many tokens.
+**Memory**, limit 1,000 MB: the container was never killed. With five callers each sending a request at the limit, of text of many tokens, the peak of the server
+itself was 831 MiB and that of the whole container 976 MiB; the five requests were refused for lack of time.

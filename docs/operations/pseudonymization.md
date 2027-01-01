@@ -129,7 +129,7 @@ written. Values of `addresses`, of `emails` and of `others` are never made one b
 The recognizer answers one request of at most 20,000 characters at a time. Pandokos cuts long texts and asks in
 smaller requests, so the limits of a call are those of [section 12](#12-limits-and-errors). The time is what a long
 call costs. On the reference machine, with the recognizer on 2 CPUs, a chat message of 85 characters took 34 to 50 ms at the 95th percentile,
-1,500 characters of prose 0.3 to 0.4 s, and 20,000 characters of prose 5.2 to 6.7 s with the measured kinds; with
+1,500 characters of prose 0.3 to 0.4 s, and 20,000 characters of prose 5.1 to 6.7 s with the measured kinds; with
 every kind, 16 to 28.5 s on another machine. On the slower machine of CI the measured kinds took more than twice their times. Text full of codes, emoji or Chinese is several times slower
 ([figures and machine](recognizer.md#coverage-and-resources)).
 
@@ -1075,17 +1075,21 @@ installation will see. Kinds that are declared have no figure.
 `claude-haiku-5-5`, a token that the model did not finish, and none of 1,202 with `gpt-6-luna`.
 
 **The time of Pandokos alone**, with a recognizer that answers at once, on the reference machine on 2027-01-01 (`TestCallBudget`, three runs).
-Each call holds one short text; milliseconds at the 95th percentile, and in brackets what the design had set itself:
+Each call holds one short text. Milliseconds at the 95th percentile; beside them what the design had set itself, and **in bold** what is over it:
 
-| Call | Scope of 100 entries | 8 callers at once | Scope of 10,000 entries |
-|---|---|---|---|
-| `protect`, nothing new | 9 to 10 (10) | **26 to 44** | **103 to 119** (60) |
-| `protect`, three new values | 17 to 18 (20) | **117 to 135** | **140 to 156** (70) |
-| `restore` | 7 (15) | **21 to 23** | 7 to 17 (15) |
-| `check` | 5 to 7 (8) | **14 to 18** | 6 to 16 (8) |
+| Call | Design, 100 entries | Measured, one caller | 8 callers at once | Design, 10,000 entries | Measured, one caller | 8 callers at once |
+|---|---|---|---|---|---|---|
+| `protect`, nothing new | 10 | 9 to 10 | **26 to 44** | 60 | **103 to 119** | **393 to 440** |
+| `protect`, three new values | 20 | 17 to 18 | **117 to 135** | 70 | **140 to 156** | **1,092 to 1,184** |
+| `restore` | 15 | 7 | **21 to 23** | 15 | 7 to **17** | **38 to 41** |
+| `check` | 8 | 5 to 7 | **14 to 18** | 8 | 6 to **16** | **16 to 40** |
 
-A scope of some hundred entries costs little; one near its limit costs a tenth of a second for each call, and version 0.7 took 75 to 93 ms on
-this machine for the first row. Calls on one scope wait for one another when they add values.
+A scope of some hundred entries costs little. One near its limit costs a tenth of a second or more for each `protect`, and with eight callers at once that add
+values, more than a second: calls that add values to one scope wait for one another. Version 0.7, on this machine, took 75 to 93 ms for a `protect` with
+nothing new, 10,000 entries and one caller, and 0.8 to 1.0 s with eight callers that add values.
+
+Twenty expressions and 2,000 terms add 1 to 4 ms to a chat message (design: 3) and 13 to 20 ms to the largest call (500). The six kinds
+add up to 1.3 ms to a chat message (1) and up to 2.3 ms to the largest call (30).
 
 ### For whoever runs the installation
 
