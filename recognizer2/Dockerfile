@@ -37,23 +37,24 @@ FROM scratch AS deps
 COPY --from=deps-build /deps/ /
 
 # The built lists of names and words, <language>/{first,last,common}.txt and SOURCES.md: the archive that lists.lock
-# names, taken by its sum, and every list in it checked by its own.
+# names, taken by its sum.
 FROM tools AS lists-build
 ADD --checksum=sha256:58aa527e08c67599e4fe79d00392e81101a8002345449effce24a69800eb92f4 https://github.com/pandokos/pandokos/releases/download/recognizer-lists-1/recognizer-lists-1.tar.gz /src/lists.tar.gz
-COPY recognizer2/lists.lock /b/
-RUN mkdir /lists && tar -xzf /src/lists.tar.gz -C /lists \
-    && grep -E '^[0-9a-f]{64}  [a-z]{2}/' /b/lists.lock >/b/lists.sums \
-    && cd /lists && sha256sum -c /b/lists.sums
+RUN mkdir /lists && tar -xzf /src/lists.tar.gz -C /lists
 
 FROM scratch AS lists
 COPY --from=lists-build /lists/ /
 
-# The notices and licences, with the SOURCES.md of the lists joined in one file.
+# The notices and licences, with the SOURCES.md of the lists joined in one file. Every list is checked here against
+# lists.lock: a build given the lists as a context passes this stage too.
 FROM tools AS licenses
 COPY recognizer2/NOTICE /licenses/
 COPY recognizer2/licenses /licenses
 COPY --from=lists / /lists
-RUN cat /lists/*/SOURCES.md >/licenses/lists-sources.md
+COPY recognizer2/lists.lock /b/
+RUN grep -E '^[0-9a-f]{64}  [a-z]{2}/' /b/lists.lock >/b/lists.sums \
+    && cd /lists && sha256sum -c /b/lists.sums \
+    && cat /lists/*/SOURCES.md >/licenses/lists-sources.md
 
 # The texts of the measures, made again and checked: `make recognizer2-texts`. They hold invented secrets, so they are
 # written outside the repository, and this stage is never built with an export of the cache.
