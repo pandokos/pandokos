@@ -324,11 +324,11 @@ func (s *Server) usable(ctx context.Context, t tenant.ID, r psstore.PolicyRow, u
 	if r.Counts.Patterns+r.Counts.Terms > 0 {
 		whole, err := s.o.Store.Policy(ctx, t, r.Policy.Name, true)
 		switch {
-		case errors.Is(err, psstore.ErrPolicyUnusable):
-			return false, "", nil
 		case errors.Is(err, psstore.ErrNotFound): // deleted since it was listed
-		case err != nil:
+		case err != nil && ctx.Err() != nil:
 			return false, "", err
+		case err != nil: // whatever keeps this one content shut, the others are still listed
+			return false, "", nil
 		}
 		for _, x := range whole.Policy.Content.Patterns {
 			compiled.Patterns = append(compiled.Patterns, policy.Expression{Label: x.Label})
