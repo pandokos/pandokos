@@ -29,7 +29,8 @@ var PolicyColumns = []string{"tenant_id", "id", "name", "description", "is_defau
 
 // SettingsColumns are those of pseudonymization_settings, for the same use.
 var SettingsColumns = []string{"tenant_id", "default_restore", "default_similar_words", "unused_retention_days", "scopes",
-	"name_key_version", "updated_at", "export_enabled", "export_endpoint", "export_headers", "export_headers_key_version"}
+	"name_key_version", "updated_at", "export_enabled", "export_endpoint", "export_headers", "export_headers_key_version",
+	"language", "country"}
 
 const (
 	someHeaders = "the headers of a text export"

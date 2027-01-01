@@ -75,7 +75,9 @@ func TestModule(t *testing.T) {
 	f := m.Migrations()
 	if f == nil {
 		t.Error("the module has no migrations")
-	} else if names, err := fs.Glob(f, "*.sql"); err != nil || !slices.Equal(names, []string{"0041_pseudonymization.sql", "0042_pseudonymization_policies.sql", "0043_pseudonymization_gateway.sql", "0044_pseudonymization_export.sql", "0055_restoration_tokens.sql"}) {
+	} else if names, err := fs.Glob(f, "*.sql"); err != nil || !slices.Equal(names, strings.Fields("0041_pseudonymization.sql 0042_pseudonymization_policies.sql "+
+		"0043_pseudonymization_gateway.sql 0044_pseudonymization_export.sql 0055_restoration_tokens.sql "+
+		"0056_recognition_kinds.sql")) {
 		t.Errorf("migrations %v %v", names, err)
 	}
 
