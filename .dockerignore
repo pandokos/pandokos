@@ -4,6 +4,14 @@
 !cmd/
 !internal/
 !recognizer/
+!recognizer2/
+# What the stage that makes the texts of the recognizer's measures reads.
+!experiments/pseudonymization/kinds/build.py
+!experiments/pseudonymization/kinds/values.py
+!experiments/pseudonymization/kinds/texts/
+!experiments/pseudonymization/languages/*.py
+!test/recognizer2/texts.lock
+!test/recognizer2/texts-requirements.txt
 **/*.onnx
 **/*.onnx_data
 **/*.safetensors

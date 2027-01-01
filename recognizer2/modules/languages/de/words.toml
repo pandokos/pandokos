@@ -1,0 +1,3 @@
+# German. Not measured.
+titles = ["herr", "herrn", "frau", "hr", "fr", "dr", "doktor", "prof", "professor", "med", "dipl.-ing", "ing"]
+suffixes = []

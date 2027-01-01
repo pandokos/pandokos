@@ -1,0 +1,89 @@
+{
+  "by_kind": {
+    "de-DE": {
+      "address": {"replaced": 97.41, "harmless": 2.69},
+      "card": {"replaced": 99.0, "harmless": 1.51},
+      "email": {"replaced": 99.0, "harmless": 1.08},
+      "id_code": {"replaced": 98.79, "harmless": 2.43},
+      "identity_document": {"replaced": 96.92, "harmless": 1.0},
+      "person": {"replaced": 95.46, "harmless": 1.98},
+      "phone": {"replaced": 99.0, "harmless": 1.42},
+      "place": {"replaced": 97.8, "harmless": 1.17},
+      "tax_code": {"replaced": 99.0, "harmless": 1.01},
+      "vat": {"replaced": 98.59, "harmless": 1.01}
+    },
+    "en-GB": {
+      "address": {"replaced": 98.61, "harmless": 1.51},
+      "card": {"replaced": 99.0, "harmless": 1.64},
+      "email": {"replaced": 99.0, "harmless": 1.14},
+      "id_code": {"replaced": 97.17, "harmless": 1.34},
+      "identity_document": {"replaced": 98.59, "harmless": 1.0},
+      "person": {"replaced": 98.79, "harmless": 1.33},
+      "phone": {"replaced": 99.0, "harmless": 1.63},
+      "place": {"replaced": 98.19, "harmless": 1.26},
+      "tax_code": {"replaced": 99.0, "harmless": 1.07},
+      "vat": {"replaced": 95.34, "harmless": 1.01}
+    },
+    "en-US": {
+      "address": {"replaced": 97.05, "harmless": 1.48},
+      "card": {"replaced": 99.0, "harmless": 1.55},
+      "email": {"replaced": 99.0, "harmless": 1.16},
+      "id_code": {"replaced": 99.0, "harmless": 1.36},
+      "identity_document": {"replaced": 89.4, "harmless": 1.0},
+      "person": {"replaced": 98.79, "harmless": 1.27},
+      "phone": {"replaced": 98.61, "harmless": 1.84},
+      "place": {"replaced": 99.0, "harmless": 1.2},
+      "tax_code": {"replaced": 99.0, "harmless": 1.0}
+    },
+    "es-ES": {
+      "address": {"replaced": 98.21, "harmless": 2.38},
+      "card": {"replaced": 99.0, "harmless": 1.45},
+      "email": {"replaced": 99.0, "harmless": 1.12},
+      "id_code": {"replaced": 97.99, "harmless": 2.1},
+      "identity_document": {"replaced": 96.96, "harmless": 1.0},
+      "person": {"replaced": 98.17, "harmless": 1.55},
+      "phone": {"replaced": 99.0, "harmless": 1.49},
+      "place": {"replaced": 97.82, "harmless": 1.26},
+      "tax_code": {"replaced": 97.78, "harmless": 1.0},
+      "vat": {"replaced": 98.2, "harmless": 1.1}
+    },
+    "fr-FR": {
+      "address": {"replaced": 98.21, "harmless": 2.51},
+      "card": {"replaced": 99.0, "harmless": 1.35},
+      "email": {"replaced": 99.0, "harmless": 1.07},
+      "id_code": {"replaced": 98.59, "harmless": 2.2},
+      "identity_document": {"replaced": 98.18, "harmless": 1.0},
+      "person": {"replaced": 93.26, "harmless": 1.66},
+      "phone": {"replaced": 99.0, "harmless": 1.32},
+      "place": {"replaced": 98.6, "harmless": 1.23},
+      "tax_code": {"replaced": 99.0, "harmless": 1.03},
+      "vat": {"replaced": 98.2, "harmless": 1.03}
+    },
+    "it-IT": {
+      "address": {"replaced": 96.59, "harmless": 2.88},
+      "card": {"replaced": 99.0, "harmless": 1.57},
+      "email": {"replaced": 99.0, "harmless": 1.11},
+      "id_code": {"replaced": 98.37, "harmless": 2.3},
+      "identity_document": {"replaced": 90.76, "harmless": 1.0},
+      "person": {"replaced": 98.35, "harmless": 1.96},
+      "phone": {"replaced": 99.0, "harmless": 1.41},
+      "place": {"replaced": 96.59, "harmless": 1.29},
+      "tax_code": {"replaced": 98.58, "harmless": 1.01},
+      "vat": {"replaced": 98.17, "harmless": 1.02}
+    }
+  },
+  "parts": {
+    "de": {"parts": 95.25, "roles": 90.06},
+    "en": {"parts": 98.37, "roles": 87.91},
+    "es": {"parts": 97.14, "roles": 82.09},
+    "fr": {"parts": 93.26, "roles": 90.8},
+    "it": {"parts": 97.06, "roles": 89.94}
+  },
+  "verdicts": {
+    "de": {"kept": 99.0, "released": 4.47},
+    "en": {"kept": 99.0, "released": 24.54},
+    "es": {"kept": 99.0, "released": 45.75},
+    "fr": {"kept": 99.0, "released": 15.66},
+    "it": {"kept": 99.0, "released": 48.57}
+  }
+}

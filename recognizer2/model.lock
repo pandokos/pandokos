@@ -1,0 +1,10 @@
+source    huggingface.co/Horizon-Labs/pii-redactor-base
+revision  7f191a76e1365a9a54df1b617339835ff7e382d2
+name      pii-redactor-base-q8
+input     45b2fbde495ed4232caa73ecf10363dbf324de5927b1cbad693649f8e12fe17d  4759  config.json
+input     46ca8a858edeb9b135e904a6671f93817ec5708f609fefdde19c5172dd68255b  1230904794  onnx/model.onnx
+input     ac6fc8196d1db9ef82e68f6088e8d77d711b8c6f07589cec7d9d59c4adfc9a1e  34363288  tokenizer.json
+output    45b2fbde495ed4232caa73ecf10363dbf324de5927b1cbad693649f8e12fe17d  config.json
+output    3cc5de8a2454763e5b5d8851991452327846ac62c9c36d076d654b9426bacea9  model.onnx
+output    ac6fc8196d1db9ef82e68f6088e8d77d711b8c6f07589cec7d9d59c4adfc9a1e  tokenizer.json
+digest    sha256:4c3df25f7d9bfda56bf425baaf5fc71d2fb002f68a5ba4efa7eb0cf7e195b5e7

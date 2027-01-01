@@ -1,0 +1,39 @@
+# DE: the national codes and the written form of an address.
+# In a code `_` stands for one separator or none, and {before} for: one of the words of `named` stands just before.
+
+[[codes]]
+name = "de_idnr"
+kind = "tax_code"
+check = "de.idnr"
+shape = '[1-9]\d_\d{3}_\d{3}_\d{3}'
+
+[[codes]]
+name = "de_stnr"
+kind = "tax_code"
+check = "de.stnr"
+shape = '\d{2,3}/\d{3,4}/\d{4,5}'
+
+[[codes]]
+name = "de_stnr_named"
+kind = "tax_code"
+check = "de.stnr"
+named = 'steuer\w*|st\.?\W?nr'
+shape = '{before}(?:\d{2,3} \d{3,4} \d{4,5}|\d{10,11}|\d{13})'
+
+[[codes]]
+name = "de_ustid"
+kind = "vat"
+check = "de.vat"
+shape = 'DE_\d{3}_\d{3}_\d{3}'
+
+# A street starts where a run of letters, digits and hyphens starts, and the words of its name are not endless.
+[[rules]]
+name = "de_streets"
+kind = "address"
+shapes = [
+'''
+(?x)(?<![\w-])(?:(?:am|an\s+der|im|in\s+der|zum|zur|auf\s+der|auf\s+dem)\s+)?
+(?:(?-i:[A-ZÄÖÜ])[\w-]{0,40}e[rn][ ])?[\w-]{0,60}(?:straße|strasse|str\.|weg|platz|allee|gasse|ring|damm|ufer|markt|chaussee|promenade)
+\s*\d{1,4}(?:\s*[a-h](?!\w))?(?:\s*[–-]\s*\d{1,4})?(?!\w)
+(?:\s*(?:,\s*)?(?:in\s+)?\d{5}(?!\w))?''',
+]
