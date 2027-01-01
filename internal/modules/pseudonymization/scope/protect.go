@@ -230,14 +230,16 @@ func (c *protecting) value(f Found, out []jsontext.Replacement) ([]jsontext.Repl
 	written := f.Written
 	mode := c.s.Options.Restore
 	canonical := f.Canonical
-	if mode == canon.Exact || len(canonical) > maxValue {
+	// A number is known by its digits as they stand.
+	if mode == canon.Exact || len(canonical) > maxValue || f.AsNumber {
 		canonical = ""
 	}
+	signed := f.AsNumber && SignedNumber(written)
 	// A new value is kept under its canonical form, when there is one.
-	key, given := keyOf(mode, f.Given, canonical, written)
+	key, given := keyOf(mode, f.Given && !signed, canonical, written)
 	id := identity{kind: f.Kind, label: label, asNumber: f.AsNumber, part: f.Part, asWritten: !given, key: key}
 	// A value known as written keeps its entry: the writing is looked for first.
-	ref, ok := c.stands(id, canonical != "" && !given, written, canonical)
+	ref, ok := c.stands(id, signed || canonical != "" && !given, written, canonical)
 	if !ok {
 		var err error
 		if ref, err = c.add(id, NewEntry{Shown: canon.Shown(f.Kind, mode, written)}); err != nil {
@@ -249,8 +251,8 @@ func (c *protecting) value(f Found, out []jsontext.Replacement) ([]jsontext.Repl
 }
 
 // stands gives the entry for a place, by its writing and then by its canonical form. An entry is taken when the key
-// made as its own was is its key: as the place says first, then the other way, except where the recognizer said that
-// signs matter, and in a scope that keeps the writing.
+// made as its own was is its key: as the place says first, then the other way, except where signs matter, and in a
+// scope that keeps the writing.
 func (c *protecting) stands(id identity, signs bool, written, canonical string) (Ref, bool) {
 	mode := c.s.Options.Restore
 	natures := []bool{id.asWritten}

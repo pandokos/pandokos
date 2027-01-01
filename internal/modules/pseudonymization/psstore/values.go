@@ -135,6 +135,8 @@ func bound(t rowToken, mode canon.Mode, plain []byte) (key, shown string, asWrit
 	if !keyed {
 		from = shown
 	}
+	// A number with a sign is not the number without it, in a row of v0.7 too.
+	asWritten = asWritten || t.asNumber && scope.SignedNumber(from)
 	return keyFrom(kind, mode, asWritten, from), shown, asWritten, true
 }
 
