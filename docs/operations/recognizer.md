@@ -297,8 +297,9 @@ replaced by a token costs the model some meaning and is restored in the answer.
 | 1,500 characters of codes | 2.0 to 2.2 s |
 | 20,000 characters of prose | 6.8 to 7.3 s |
 
-**A slower machine takes more than twice that.** On the one of CI (AMD EPYC 7763, 2 CPUs for the recognizer), with the image named above: 101 ms, 204 ms, 1.1 s, 4.9 s and 16.6 s, in
-the order of the table. Measure on yours: `make recognizer-budget`.
+**These times depend on the machine.** On the one of CI (AMD EPYC 7763, 2 CPUs for the recognizer), with the image named above, the same
+loads took 101 ms, 204 ms, 1.1 s, 4.9 s and 16.6 s, in the order of the table. It is not the last corrections of the rules: on one machine (Intel Xeon at 2.30 GHz), the
+images before and after them took the same, 35 to 42 ms and 38 ms for the first load, 5.3 to 5.4 s for the last. Measure on yours: `make recognizer-budget`.
 
 On the first machine, with every kind, 20,000 characters of prose took from 16 to 28.5 s: send less text where the time matters.
 
