@@ -84,7 +84,9 @@ func TestTheAnswerOfJudgedWords(t *testing.T) {
 }
 
 // Settings gives a tenant of no country.
-func (f held) Settings(context.Context, tenant.ID) (psstore.Settings, error) { return psstore.Settings{}, nil }
+func (f held) Settings(context.Context, tenant.ID) (psstore.Settings, error) {
+	return psstore.Settings{}, nil
+}
 
 // The catalogue says in which of its languages similar words are judged.
 func TestTheLanguagesOfSimilarWords(t *testing.T) {

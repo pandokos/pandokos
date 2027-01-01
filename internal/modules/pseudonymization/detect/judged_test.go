@@ -32,7 +32,9 @@ func registered(t *testing.T, people ...scope.Person) *vault {
 	return v
 }
 
-func named1(id string, n scope.Name) scope.Person { return scope.Person{ID: id, Names: []scope.Name{n}} }
+func named1(id string, n scope.Name) scope.Person {
+	return scope.Person{ID: id, Names: []scope.Name{n}}
+}
 
 // enrico is a person whose two words are long enough to be met written wrong.
 func enrico(t *testing.T) *vault {

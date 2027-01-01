@@ -25,9 +25,10 @@ type Request struct {
 	Kinds []canon.Kind // those of the policy; with none only verdicts are asked
 	Of    []Pair       // the language and the country of each view; nil says none
 	Known scope.Known  // what the scope holds: where its name words stand, a verdict is asked
-	// Searched is how many of the last views are only searched, being never rewritten: they have no candidate, and no
-	// word is learnt from them.
+	// Searched is how many of the last views are only searched, being never rewritten: no word is learnt from them.
 	Searched int
+	// Unjudged is how many of the last of those have no candidate: a known word there is what it is known as.
+	Unjudged int
 }
 
 // Pair is the language and the country of a text, each "" for none.
@@ -55,12 +56,13 @@ func (s Spans) Part(from, to int) Spans {
 }
 
 // Certain is what is certain of the answers: in each reading the findings that a rule of the recognizer verified,
-// and all those of the kinds given, with no verdict. Find with it gives what of them the allow list does not leave.
+// and all those of the kinds given, and the verdicts. Find with it gives what of the findings the allow list does not
+// leave, and no known word that was judged not a name.
 func (s Spans) Certain(kinds ...string) Spans {
 	certain := func(r reply) reply {
 		return reply{findings: slices.DeleteFunc(slices.Clone(r.findings), func(f recognizer.Finding) bool {
 			return f.Canonical == "" && !f.Verified && !slices.Contains(kinds, f.Kind)
-		})}
+		}), names: r.names, notNames: r.notNames}
 	}
 	out := Spans{of: make([]viewSpans, len(s.of))}
 	for i, v := range s.of {
@@ -76,6 +78,11 @@ type reading struct {
 	candidates []recognizer.Candidate
 	into       *reply
 	searched   bool // of a view that is only searched
+}
+
+// before drops the readings of the views from the one given on.
+func before(list []reading, view int) []reading {
+	return slices.DeleteFunc(list, func(r reading) bool { return r.view >= view })
 }
 
 // asking is the questions of one call.
@@ -142,9 +149,7 @@ func (p *Pipeline) Recognize(ctx context.Context, mode Mode, views []jsontext.Vi
 	words.Names = slices.AppendSeq(slices.Clone(r.Known.Names), maps.Keys(a.learnt))
 	slices.Sort(words.Names)
 	wanted := newSearch(words)
-	// A view that is only searched has no candidate.
-	read = slices.DeleteFunc(read, func(x reading) bool { return x.searched })
-	written = slices.DeleteFunc(written, func(x reading) bool { return x.searched })
+	read, written = before(read, len(views)-r.Unjudged), before(written, len(views)-r.Unjudged)
 	for n := range read {
 		read[n].candidates = outside(candidates(wanted.in(newFinding(views[read[n].view]))), read[n].into.findings)
 	}

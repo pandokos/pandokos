@@ -409,8 +409,11 @@ func (f *finding) claimAll(matches []piece, scanned hits, recognized []piece,
 		if m.end <= reach {
 			continue
 		}
-		reach = m.end
 		m.stage = stageKnown
+		// What lies inside a name that is judged none has no verdict of its own: it is looked at too.
+		if m.kind != canon.Name || !judged(m) {
+			reach = m.end
+		}
 		switch {
 		case m.kind != canon.Name:
 			values = append(values, m)
@@ -454,7 +457,7 @@ func (f *finding) claimAll(matches []piece, scanned hits, recognized []piece,
 		}
 	}
 	for _, m := range left {
-		if !slices.Contains(f.taken[m.start:m.end], true) {
+		if slices.Contains(f.taken[m.start:m.end], false) {
 			ordinaryLeft++
 		}
 	}
@@ -511,6 +514,7 @@ func (f *finding) claim(p piece) {
 			left := p
 			left.start, left.end, left.value = start, start+len(word), "" // what is left is read in the view
 			left.part = p.kind != canon.Name && p.kind != canon.Text
+			left.given = false
 			left.written, left.canonical = "", "" // what is left of a value is stored as the text writes it
 			f.add(left)
 		}
@@ -559,7 +563,7 @@ func (f *finding) add(p piece) {
 	}
 	f.found = append(f.found, scope.Found{
 		Start: p.start, End: p.end, Kind: p.kind, Label: p.label, Written: written, AsNumber: number, Part: p.part,
-		Canonical: p.canonical, Family: p.family,
+		Canonical: p.canonical, Family: p.family, Given: p.given,
 	})
 }
 
