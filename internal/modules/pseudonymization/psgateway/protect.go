@@ -179,8 +179,9 @@ func (x *call) bound() error {
 	return nil
 }
 
-// usable refuses the call when its policy cannot be applied now, in the country of any of its texts: nothing is
-// asked and nothing is written then. A language or a country of a marker must be one that the recognizer lists.
+// usable refuses the call when its policy cannot be applied now, in the country of any of its texts, or when a text
+// would be asked in a language or a country that the recognizer does not list: nothing is asked and nothing is
+// written then.
 func (x *call) usable() error {
 	for _, segments := range x.inputs {
 		for _, s := range segments {
@@ -193,19 +194,27 @@ func (x *call) usable() error {
 			}
 		}
 	}
-	var countries []string
-	for _, p := range x.pairs {
-		countries = append(countries, p.Country)
-	}
-	// What is searched has the country of the call.
-	if len(x.searched) > 0 || len(x.participants) > 0 || len(countries) == 0 {
-		countries = append(countries, x.pair.Country)
+	places := slices.Clone(x.pairs)
+	// What is searched has the language and the country of the call.
+	if len(x.searched) > 0 || len(x.participants) > 0 || len(places) == 0 {
+		places = append(places, x.pair)
 	}
 	in, _ := x.g.installation()
-	slices.Sort(countries)
-	for _, country := range slices.Compact(countries) {
-		if reason := policy.Usable(x.rules, in, country); reason != "" {
+	for _, p := range places {
+		if reason := policy.Usable(x.rules, in, p.Country); reason != "" {
 			return refuse(codeUnavailable, reason)
+		}
+		// What the call and its markers give is listed: what is not is the tenant's. With no catalogue held nothing
+		// can be said of it.
+		if !in.Held {
+			continue
+		}
+		which, err := x.g.unlisted(p)
+		if err != nil {
+			return err
+		}
+		if which != "" {
+			return refuse(codeUnavailable, which)
 		}
 	}
 	return nil

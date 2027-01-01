@@ -871,6 +871,10 @@ the names `name` and `iban`. No kind is dropped in silence.
 | `country_required` | a national kind and no country | set the tenant's country | `503 protection_unavailable` | `409 policy_unusable` |
 | `label_reserved` | a label of your own is now a reserved one | write the policy with another label | `503 protection_unavailable` | `409 policy_unusable` |
 
+A language or a country **of the tenant** that the recognizer no longer lists refuses the call in the same way, before
+anything is asked: `503 protection_unavailable` for a model call, with the reason `language` or `country`, and
+`409 policy_unusable` in the direct API. Set the tenant's value again.
+
 When a policy is **written**, a kind the recognizer does not list, or a national kind for a tenant without a country, is
 `400 invalid_request` naming `kinds[i]`; a missing list is `400 invalid_request` naming `kinds`; with no recognizer
 configured and a kind listed, `409 recognizer_not_configured`; with none read yet, `503 recognizer_unavailable`.

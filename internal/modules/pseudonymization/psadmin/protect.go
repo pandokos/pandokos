@@ -206,6 +206,13 @@ func (s *Server) placed(ctx context.Context, applied psstore.Applied, rules *pol
 	inst, _ := s.installation()
 	switch reason := policy.Usable(rules, inst, pair.Country); reason {
 	case "":
+		// What the request gives is listed: what is not is the tenant's.
+		for _, m := range [][2]string{{"language", pair.Language}, {"country", pair.Country}} {
+			if inst.Held && m[1] != "" && s.listed(m[0], m[1]) != nil {
+				s.o.Logger.ErrorContext(ctx, "pseudonymization policy unusable", "request_id", admin.RequestID(ctx), "cause", m[0])
+				return pair, unusable()
+			}
+		}
 		return pair, nil
 	case "recognizer_not_configured":
 		return pair, refusal(http.StatusConflict, adminapi.ProblemCodeRecognizerNotConfigured)
