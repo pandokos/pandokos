@@ -13,8 +13,6 @@ type Policy struct {
 	Name, Description string
 	Default           bool
 	Kinds             []canon.Kind
-	OrdinaryWords     string // "second_sign", "always"
-	Labels            token.Language
 	Unreadable        string   // "refuse", "allow"
 	ExemptModels      []string // each "provider/name", as the catalogue names a model
 	Analyse           string   // "all", "marked": the whole of each text, or its marked parts
@@ -64,7 +62,6 @@ func Known(k canon.Kind) bool { return slices.Contains(kinds, k) }
 
 // The values of the settings; the first of each is the default.
 const (
-	secondSign    = "second_sign"
 	refuse, allow = "refuse", "allow"
 	all, marked   = "all", "marked"
 )
@@ -76,12 +73,6 @@ const (
 func Normalize(p Policy) Policy {
 	p.Kinds = slices.Clone(p.Kinds)
 	slices.Sort(p.Kinds)
-	if p.OrdinaryWords == "" {
-		p.OrdinaryWords = secondSign
-	}
-	if p.Labels == "" {
-		p.Labels = token.English
-	}
 	if p.Unreadable == "" {
 		p.Unreadable = refuse
 	}
