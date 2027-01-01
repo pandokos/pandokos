@@ -104,6 +104,13 @@ func TestGatewayDeclaredPhone(t *testing.T) {
 	if g.leftInClear(t, digits); !strings.Contains(textOf(chatPath, r), written) {
 		t.Errorf("the answer is %q", textOf(chatPath, r))
 	}
+	// Who writes the digits alone is not given the words that were declared with them.
+	g.ai.Canonical("phone", digits, "+39"+digits)
+	r = g.call(t, a, chatPath, bodyFor(chatPath, "Chiama: "+digits, false), scopeHeader, "contact-2")
+	g.leftInClear(t, digits)
+	if got := textOf(chatPath, r); !strings.Contains(got, digits) || strings.Contains(got, "moglie") || strings.Contains(got, "oncologia") {
+		t.Errorf("the digits alone, where a phone was declared with other words: the answer is %q", got)
+	}
 }
 
 // One phone at five places of a request: a text has it replaced, and a number that the gateway may not change refuses

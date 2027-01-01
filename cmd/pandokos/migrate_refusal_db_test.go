@@ -53,6 +53,9 @@ func TestMigratePrintsARefusal(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("exit %d\n%s%s", code, out, errs)
 		}
+		if !strings.Contains(out, "\nschema is at version "+strconv.Itoa(len(ms))+"\n") {
+			t.Errorf("migrate does not end at version %d:\n%s", len(ms), out)
+		}
 		code, out, errs = tree.Run(t, d.Env(t), "upgrade", "status")
 		if code != 0 || !strings.Contains(out, "\ncompleted upgrade: schema version "+strconv.Itoa(len(ms))+"\n") {
 			t.Errorf("exit %d, the completion of version %d is not recorded:\n%s%s", code, len(ms), out, errs)

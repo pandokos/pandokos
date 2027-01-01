@@ -185,7 +185,7 @@ func TestAskAnswer(t *testing.T) {
 	f.set(func(r *stub) {
 		r.answer = replyOf(digestA,
 			`{"findings":[`+
-				finding(nameStart[1], nameEnd[1], "person", `,"parts":[`+part(givenStart, givenEnd, `,"role":"given","canonical":"José","later":1`)+
+				finding(nameStart[1], nameEnd[1], "person", `,"parts":[`+part(givenStart, givenEnd, `,"role":"given","canonical":"JOSÉ","later":1`)+
 					`,`+part(familyStart, familyEnd, `,"role":"family"`)+`],"later":[]`)+`,`+
 				finding(phoneCPFrom, phoneCPTo, "phone", `,"canonical":"+39342"`)+`],"later":true}`,
 			found(finding(addressCPFrom, addressCPTo, "address", ""),
@@ -200,7 +200,7 @@ func TestAskAnswer(t *testing.T) {
 	want := recognizer.Answer{Digest: digestA, Results: []recognizer.Result{
 		{Findings: []recognizer.Finding{
 			{Start: nameStart[0], End: nameEnd[0], Kind: "person", Parts: []recognizer.Part{
-				{Start: givenStart[0], End: givenEnd[0], Role: recognizer.Given, Canonical: "José"},
+				{Start: givenStart[0], End: givenEnd[0], Role: recognizer.Given, Canonical: "JOSE\u0301"},
 				{Start: familyStart[0], End: familyEnd[0], Role: recognizer.Family},
 			}},
 			{Start: phoneFrom, End: phoneTo, Kind: "phone", Canonical: "+39342"},
@@ -286,6 +286,8 @@ func TestAskInvalid(t *testing.T) {
 		"out of order":             replyOf(digestA, found(address, finding(0, 4, "address", ""))),
 		"a kind not asked":         replyOf(digestA, found(finding(0, 4, "phone", ""))),
 		"an empty canonical":       replyOf(digestA, found(finding(0, 4, "address", `,"canonical":""`))),
+		"another word as a name":   replyOf(digestA, found(person(0, 9, `{"start":0,"end":4,"role":"given","canonical":"Eve"},`+neri))),
+		"more than the name":       replyOf(digestA, found(person(0, 9, `{"start":0,"end":4,"role":"given","canonical":"Anna, IBAN XX00"},`+neri))),
 		"a person without parts":   replyOf(digestA, found(finding(0, 4, "person", ""))),
 		"empty parts":              replyOf(digestA, found(person(0, 4, ""))),
 		"a title alone":            replyOf(digestA, found(person(0, 4, `{"start":0,"end":4,"role":"title"}`))),

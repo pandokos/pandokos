@@ -17,8 +17,6 @@ type PandokosPseudonymizationPolicy struct {
 	Description   string
 	IsDefault     bool
 	Kinds         []string
-	OrdinaryWords string
-	Labels        string
 	Unreadable    string
 	ExemptModels  []string
 	Patterns      int32

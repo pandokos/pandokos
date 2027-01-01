@@ -20,3 +20,4 @@ change afterwards.
 | 14 — Kernel boundary | v0.5 | 2026-12-11 | [epic-14-kernel-boundary](epic-14-kernel-boundary/README.md) |
 | 15 — Credential broker | v0.6 | 2026-12-23 | [epic-15-credential-broker](epic-15-credential-broker/README.md) |
 | 16 — Pseudonymization | v0.7 | 2026-12-24 | [epic-16-pseudonymization](epic-16-pseudonymization/README.md) |
+| 17 — Recognition boundary | v1.0 | 2027-01-01 | [epic-17-recognition-boundary](epic-17-recognition-boundary/README.md) |

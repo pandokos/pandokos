@@ -651,8 +651,11 @@ Migration `0044` adds to `pseudonymization_settings` the export of the text of p
 headers among the organization's secrets.
 
 Migration `0056` adds to `pseudonymization_settings` the columns `language` and `country` of the tenant, both optional,
-and widens the checks of the kinds of a policy and of an entry to those of the recognizer's contract, version 2. The
-columns of a policy for ordinary words and labels stay and are no longer used.
+and widens the checks of the kinds of a policy and of an entry to those of the recognizer's contract, version 2.
+
+Migration `0057` runs on a database that holds no policy and no stored value, and stops on any other. It drops the
+columns of a policy for ordinary words and labels, narrows the two checks to the kinds of the contract, version 2, and
+moves on the counters of the scopes whose series changed meaning.
 
 ## Cells and certificate-bound tokens (sprints 8.3 and 8.4)
 

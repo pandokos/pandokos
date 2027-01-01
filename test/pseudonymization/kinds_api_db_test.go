@@ -127,13 +127,13 @@ func TestPolicyKindsAgainstTheRecognizer(t *testing.T) {
 		t.Errorf("no country: usable %v %q", got.Usable, got.UnusableReason)
 	}
 
-	// A policy of release 0.7 as it is stored.
+	// A stored policy with a kind that the recognizer does not list.
 	w.putPolicy(t, "old", obj{"kinds": []string{"email"}})
-	if _, err := w.d.Super(t).Exec(ctxFor(t), `UPDATE pandokos.pseudonymization_policy SET kinds = '{name}' WHERE name = 'old'`); err != nil {
+	if _, err := w.d.Super(t).Exec(ctxFor(t), `UPDATE pandokos.pseudonymization_policy SET kinds = '{vehicle}' WHERE name = 'old'`); err != nil {
 		t.Fatal(err)
 	}
-	if got = w.policy(t, "old"); got.Usable || got.UnusableReason != "kind_unknown" || !slices.Equal(got.Kinds, []string{"name"}) {
-		t.Errorf("of release 0.7: usable %v %q", got.Usable, got.UnusableReason)
+	if got = w.policy(t, "old"); got.Usable || got.UnusableReason != "kind_unknown" || !slices.Equal(got.Kinds, []string{"vehicle"}) {
+		t.Errorf("of a kind not listed: usable %v %q", got.Usable, got.UnusableReason)
 	}
 	if list := string(w.send(t, http.MethodGet, "/policies", nil).Body); !strings.Contains(list, `"unusable_reason":"kind_unknown"`) {
 		t.Error("the list does not say why")

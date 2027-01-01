@@ -1,6 +1,7 @@
 package scope_test
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -119,6 +120,16 @@ func TestGivenValues(t *testing.T) {
 	b = newBox(t, scope.Options{})
 	if one, two := b.one("AB-12", place(scope.KindIDCode, "", false)), b.one("AB 12", place(scope.KindIDCode, "", false)); one == two {
 		t.Error("two writings that nobody vouches for are one token")
+	}
+
+	// Two extensions of one phone are two values, also where the phone alone is known.
+	b = newBox(t, scope.Options{})
+	const number = "+1 650-253-0000"
+	expect(t, "the phone", b.one(number, place(scope.KindPhone, "+16502530000", false)), "<PHONE_1>")
+	for i, extension := range []string{number + " ext. 111", number + " ext. 222"} {
+		token := fmt.Sprintf("<PHONE_%d>", i+2)
+		expect(t, extension, b.one(extension, place(scope.KindPhone, "", false)), token)
+		b.restoresTo(token, extension)
 	}
 
 	// An exact scope keeps the writing and does not use the canonical form.

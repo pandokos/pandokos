@@ -36,7 +36,7 @@ func catalog(t *testing.T, d *dbtest.Database) string {
 
 // TestRealPairDoesNotRoll is T-2112: on a world of the previous release, "migrate --rolling-only" of this tree
 // refuses with exit 3, naming 0045, and changes neither the ledger nor the catalog; the migrations above the pin
-// whose header is their own version are exactly 45, 46 and 56, and that is why pairs() has no real pair. When a later
+// whose header is their own version are exactly 45, 46, 56 and 57, and that is why pairs() has no real pair. When a later
 // release adds only rolling migrations above a new pin, the list is empty and the real pair is back: this test
 // fails until someone says so.
 func TestRealPairDoesNotRoll(t *testing.T) {
@@ -54,7 +54,7 @@ func TestRealPairDoesNotRoll(t *testing.T) {
 			own = append(own, v)
 		}
 	}
-	if want := []int{45, 46, 56}; !slices.Equal(own, want) {
+	if want := []int{45, 46, 56, 57}; !slices.Equal(own, want) {
 		t.Errorf("the migrations above the pin whose header is their own version are %v, want %v", own, want)
 	}
 	if ps := pairs(t); len(ps) != 1 || ps[0].name != "synthetic" {

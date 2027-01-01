@@ -15,6 +15,9 @@ is published for amd64 and arm64; **no figure on this page is of arm64**.
 - It finds nineteen [kinds](pseudonymization.md#the-kinds) in five languages (de, en, es, fr, it) and six countries
   (DE, ES, FR, GB, IT, US). Coverage is not complete: see the [figures](#coverage-and-resources). A value it misses
   stays in clear.
+- **A card or a bank account is found in full as it is usually written**: with nothing, or one space, point, hyphen or
+  line end, between its characters. With two separators between the groups, a slash, zero-width or full-width
+  characters it may be found in part or not at all.
 - **The direct API and protected model calls use it.** Pandokos reads its catalogue (`GET /v2/info`) at start and every
   30 s, and sends it the texts of `protect` calls of the [pseudonymization guide](pseudonymization.md) and of
   [protected model calls](protected-calls.md), with the kinds of the [policy](pseudonymization.md#14-policies), the
@@ -183,6 +186,9 @@ another digest nothing of an answer is used, and calls that need the recognizer 
 `digest_mismatch`. Without a pin, another digest is accepted, logged as `recognizer changed`, and what Pandokos
 remembered of the answers is forgotten. Read the digest from `GET /v2/info`, or from
 `pandokos pseudonymization kinds`. A new release of the recognizer has another digest: change the pin with the image.
+**This digest is what the recognizer says of itself**: the pin stops a mix-up, such as the image of another release, and
+not a hostile image, which can say any digest. Against that one run the image by its own digest
+([verifying the image](#verifying-the-image)).
 The key of version 0.7 that pinned the model is gone ([upgrade guide](upgrade.md#removed-in-v100)).
 
 ## Limits, and what the caller sees
@@ -202,10 +208,16 @@ The key of version 0.7 that pinned the model is gone ([upgrade guide](upgrade.md
 
 Pandokos asks about a text twice at most: what it holds of the kinds of the policy, and then, with no kind, whether the
 name words that a scope knows are names where the first answer found nothing. Pandokos cuts long texts into parts of at most 3,000 characters that share 200, and asks them in batches, so a call of
-the direct API or of a model can be larger than one request of the recognizer. It does not retry. What was answered is
+the direct API or of a model can be larger than one request of the recognizer. **In a text over 3,000 characters, a single value longer than 200
+characters, a long address or a secret of several lines for example, can stand where the text is cut: then the recognizer reads it in pieces only, and
+may not find it.** It does not retry. What was answered is
 remembered for one hour, encrypted, in the memory of the process: a call of a protected model that ends for lack of
 time gets further when it is made again. A text of many tokens for each character (emoji, Chinese) is several times
-slower.
+slower than prose, and the slowest are digits or signs that stand each apart. A part that cannot be read in the time of
+a request (`request_timeout`) refuses the call, and making the call again does not help: nothing of that part is kept.
+
+A request whose caller went away keeps its place in the queue until it is served or its own time has passed, so the
+queue can be full of requests that nobody waits for.
 
 ## No way out
 
@@ -235,7 +247,11 @@ read-only root file system and needs no volume.
 
 ## Coverage and resources
 
-Measured on 2027-01-01 on the built image, on a virtual machine (Intel Xeon at 2.60 GHz, 4 CPUs, 15 GB, no swap) that
+**The measured kinds and the two Italian sets** were measured by CI on 2027-01-01, on the image that it built from the pull request at commit `68665f0f`, merged with `main`,
+`sha256:5cd418dce1877647452bb04d829b76009b4fe4764c0005632cf636832be70320`.
+
+**The declared kinds, the times and the memory** are of an earlier build, the image of sprint 17.1, before the last corrections of its rules (F-130 to F-132 of the
+[review](../architecture/threat-model-review-2027-01.md)). They were measured on 2027-01-01 on a virtual machine (Intel Xeon at 2.60 GHz, 4 CPUs, 15 GB, no swap) that
 is not the server of the figures of earlier releases, with the container held to 1,000 MB. **The texts are invented
 and written inside the project**, 16,087 of them, and no native speaker reviewed them: the figures compare solutions
 and do not predict what an installation will see. They are measured again for the release, on its final image.
@@ -281,7 +297,11 @@ replaced by a token costs the model some meaning and is restored in the answer.
 | 1,500 characters of codes | 2.0 to 2.2 s |
 | 20,000 characters of prose | 6.8 to 7.3 s |
 
-With every kind, 20,000 characters of prose took from 16 to 28.5 s: send less text where the time matters.
+**These times depend on the machine.** On the one of CI (AMD EPYC 7763, 2 CPUs for the recognizer), with the image named above, the same
+loads took 101 ms, 204 ms, 1.1 s, 4.9 s and 16.6 s, in the order of the table. It is not the last corrections of the rules: on one machine (Intel Xeon at 2.30 GHz), the
+images before and after them took the same, 35 to 42 ms and 38 ms for the first load, 5.3 to 5.4 s for the last. Measure on yours: `make recognizer-budget`.
+
+On the first machine, with every kind, 20,000 characters of prose took from 16 to 28.5 s: send less text where the time matters.
 
 **Memory**, limit 1,000 MB: the container was never killed; the peak of the server itself was 848 MiB with five callers
 each sending a request at the limit of text of many tokens.

@@ -1413,8 +1413,27 @@ and checks them with one match for the whole list. A failure leaves the schema a
 
 ## 47. Migration 0056: the kinds of the new recognizer, language and country
 
-v1.0.0 also adds `0056_recognition_kinds` (pseudonymization), and its schema ends at 56. It adds the columns `language`
+v1.0.0 also adds `0056_recognition_kinds` (pseudonymization). It adds the columns `language`
 and `country` to `pseudonymization_settings`, which the administration role reads and writes, and widens three checks:
 the kinds of a policy, the kind of an entry and the series of a counter. **It rewrites no row**: what version 0.7 stored
 stays valid. It does not roll (`compatible-from 56`), since an earlier binary cannot read a value of a new kind: stop
 every instance, migrate, start. A failure leaves the schema at 55: run `migrate` again.
+
+## 48. Migration 0057: no pseudonymization data of 0.x
+
+v1.0.0 also adds `0057_no_data_of_0x` (pseudonymization), and its schema ends at 57. It does not roll (`compatible-from 57`):
+stop every instance, migrate, start.
+
+- **The stop.** While the database holds a pseudonymization policy or a stored value of any tenant, the file changes nothing
+  and `migrate` exits 1 with the tenants and two counts. The migrations before it are applied, so the way back is a restore
+  ([upgrade guide](upgrade.md#pseudonymization-data-of-0x)). It never converts and never deletes.
+- **The counters.** In each scope with a counter of the series `iban` or of a tenant's own label (`other:...`), every series
+  goes on from the highest number the scope ever issued, so that no token of 0.x is issued again for another value. Numbers
+  jump in those scopes. The other scopes keep theirs.
+- **The drops.** It drops the two columns of `pseudonymization_policy` for ordinary words and labels, and narrows the checks of
+  the kinds of a policy and of a stored value: `name` and `iban` are no kinds of a policy, `iban` none of a value.
+- **Locks.** It takes an exclusive lock on the tables of the policies, of the entries and of the counters until it commits.
+  Its time grows with the number of counters that it moves.
+
+A failure leaves the schema at 56: run `migrate` again. With the chart, the migration job has `migration.activeDeadlineSeconds`
+(600): a job that is killed at it rolls `0057` back, and you run it again with a longer one.

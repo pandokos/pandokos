@@ -1218,9 +1218,8 @@
           "type": "array"
         },
         "kinds": {
-          "description": "A policy written before release 1.0 may hold name or iban.",
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/PseudonymizationPolicyKind"
           },
           "type": "array"
         },
@@ -1277,6 +1276,30 @@
         "updated_at"
       ],
       "type": "object"
+    },
+    "PseudonymizationPolicyKind": {
+      "enum": [
+        "person",
+        "address",
+        "place",
+        "email",
+        "phone",
+        "card",
+        "bank_account",
+        "tax_code",
+        "vat",
+        "identity_document",
+        "id_code",
+        "date",
+        "organization",
+        "account",
+        "secret",
+        "network_address",
+        "url",
+        "coordinates",
+        "vehicle"
+      ],
+      "type": "string"
     },
     "PseudonymizationRestoreMode": {
       "enum": [

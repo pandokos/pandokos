@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 )
@@ -383,6 +385,52 @@ func TestT2728Findings(t *testing.T) {
 		if len(r.Findings) != 1 || cut(text, r.Findings[0].Start, r.Findings[0].End) != "+39 342 000 1234" ||
 			r.Findings[0].Canonical != "+393420001234" {
 			t.Errorf("%+v", r.Findings)
+		}
+	})
+	t.Run("a phone with an extension has no canonical form", func(t *testing.T) {
+		const text = "chiama +1 650-253-0000 ext. 111 oppure +1 650-253-0000 ext. 222"
+		r := c.ask(t, []string{text}, []string{"phone"}, italian())[0]
+		if got, want := shown(text, r), []found{{"+1 650-253-0000 ext. 111", "phone"}, {"+1 650-253-0000 ext. 222", "phone"}}; !slices.Equal(got, want) {
+			t.Fatalf("%v, want %v", got, want)
+		}
+		for _, f := range r.Findings {
+			if f.Canonical != "" {
+				t.Errorf("canonical %q", f.Canonical)
+			}
+		}
+	})
+	t.Run("a dotted word is not cut", func(t *testing.T) {
+		for _, text := range []string{"Ho parlato con giulia.romano ieri", "Anna.Bianchi ha scritto", "L'utente paolo.esposito non entra",
+			"Vedi https://giulia.romano", "Vedi api.internalsecretkey, grazie"} {
+			for _, kinds := range [][]string{{"url"}, {"person", "url"}, every} {
+				for _, f := range shown(text, c.ask(t, []string{text}, kinds, italian())[0]) {
+					_, after, _ := strings.Cut(text, f.Text)
+					if next, _ := utf8.DecodeRuneInString(after); unicode.IsLetter(next) {
+						t.Errorf("%q: a %s ends inside a word, %q", text, f.Kind, f.Text)
+					}
+				}
+			}
+		}
+		for _, url := range []string{"example.community", "www.example.com", "https://example.com/a"} {
+			text := "Il sito è " + url + " da ieri"
+			if got := shown(text, c.ask(t, []string{text}, []string{"url"}, italian())[0]); !slices.Equal(got, []found{{url, "url"}}) {
+				t.Errorf("%q: %v", text, got)
+			}
+		}
+	})
+	t.Run("a name of words of one character", func(t *testing.T) {
+		for _, text := range []string{"Il signor 王 伟 ha firmato il contratto", "La dottoressa 李 娜 ha firmato"} {
+			var got []string
+			for _, f := range c.ask(t, []string{text}, []string{"person"}, italian())[0].Findings {
+				for _, p := range f.Parts {
+					if word := cut(text, p.Start, p.End); p.Role != "title" && len([]rune(word)) == 1 {
+						got = append(got, word)
+					}
+				}
+			}
+			if len(got) != 2 {
+				t.Errorf("%q: the words %v are in the name", text, got)
+			}
 		}
 	})
 	t.Run("positions are code points", func(t *testing.T) {

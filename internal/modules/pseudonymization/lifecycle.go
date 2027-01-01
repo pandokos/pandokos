@@ -57,9 +57,9 @@ var movedTables = []move.Table{
 		Count:  "SELECT count(*) FROM pandokos.pseudonymization_person_entry WHERE " + move.ByTenant,
 		Order:  76},
 	{Name: "pseudonymization_policy", Class: move.ClassRecord,
-		Export: "COPY (SELECT tenant_id, id, name, description, is_default, kinds, ordinary_words, labels, unreadable, exempt_models, patterns, terms, allowed, key_version, sealed, content_lost, version, created_at, updated_at, \"analyse\", scope_required" +
+		Export: "COPY (SELECT tenant_id, id, name, description, is_default, kinds, unreadable, exempt_models, patterns, terms, allowed, key_version, sealed, content_lost, version, created_at, updated_at, \"analyse\", scope_required" +
 			" FROM pandokos.pseudonymization_policy WHERE " + move.ByTenant + " ORDER BY tenant_id, id) TO STDOUT",
-		Import: "COPY pandokos.pseudonymization_policy (tenant_id, id, name, description, is_default, kinds, ordinary_words, labels, unreadable, exempt_models, patterns, terms, allowed, key_version, sealed, content_lost, version, created_at, updated_at, \"analyse\", scope_required) FROM STDIN",
+		Import: "COPY pandokos.pseudonymization_policy (tenant_id, id, name, description, is_default, kinds, unreadable, exempt_models, patterns, terms, allowed, key_version, sealed, content_lost, version, created_at, updated_at, \"analyse\", scope_required) FROM STDIN",
 		Delete: "DELETE FROM pandokos.pseudonymization_policy WHERE " + move.ByTenant,
 		Count:  "SELECT count(*) FROM pandokos.pseudonymization_policy WHERE " + move.ByTenant,
 		Order:  77},
