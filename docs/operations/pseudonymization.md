@@ -6,7 +6,7 @@ back with tokens, sends those wherever it needs, and restores the answer. The ga
 model calls of an account with a [policy](#14-policies): see [protected model calls](protected-calls.md). Who writes an
 application starts from the [integration guide](pseudonymization-integration.md). From release v0.7
 ([ADR 0103](../adr/0103-the-token-vault-scopes-tokens-per-word-the-register-and-erasure.md)). **Release 1.0 reads no
-policy, stored value or token of release 0.x**: they are removed before the upgrade ([upgrade guide](upgrade.md)).
+policy, stored value or token of release 0.x**: they are removed before the upgrade ([upgrade guide](upgrade.md#pseudonymization-data-of-0x)).
 
 **Pseudonymized data is still personal data** (GDPR, article 4(5)). The module lowers the risk. It does not guarantee
 that no personal data is sent, and it does not remove any obligation.

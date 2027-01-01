@@ -55,3 +55,5 @@ anybody seeing it. The project has one maintainer, so what is promised has a cos
 
 - 2026-12-27: proposed, for release v1.0.0.
 - 2026-12-27: accepted with the merge of sprint 10.3, for release v1.0.0.
+- 2027-01-01: amended by sprint 17.4: what 1.x keeps of the recognizer is contract version 2, and the names of the kinds
+  and the members of a policy are among what it keeps.

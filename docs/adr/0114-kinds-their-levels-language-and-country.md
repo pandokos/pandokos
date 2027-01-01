@@ -54,7 +54,7 @@ The maintainer accepted this with the bar at which a word is taken as a person, 
 
 ## Consequences
 
-- The kind `iban` of v0.7 becomes `bank_account`. Stored policies are translated at the upgrade (17.4).
+- The kind `iban` of v0.7 becomes `bank_account`. No stored policy is translated: the upgrade stops on it ([ADR 0115](0115-what-the-module-does-alone-and-who-decides-on-a-known-word.md)).
 - With every kind asked, more harmless words are marked than with the measured ones alone, structured texts most of all.
 - A new country or language starts as `declared` until it is measured.
 - The texts are invented and written inside the project. No native speaker has reviewed the titles of English, French,
@@ -71,3 +71,4 @@ The maintainer accepted this with the bar at which a word is taken as a person, 
 ## History
 
 - 2026-12-31: proposed, for release v1.0.0.
+- 2027-01-01: amended by sprint 17.4: the upgrade translates nothing, and 1.0 reads no pseudonymization data of 0.x.
