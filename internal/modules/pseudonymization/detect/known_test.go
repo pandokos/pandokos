@@ -186,16 +186,17 @@ func TestHostileTexts(t *testing.T) {
 				return time.Since(start)
 			}
 		}
-		// The least of three runs of each, taken in turn. Other processes share the machine: while the two are not in
-		// proportion they run again, and a search that is not in proportion stays so in the least of any number of runs.
-		one, two := took(60_000), took(120_000)
-		once, twice := one(), two()
-		tooLong := func() bool { return once > 5*time.Second || twice > 5*once/2+20*time.Millisecond }
+		// Four times the text takes 4 times as long when the search is in proportion and 16 times when it grows with the
+		// square: the bound is between the two, so that what other processes do to the machine is not taken for either.
+		// The least of three runs of each, taken in turn, and of more while it is over the bound.
+		short, long := took(30_000), took(120_000)
+		once, fourfold := short(), long()
+		tooLong := func() bool { return fourfold > 10*time.Second || fourfold > 8*once+20*time.Millisecond }
 		for run := 2; run <= 3 || run <= 12 && tooLong(); run++ {
-			once, twice = min(once, one()), min(twice, two())
+			once, fourfold = min(once, short()), min(fourfold, long())
 		}
 		if tooLong() {
-			t.Errorf("%s: %v, and %v for twice the text", name, once, twice)
+			t.Errorf("%s: %v, and %v for four times the text", name, once, fourfold)
 		}
 	}
 }
