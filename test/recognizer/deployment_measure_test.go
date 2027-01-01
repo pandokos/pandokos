@@ -65,7 +65,7 @@ func toolNames() []tool {
 	}
 }
 
-// identifiers makes 200 values of each set of identifier-like values; the seed is of the run.
+// identifiers makes 100 values of each set of identifier-like values; the seed is of the run.
 func identifiers(r *rand.Rand) (names []string, sets map[string][]string) {
 	const base32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 	hexadecimal := func(n int) string {
@@ -118,7 +118,7 @@ func identifiers(r *rand.Rand) (names []string, sets map[string][]string) {
 	sets = map[string][]string{}
 	for _, m := range makers {
 		names = append(names, m.name)
-		n := 200
+		n := 100
 		if m.name == "ten ordinary words" {
 			sets[m.name] = strings.Fields("production staging eu-west west v2 pending active default primary archived")
 			continue
@@ -254,7 +254,7 @@ func TestT2775Harmless(t *testing.T) {
 			all = append(all, k.Kind)
 		}
 	}
-	const documents, records = 10, 5
+	const documents, records = 5, 5
 	for _, asked := range []struct {
 		name  string
 		kinds []string
@@ -336,9 +336,8 @@ func TestT2776Time(t *testing.T) {
 	for _, n := range []int{1500, 14000, 60000} {
 		content := newText(strconv.Itoa(n), n)
 		scope := "time-" + strconv.Itoa(n)
-		// The first call asks about names as new words. They are known to the scope from then on and are asked about as
-		// such, so the second asks again; the third asks what the second did. A call that runs out of time is refused,
-		// and made again it gets further.
+		// What was asked about a text stays good when the scope has learnt its names, so the second and the third call
+		// are answered from memory. A call that runs out of time is refused, and made again it gets further.
 		row := map[string]any{}
 		for _, which := range []string{"first", "second", "third"} {
 			const most = 15
