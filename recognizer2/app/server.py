@@ -160,9 +160,12 @@ class Service:
     def load(self):
         s = self.settings
         with open(MODEL_LOCK, encoding="utf-8") as f:
-            self.model_name = dict(line.split(None, 1) for line in f if line.strip())["name"].strip()
+            lock = dict(line.split(None, 1) for line in f if line.strip())
+        self.model_name = lock["name"].strip()
         self.digest = analysis.identity(_HERE, MODULES_DIR, s.model_dir, REQUIREMENTS)
         loaded = analysis.Recognizer(s, MODULES_DIR)
+        if loaded.model.digest != lock["digest"].strip():
+            raise ValueError("the files of the model do not have the digest of model.lock")
         loaded.analyze({"texts": ["Buongiorno, sono Maria Bianchi."], "kinds": ["person"], "language": None, "country": None,
                         "candidates": [[]], "pointed": False})
         self.recognizer = loaded

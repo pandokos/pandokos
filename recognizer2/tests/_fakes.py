@@ -57,10 +57,15 @@ def read_by_model(text, scores):
     return fake.read(text, words)
 
 
+# The digest of the files of the model that model.lock names.
+LOCKED = next(line.split()[1] for line in (ROOT / "model.lock").read_text(encoding="utf-8").splitlines()
+              if line.startswith("digest "))
+
+
 class FakeModel:
     """In place of the model: it reads nothing in any text, or fails."""
 
-    digest = "sha256:" + "0" * 64
+    digest = LOCKED
     fails = False
 
     def __init__(self, directory, threads):
