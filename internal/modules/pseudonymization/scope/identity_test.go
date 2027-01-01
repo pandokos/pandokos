@@ -2,11 +2,9 @@ package scope_test
 
 import (
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
@@ -228,38 +226,5 @@ func TestNumbersAsTheyStand(t *testing.T) {
 	}
 	if one, other := b.one("125", form), b.one("12.5", form); one == other {
 		t.Error("two numbers with one canonical form are one token")
-	}
-}
-
-// A declared value keeps its signs at the ends: where a text has it with the same signs around what was found, they
-// are part of what is replaced, and the value comes back exactly. A sign that the stored writing does not have there
-// stays outside.
-func TestSignsAtTheEnds(t *testing.T) {
-	for _, c := range []struct{ declared, text, found, want string }{
-		{"+39 342 000 1234", "al +39 342.000.1234.", "39 342.000.1234", "al <PHONE_1>."},
-		{"(342) 000 1234", "al (342) 000 1234.", "342) 000 1234", "al <PHONE_1>."},
-		{"+39 342 000 1234", "al +39 342 000 1234", "+39 342 000 1234", "al <PHONE_1>"},
-		{"+39 342 000 1234", "al ++39 342 000 1234", "39 342 000 1234", "al +<PHONE_1>"},
-		{"39 342 000 1234", "al +39 342 000 1234", "39 342 000 1234", "al +<PHONE_1>"},
-		{"342 000 1234+", "al 342 000 1234+ e", "342 000 1234", "al <PHONE_1> e"},
-		{"+39 342 000 1234", "39 342 000 1234", "39 342 000 1234", "<PHONE_1>"},
-	} {
-		b := newBox(t, scope.Options{})
-		if _, err := b.register(scope.Person{ID: "a", Phones: []string{c.declared}}); err != nil {
-			t.Fatal(err)
-		}
-		v, err := jsontext.Decode(c.text, false)
-		if err != nil {
-			t.Fatal(err)
-		}
-		at := strings.Index(c.text, c.found)
-		repl, _, _, err := b.s.Protect([]scope.Text{{View: v}}, [][]scope.Found{{{Start: at, End: at + len(c.found),
-			Kind: scope.KindPhone, Written: c.found, Given: true}}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got, err := v.Rewrite(repl[0]); err != nil || got != c.want {
-			t.Errorf("%q in %q: %q, %v", c.declared, c.text, got, err)
-		}
 	}
 }

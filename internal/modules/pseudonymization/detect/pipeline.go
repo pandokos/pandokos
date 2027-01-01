@@ -445,16 +445,22 @@ func (f *finding) claimAll(matches []piece, scanned hits, recognized []piece,
 	// A known value is taken by a longer value, an expression, a term or a known word, never by what was recognized.
 	inner := innerSpans([][]piece{values, lists[1], lists[2], lists[4]})
 	// A known value that is also what was found, whatever signs it was found with around it, takes the canonical form
-	// given for it, so that its writings are one.
-	canonical := map[piece]string{}
+	// given for it, so that its writings are one, and when it is a given value, which its signs do not change, the
+	// writing found: a value learnt in this call is stored as the text has it, signs and all.
+	found := map[piece]piece{}
 	for _, p := range lists[3] {
 		text, sign := f.text[p.start:p.end], func(r rune) bool { return !matters(p.kind)(r) }
 		bare := piece{start: p.end - len(strings.TrimLeftFunc(text, sign)),
 			end: p.start + len(strings.TrimRightFunc(text, sign)), kind: p.kind}
-		canonical[bare], canonical[piece{start: p.start, end: p.end, kind: p.kind}] = p.canonical, p.canonical
+		found[bare], found[piece{start: p.start, end: p.end, kind: p.kind}] = p, p
 	}
-	for i, p := range values {
-		values[i].canonical = canonical[piece{start: p.start, end: p.end, kind: p.kind}]
+	for i, v := range values {
+		if p, ok := found[piece{start: v.start, end: v.end, kind: v.kind}]; ok {
+			values[i].canonical = p.canonical
+			if v.given {
+				values[i].written = f.text[p.start:p.end]
+			}
+		}
 	}
 	lists[0] = slices.DeleteFunc(values, func(p piece) bool { return inner[[2]int{p.start, p.end}] })
 	var permitted []value
