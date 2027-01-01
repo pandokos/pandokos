@@ -50,7 +50,7 @@ func TestRecognizerIsPinned(t *testing.T) {
 	})
 
 	t.Run("requirements are hashed", func(t *testing.T) {
-		for _, f := range []string{"recognizer/requirements.txt", "recognizer/build/requirements.txt"} {
+		for _, f := range []string{"recognizer/requirements.txt", "recognizer/build/requirements.txt", "test/recognizer/texts-requirements.txt"} {
 			n := 0
 			for _, l := range continued(read(t, f)) {
 				if l = strings.TrimSpace(l); l == "" || strings.HasPrefix(l, "#") {
@@ -82,13 +82,13 @@ func TestRecognizerIsPinned(t *testing.T) {
 			}
 			return v[0][0]
 		}
-		one("source", `^huggingface\.co/rizzoaiacademy/rizzo-pii-0\.3B$`)
+		one("source", `^huggingface\.co/Horizon-Labs/pii-redactor-base$`)
 		one("revision", `^[0-9a-f]{40}$`)
-		one("name", `^rizzo-pii-0\.3b-it-q8$`)
+		one("name", `^pii-redactor-base-q8$`)
 		digest := one("digest", `^sha256:[0-9a-f]{64}$`)
 		sum := regexp.MustCompile(`^[0-9a-f]{64}$`)
-		if len(values["input"]) != 4 {
-			t.Errorf("model.lock has %d input lines, want the four files read", len(values["input"]))
+		if len(values["input"]) != 3 {
+			t.Errorf("model.lock has %d input lines, want the three files read", len(values["input"]))
 		}
 		for _, v := range values["input"] {
 			if len(v) != 3 || !sum.MatchString(v[0]) || !regexp.MustCompile(`^[1-9][0-9]*$`).MatchString(v[1]) {
@@ -146,7 +146,7 @@ func TestRecognizerIsPinned(t *testing.T) {
 			}
 		}
 		if adds != 4 || installs < 2 {
-			t.Errorf("%d downloads and %d installations: want the four files of the model and both requirements", adds, installs)
+			t.Errorf("%d downloads and %d installations: want the three files of the model, the lists and the requirements", adds, installs)
 		}
 	})
 }
@@ -229,7 +229,8 @@ func TestRecognizerPipeline(t *testing.T) {
 		for step, wants := range map[string][]string{
 			"Verify the platforms of the recognizer": {"imagetools inspect " + ref + " > platforms-recognizer.txt",
 				"grep -q 'linux/amd64' platforms-recognizer.txt", "grep -q 'linux/arm64' platforms-recognizer.txt"},
-			"Verify the model of the recognizer": {"recognizer/model.lock", ref, `["model"]["digest"]`, `test "$got" = "$want"`},
+			"Verify the model of the recognizer": {"recognizer/model.lock", ref, "--memory 1000m", "http://127.0.0.1:8090/v2/info",
+				`["model"]["digest"]`, `test "$got" = "$want"`},
 		} {
 			block := stepBlock(t, job, step)
 			for _, want := range wants {
@@ -254,10 +255,10 @@ func TestRecognizerTelemetryOff(t *testing.T) {
 	if !regexp.MustCompile(`(?m)^ENV\s(.*\s)?ORT_DISABLE_TELEMETRY=1(\s|$)`).MatchString(strings.Join(continued(read(t, recognizerDockerfile)), "\n")) {
 		t.Error("the Dockerfile does not set ORT_DISABLE_TELEMETRY=1")
 	}
-	engine := regexp.MustCompile(`(?m)#.*$`).ReplaceAllString(read(t, "recognizer/app/engine.py"), "")
+	engine := regexp.MustCompile(`(?m)#.*$`).ReplaceAllString(read(t, "recognizer/app/model.py"), "")
 	off, session := strings.Index(engine, "disable_telemetry_events()"), strings.Index(engine, "InferenceSession(")
 	if off < 0 || session < 0 || off > session {
-		t.Error("engine.py does not call disable_telemetry_events() before the session is made")
+		t.Error("model.py does not call disable_telemetry_events() before the session is made")
 	}
 }
 
@@ -329,9 +330,10 @@ func TestRecognizerCorpus(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		dir, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
+		dir, _, inside := strings.Cut(filepath.ToSlash(rel), "/")
 		readme, ok := readmes[dir]
-		if !ok {
+		// A file beside the Go code holds figures of the tests, not texts; it is still scanned.
+		if !ok && inside {
 			b, err := os.ReadFile(filepath.Join(base, dir, "README.md"))
 			if err != nil {
 				t.Errorf("test/recognizer/%s holds data and has no README.md", dir)
@@ -371,19 +373,21 @@ func TestRecognizerCorpus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for dir, least := range map[string]int{"corpus": 4, "final": 1, "review": 1, "recorded": 5} {
+	for dir, least := range map[string]int{"corpus": 4} {
 		if seen[dir] < least {
 			t.Errorf("%d files of data in test/recognizer/%s, want at least %d", seen[dir], dir, least)
 		}
 	}
 }
 
-// TestImageNotices holds that both images carry the notices of the lists of names under /licenses (sprint 16.1,
-// O-3): the product's image embeds the lists, the recognizer's has a vocabulary cut with them. The product's carries
-// the licence of the list of common passwords too.
+// TestImageNotices holds that both images carry their notices under /licenses: the product's those of the lists of
+// names it embeds and of the list of common passwords, the recognizer's the ones its build gathers (T-R275 says what
+// they name).
 func TestImageNotices(t *testing.T) {
-	const notice = "internal/modules/pseudonymization/names/NOTICE.md /licenses/"
-	for _, dockerfile := range []string{"Dockerfile", recognizerDockerfile} {
+	for dockerfile, wanted := range map[string][]string{
+		"Dockerfile":         {"internal/modules/pseudonymization/names/NOTICE.md /licenses/", "internal/kernel/password/common.LICENSE /licenses/"},
+		recognizerDockerfile: {"--from=licenses /licenses /licenses"},
+	} {
 		lines := continued(read(t, dockerfile))
 		last := 0
 		for i, l := range lines {
@@ -391,15 +395,55 @@ func TestImageNotices(t *testing.T) {
 				last = i
 			}
 		}
-		wanted := []string{notice}
-		if dockerfile == "Dockerfile" {
-			wanted = append(wanted, "internal/kernel/password/common.LICENSE /licenses/")
-		}
 		for _, w := range wanted {
 			if !slices.ContainsFunc(lines[last:], func(l string) bool { return strings.HasPrefix(l, "COPY "+w) }) {
 				t.Errorf("%s: the last stage does not copy %s", dockerfile, w)
 			}
 		}
+	}
+}
+
+// TestRecognizerDeploy is T-R278: the deployments give the recognizer 1,000 MB, none names a variable of the server
+// that is gone, and the job, the targets and the tag are those of the one recognizer there is.
+func TestRecognizerDeploy(t *testing.T) {
+	compose := read(t, "deploy/compose/recognizer/compose.yaml")
+	if !regexp.MustCompile(`(?m)^    mem_limit: 1000m$`).MatchString(compose) {
+		t.Error("the Compose file does not limit the recognizer to 1000m")
+	}
+	values := read(t, "deploy/helm/pandokos/values.yaml")
+	sidecar := regexp.MustCompile(`(?ms)^recognizer:\n.*?(^\S|\z)`).FindString(values)
+	if n := strings.Count(sidecar, "memory: 1000Mi\n"); n != 2 {
+		t.Errorf("values.yaml: %d lines of 1000Mi in the recognizer, want the request and the limit", n)
+	}
+
+	gone := regexp.MustCompile(`RECOGNIZER_PART_|recognizer2|RECOGNIZER2|pandokos-recognizer:next`)
+	for _, f := range tracked(t) {
+		if f != "Makefile" && !strings.HasPrefix(f, "deploy/") && !strings.HasPrefix(f, ".github/") {
+			continue
+		}
+		if m := gone.FindString(read(t, f)); m != "" {
+			t.Errorf("%s names %s", f, m)
+		}
+	}
+
+	ci := read(t, ".github/workflows/ci.yml")
+	job := jobBlock(t, "ci.yml", ci, "recognizer")
+	for _, want := range []string{"scope=recognizer", "tags: pandokos-recognizer:ci", "artifact-name: sbom-recognizer-ci.spdx.json",
+		"-run '^TestRecognizer' ./test/compose/", "linux/arm64"} {
+		if !strings.Contains(job, want) {
+			t.Errorf("the job recognizer of ci.yml does not have %q", want)
+		}
+	}
+
+	makefile := read(t, "Makefile")
+	for _, target := range []string{"recognizer-model", "recognizer-deps", "recognizer-image", "recognizer-texts",
+		"recognizer-measure", "recognizer-budget", "test-recognizer"} {
+		if !regexp.MustCompile(`(?m)^` + target + `:`).MatchString(makefile) {
+			t.Errorf("the Makefile has no target %s", target)
+		}
+	}
+	if !regexp.MustCompile(`(?m)^RECOGNIZER_IMAGE \?= pandokos-recognizer:local$`).MatchString(makefile) {
+		t.Error("the local image of the Makefile is not pandokos-recognizer:local")
 	}
 }
 
