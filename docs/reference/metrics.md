@@ -6,7 +6,7 @@ Every metric Pandokos exports, with its OpenTelemetry name, kind, unit, attribut
 
 The metrics follow the OpenTelemetry semantic conventions **1.41.0**, pinned by the import path `go.opentelemetry.io/otel/semconv/v1.41.0` and by the schema URL of the meter. Version 1.41.0 is the last that the Go semantic-convention packages ship with the GenAI conventions, which are in Development: names, units and attributes of `gen_ai.client.operation.duration`, `gen_ai.client.operation.time_to_first_chunk`, `gen_ai.client.token.usage` and `http.server.request.duration` come from that package. A change of version is a change of the import path and a line in the release notes. The instruments of the `pandokos.` namespace are the product's own.
 
-The set is closed: 112 instruments, no others, and this page is checked against the code by a test. The `Id` column is the number the guide and the dashboards use.
+The set is closed: 113 instruments, no others, and this page is checked against the code by a test. The `Id` column is the number the guide and the dashboards use.
 
 ## Instruments
 
@@ -111,6 +111,8 @@ Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection, `
 | `pandokos.pseudonymization.lock.wait` | M97 | H | `s` | none | `pandokos_pseudonymization_lock_wait_seconds` | Each wait of a request for the lock of a scope, or of the scopes of a group, a wait that failed included. |
 | `pandokos.pseudonymization.retention.entries` | M98 | C | `{entry}` | none | `pandokos_pseudonymization_retention_entries_total` | Entries of the vault of pseudonymization removed by their retention: no call had used them for the configured days. |
 | `pandokos.pseudonymization.findings` | M99 | C | `{finding}` | `pandokos.pseudonymization.stage` | `pandokos_pseudonymization_findings_total` | For each successful protect, the findings of its answer by stage: values the scope knew, custom patterns, terms and the recognizer; and the values an allow list left in clear. A finding counts for the stage that found it first; what only the search for the values of the call itself found, such as a word learnt in it, counts as known. |
+| `pandokos.pseudonymization.mark` | `known`, `similar` |
+| `pandokos.pseudonymization.verdict` | `name`, `misspelled`, `not_a_name` |
 | `pandokos.pseudonymization.gateway.calls` | M100 | C | `{request}` | `pandokos.pseudonymization.gateway.state` | `pandokos_pseudonymization_gateway_calls_total` | Each call of the gateway that reaches protection, when it ends, by the state of its usage record. |
 | `pandokos.pseudonymization.gateway.refusals` | M101 | C | `{request}` | `pandokos.pseudonymization.gateway.code`, `pandokos.pseudonymization.gateway.reason` | `pandokos_pseudonymization_gateway_refusals_total` | Each call that protection refused. |
 | `pandokos.pseudonymization.gateway.protect.duration` | M102 | H | `s` | none | `pandokos_pseudonymization_gateway_protect_duration_seconds` | For each call that reaches protection, the time to decide its treatment and, for a protected one, to write its request. |
@@ -126,6 +128,7 @@ Kinds: `H` histogram, `C` counter, `G` gauge, `OC` counter read at collection, `
 | `pandokos.listener.certificate.expiry` | M112 | G | `s` | `pandokos.listener` | `pandokos_listener_certificate_expiry_seconds` | Read at collection: seconds until the certificate that a listener serves expires, negative after its end; absent for a listener in clear text. |
 | `pandokos.listener.certificate.reloads` | M113 | OC | `{reload}` | `pandokos.listener`, `pandokos.result` | `pandokos_listener_certificate_reloads_total` | Read at collection: `ok`, the certificate of a listener was replaced by the one its changed files hold; `failed`, a look at changed files, once a minute, found no pair that is valid now, and the listener keeps the certificate it serves. Files that stay wrong are counted at every look. Absent for a listener in clear text. |
 | `pandokos.issuers.authorities` | M114 | G | `{issuer}` | `pandokos.issuer.scope`, `pandokos.authority.state` | `pandokos_issuers_authorities` | Read at collection, counted once an hour by each worker: enabled token issuers with at least one authority for client certificates that ends within 30 days (`expiring`), and those with at least one that has ended or whose authorities cannot be read (`expired`). An issuer that has both is in both. Every worker reports the whole installation: take the maximum, not the sum. It names no issuer and no organization. Absent before the first count and in a process without the worker role. |
+| `pandokos.pseudonymization.verdicts` | M115 | C | `{verdict}` | `pandokos.pseudonymization.mark`, `pandokos.pseudonymization.verdict` | `pandokos_pseudonymization_verdicts_total` | Each word that the recognizer was asked about, by why it was asked (`known`: a word the scope knows; `similar`: one slip from such a word) and what it was judged (`name`, `misspelled`, `not_a_name`). It names no tenant and no value. |
 
 `target_info` (the resource of the process as labels, value 1) is added by the scrape endpoint and by the OTLP receiver of Prometheus.
 

@@ -28,6 +28,8 @@ type RecognizerOptions struct {
 	// Counted, when not nil, is told for each call of Ask how many parts of texts were answered from memory and
 	// how many were asked for.
 	Counted func(hits, misses int)
+	// Judged, when not nil, is told the verdict on each word that a call of Ask asked about, from memory or not.
+	Judged func(recognizer.Mark, recognizer.Verdict)
 }
 
 // Recognizer is how the calls of the gateway ask the recognizer: long texts cut, in batches, with one limit for the
@@ -40,6 +42,7 @@ type Recognizer struct {
 	turns   *turnQueue
 	memory  *recognizedMemory
 	counted func(hits, misses int)
+	judged  func(recognizer.Mark, recognizer.Verdict)
 }
 
 // NewRecognizer returns a Recognizer.
@@ -54,7 +57,7 @@ func NewRecognizer(o RecognizerOptions) *Recognizer {
 		o.MaxAge = defaultMaxAge
 	}
 	r := &Recognizer{turns: newTurnQueue(o.Concurrency), memory: newMemory(o.CacheBytes, o.MaxAge, time.Now),
-		counted: o.Counted}
+		counted: o.Counted, judged: o.Judged}
 	if o.Client != nil {
 		r.ask, r.digest = o.Client.Ask, o.Client.Digest
 	}
@@ -153,6 +156,11 @@ func (a tenantRecognizer) Ask(ctx context.Context, question recognizer.Question,
 			results[k] = q.results[n]
 		}
 		answer.Results[i] = join(text, parts[i], candidates(i), results)
+		if r.judged != nil {
+			for n, c := range candidates(i) {
+				r.judged(c.Mark, answer.Results[i].Verdicts[n])
+			}
+		}
 	}
 	return answer, nil
 }

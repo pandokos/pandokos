@@ -80,6 +80,9 @@ func (p *process) setupRecognizer(metrics func() *telemetry.Metrics) error {
 	r.asks = psgateway.NewRecognizer(psgateway.RecognizerOptions{Client: r.client,
 		Concurrency: limits.RecognizerConcurrency, CacheBytes: limits.RecognizerCache,
 		Counted: func(hits, misses int) { metrics().PseudonymizationRecognizerCache(hits, misses) },
+		Judged: func(m recognizer.Mark, v recognizer.Verdict) {
+			metrics().PseudonymizationVerdict(m.String(), v.String())
+		},
 	})
 	p.recognizer = r
 	p.sources.Recognizer = func() telemetry.RecognizerStats { return telemetry.RecognizerStats{Up: r.up.Load()} }

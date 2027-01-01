@@ -261,23 +261,23 @@ type instruments struct {
 	eventDur     metric.Float64Histogram
 	keyDur       metric.Float64Histogram
 
-	storeCalls, storeModes, storeGen, storeDeferred  metric.Int64Counter
-	storeDur                                         metric.Float64Histogram
-	loadDur                                          metric.Float64Histogram
-	loadServed                                       metric.Int64Counter
-	cellRefusals                                     metric.Int64Counter
-	brokerDuration, brokerToken                      metric.Float64Histogram
-	brokerErrors, brokerEchoes, brokerConsents       metric.Int64Counter
-	brokerActive                                     metric.Int64UpDownCounter
-	upgradePending, installationDEK                  metric.Int64Gauge
-	organizationKeysPending                          metric.Int64Gauge
-	organizationEvents                               metric.Int64Counter
-	recognizerRequests                               metric.Int64Counter
-	recognizerDur                                    metric.Float64Histogram
-	pseudonymizationRequests, pseudonymizationValues metric.Int64Counter
-	pseudonymizationTokens, pseudonymizationRetained metric.Int64Counter
-	pseudonymizationFindings                         metric.Int64Counter
-	pseudonymizationDur, pseudonymizationLockWait    metric.Float64Histogram
+	storeCalls, storeModes, storeGen, storeDeferred    metric.Int64Counter
+	storeDur                                           metric.Float64Histogram
+	loadDur                                            metric.Float64Histogram
+	loadServed                                         metric.Int64Counter
+	cellRefusals                                       metric.Int64Counter
+	brokerDuration, brokerToken                        metric.Float64Histogram
+	brokerErrors, brokerEchoes, brokerConsents         metric.Int64Counter
+	brokerActive                                       metric.Int64UpDownCounter
+	upgradePending, installationDEK                    metric.Int64Gauge
+	organizationKeysPending                            metric.Int64Gauge
+	organizationEvents                                 metric.Int64Counter
+	recognizerRequests                                 metric.Int64Counter
+	recognizerDur                                      metric.Float64Histogram
+	pseudonymizationRequests, pseudonymizationValues   metric.Int64Counter
+	pseudonymizationTokens, pseudonymizationRetained   metric.Int64Counter
+	pseudonymizationFindings, pseudonymizationVerdicts metric.Int64Counter
+	pseudonymizationDur, pseudonymizationLockWait      metric.Float64Histogram
 
 	gatewayCalls, gatewayRefusals, gatewayValues, gatewayTokens metric.Int64Counter
 	gatewayRecords, gatewayCache, gatewayStreamErrors           metric.Int64Counter
@@ -346,6 +346,7 @@ func newInstruments(k *maker) *instruments {
 	in.gatewayStreamErrors = k.int64Counter(nameGatewayStreamErrors)
 	in.exportCalls = k.int64Counter(nameExportCalls)
 	in.exportDropped = k.int64Counter(nameExportDropped)
+	in.pseudonymizationVerdicts = k.int64Counter(nameVerdicts)
 	return in
 }
 

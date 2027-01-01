@@ -64,8 +64,8 @@ func TestSimilarWordsOfACall(t *testing.T) {
 	w.declare(t, scope.Person{ID: "p1", Names: []scope.Name{{Family: "Barbieri"}}})
 	w.store.scopes["s1"].Options.SimilarWords = true
 	w.recognizer.Judge("", "Barbier", "similar", "misspelled")
-	expect(t, "misspelled", w.one(t, "sig. Barbier"), "sig. <PERSON_1:SURNAME_2>")
-	expect(t, "known afterwards", w.one(t, "Barbier ancora"), "<PERSON_1:SURNAME_2> ancora")
+	expect(t, "misspelled", w.one(t, "sig. Barbier"), "sig. <COGNOME_2>")
+	expect(t, "known afterwards", w.one(t, "Barbier ancora"), "<COGNOME_2> ancora")
 	want := []personal.Marked{{Word: "Barbier", Mark: "similar"}, {Word: "Barbier", Mark: "known"}}
 	if got := w.recognizer.Marked(); !slices.Equal(got, want) {
 		t.Errorf("asked %+v", got)

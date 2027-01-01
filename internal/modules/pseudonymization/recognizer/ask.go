@@ -16,6 +16,9 @@ const pathAnalyze = "/v2/analyze"
 // markWords are the marks as sent.
 var markWords = []string{Known: "known", Similar: "similar"}
 
+// String is the mark as the contract names it.
+func (m Mark) String() string { return markWords[m] }
+
 type askRequest struct {
 	Texts      []string          `json:"texts"`
 	Kinds      []string          `json:"kinds"`
@@ -216,7 +219,10 @@ func decodeAsked(data []byte, q Question, judged bool) (Answer, error) {
 }
 
 // verdictWords are the verdicts as sent.
-var verdictWords = map[string]Verdict{"name": VerdictName, "misspelled": VerdictMisspelled, "not_a_name": VerdictNotAName}
+var verdictWords = []string{VerdictName: "name", VerdictMisspelled: "misspelled", VerdictNotAName: "not_a_name"}
+
+// String is the verdict as the contract names it.
+func (v Verdict) String() string { return verdictWords[v] }
 
 // verdictsOf reads the verdicts of one text: one for each candidate when candidates were sent, and none when not.
 func verdictsOf(wire []string, judged bool, candidates int) ([]Verdict, bool) {
@@ -228,11 +234,11 @@ func verdictsOf(wire []string, judged bool, candidates int) ([]Verdict, bool) {
 	}
 	var out []Verdict
 	for _, w := range wire {
-		v, ok := verdictWords[w]
-		if !ok {
+		v := slices.Index(verdictWords, w)
+		if v < 0 {
 			return nil, false
 		}
-		out = append(out, v)
+		out = append(out, Verdict(v)) // #nosec G115 -- an index of a list of three
 	}
 	return out, true
 }
