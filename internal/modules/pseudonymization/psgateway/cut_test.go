@@ -178,3 +178,22 @@ func TestJoinVerdicts(t *testing.T) {
 		}
 	}
 }
+
+// Two persons that overlap at a cut become one with the words of both, so that no name that either found stays in
+// the text. A word that one of them calls a title and the other a name is a name.
+func TestJoinPersons(t *testing.T) {
+	part := func(start, end int, role recognizer.Role) recognizer.Part {
+		return recognizer.Part{Start: start, End: end, Role: role}
+	}
+	person := func(start, end int, parts ...recognizer.Part) recognizer.Result {
+		return recognizer.Result{Findings: []recognizer.Finding{{Start: start, End: end, Kind: "person", Parts: parts}}}
+	}
+	got := join(twoParts, theTwo, nil, []recognizer.Result{
+		person(0, 9, part(0, 4, recognizer.Given), part(5, 9, recognizer.Title)),
+		person(0, 9, part(0, 4, recognizer.Family), part(5, 9, recognizer.Family)),
+	})
+	want := person(0, 14, part(0, 4, recognizer.Given), part(5, 9, recognizer.Family), part(10, 14, recognizer.Family))
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%+v", got)
+	}
+}
