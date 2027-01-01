@@ -52,8 +52,6 @@ def settle(text, words, rules, spans, asked, country):
                 continue
             kind = "id_code"
         values.append((Found(a, b, kind, (start, end), canonical), rule.kind))
-    values = [(f, k) for f, k in values if not any((o.first <= f.first and f.end <= o.end) and (o.first, o.end) != (f.first, f.end)
-                                                   for o, _ in values)]
     values.sort(key=lambda v: (v[0].first - v[0].end, v[0].canonical is None, ORDER.index(v[1]) if v[1] in ORDER else len(ORDER), v[0].span[0] - v[0].span[1], v[0].first))
     owner, out = [None] * len(words), []
 
