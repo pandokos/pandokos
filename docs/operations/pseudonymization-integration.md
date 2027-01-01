@@ -52,6 +52,8 @@ it in `others` instead of as a name ([names the scope knows](pseudonymization.md
 The other values are looked for whole, capitals and accents apart; in a value with a digit, spaces and punctuation
 do not count, except in `addresses`, `emails` and `others`:
 
+- declare a phone with its prefix: without it, the same number found with the prefix is a second value, which erasing
+  the person does not erase;
 - declare the value alone, not "Casa 395 123 4567": the word becomes part of what is looked for;
 - an address, an e-mail address and a value of `others` are compared with every sign of them: `AB-123` declared is not
   found in `AB 123`, nor "Via Roma, 12" in "Via Roma 12", so declare both writings when texts hold both;

@@ -59,7 +59,10 @@ judged by Italian lists, and two places could disagree on what a value is.
 10. **Two functions compare values, and neither knows a kind.** One gives a value as written: NFC, lower case letter
     by letter, every apostrophe the plain one, each run of white space one space. The other, for a value somebody gave,
     takes from that, when it holds a digit, every sign: only letters and numbers stay. Accents tell two values apart
-    and are ignored to find one. A value is found as whole words.
+    and are ignored to find one. A value is found as whole words. One that holds a percent escape keeps every sign. A
+    known value is searched by what was written; its canonical form only tells that a finding is it, and that finding is
+    replaced whole. Searched too, the form would find a number beside a sign or a prefix that the writing stored does not
+    restore.
 11. **A value is given or kept as written, by who said what it is**, and only a given value loses its separators.
     Given: declared in any member but `addresses`, `emails` and `others`, a term of the tenant, or found by the recognizer with a canonical form
     that has no sign between its letters and digits. As written: found with no canonical form or with one that has such
@@ -85,8 +88,8 @@ judged by Italian lists, and two places could disagree on what a value is.
     is a `bank_account`; when the scope already holds it as the `iban` of version 0.7, that entry is used, so that
     erasing the person erases it.
 19. **Similar words** are looked for among the name words the scope stores, one slip away, and judged by the
-    recognizer: `misspelled` takes the known word's token, `name` is another person, `not_a_name` is left. They need a
-    recognizer and a language with lists of names.
+    recognizer: `misspelled` takes the known word's token, `name` is another person, `not_a_name` is left. A `name`
+    at one place of a call is enough for no link in it. They need a recognizer and a language with lists of names.
 20. **Terms are given values; expressions match values as written; the allow list compares as written**: one comparison
     for what the tenant gives, and never a wider one for what is left in clear.
 21. **No migration, no setting and no error code** is added for this.

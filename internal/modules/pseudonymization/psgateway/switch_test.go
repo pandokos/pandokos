@@ -237,8 +237,8 @@ func TestEveryKindGetsAToken(t *testing.T) {
 	}
 }
 
-// T-2758: two writings that have one canonical form are one token. A sign that a writing of a value known by then
-// has around it is no part of it, and stays.
+// T-2758: two writings that have one canonical form are one token, whose place is the whole of what was
+// found, its signs too: only so does the writing that comes back stand where a writing stood.
 func TestOneCanonicalFormOneToken(t *testing.T) {
 	w := asking(t, []string{"phone", "date"})
 	w.recognizer.Canonical("phone", "012 345 678", "+4412345678")
@@ -247,11 +247,11 @@ func TestOneCanonicalFormOneToken(t *testing.T) {
 	w.recognizer.Canonical("date", "03/05/2001", "2001-05-03")
 	w.recognizer.Value("date", "4 May 2001")
 	s := begin(t, w.Gateway, call("s1", "012 345 678, (0)12-345.678", "3 May 2001, 03/05/2001, 4 May 2001"))
-	expect(t, "phones", s.Texts()[0], "<PHONE_1>, (<PHONE_1>")
+	expect(t, "phones", s.Texts()[0], "<PHONE_1>, <PHONE_1>")
 	expect(t, "dates", s.Texts()[1], "<DATE_1>, <DATE_1>, <DATE_2>")
 	expect(t, "restored", s.NewText(false).Whole("<PHONE_1>"), "012 345 678")
 	// The scope knows it from the canonical form in the next call.
-	expect(t, "again", w.one(t, "(0)12-345.678"), "(<PHONE_1>")
+	expect(t, "again", w.one(t, "(0)12-345.678"), "<PHONE_1>")
 }
 
 // T-2758: a known value that is no name keeps its token where a finding overlaps it, and what is left of the finding

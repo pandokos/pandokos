@@ -146,7 +146,8 @@ the walk that exists (`detect/known.go:173-196`: sorted keys, narrowed byte by b
 - **Three characters.** "342 - 000", "(342) 000" and "342.000" are one number; a number at the end of a sentence
   and the next at the start of another are not. v0.7 allowed one separator, or two for a phone
   (`canon.go:285-296`). The bound is a choice, not a measure (T-2 of §11).
-- **A percent escape ends a value**, as today (`canon.go:364-369`); what v0.7 did for `%2B` before a phone goes
+- **A percent escape ends a value**, as today (`canon.go:364-369`), so `Form` keeps every sign of a value that holds
+  one, and it is looked for in the words view: declared values, names and terms alike; what v0.7 did for `%2B` before a phone goes
   with the phones. The readings of a text with backslashes (ADR 0104, D-30) and a JSON number taken whole
   (`known.go:118-144`) are unchanged.
 - **A scope that keeps its values exact** is compared as written, as today (`known.go:49`, `62-66`, `79-80`, `86-87`):
@@ -206,10 +207,17 @@ So a value is one of two things, and what tells them apart is **who said what it
   it was found by when its own key, made as that value's was, is that value's key; otherwise it is a new value of
   the same kind, label and nature, with its own token. So "Nicolo" is found by "Nicolò" and gets its own token,
   as in v0.7; nothing found is ever left for being almost a value.
-- **A value with a canonical form answers for two keys**: that of the form, and the one its text has by the same
-  function. So it is found again
-  in the writing it was stored in when the recognizer is not asked, and a phone stored with its prefix meets the
-  canonical form of the same number.
+- **A value with a canonical form is looked for by what was written, and is known by its form too.** In a text only the
+  key of its writing is searched; the key of the form tells that a finding is that value, and the finding is then
+  replaced whole. Searching the form as well would find a phone learnt as `342 000 1234` in `+39 342 000 1234`, leave
+  the `+` outside and restore `+342 000 1234`, another number. So with no finding `+39 342 000 1234` becomes
+  `+39 <PHONE_1>` and comes back as it was. Its price: a phone learnt as `342 000 1234` and declared later as
+  `+39 342 000 1234` keeps the writing first stored, and `+393420001234` in one group then needs the recognizer.
+- **A finding with a canonical form takes its whole place**, also over a known value of its kind that stands inside it.
+  A phone declared as `342 000 1234` and found as `+39 342 000 1234` is then a second value: the two keys differ.
+- **The signs at the ends of the writing that a token restores go into the place** where the text has them beside it,
+  for a name as for any value, in the same leaf of a document; of several, the longest part that is there. One
+  function writes every token.
 - A value of the kind `text` (token-shaped input) is compared exactly, as today.
 
 **What is accepted**, and is **M-1**: a *declared* value still loses its separators when it holds a digit,
@@ -314,7 +322,8 @@ What the application declares is looked for whole, and the application decides t
 - **A declared bank account is stored as `bank_account`** **[17.2: §5.5 says no new `iban` is created, and does
   not say what `ibans` of `register` does]**, so that it is the value the recognizer finds.
 - Names declared by v0.7 are stored as words with their places in the name (`scope/scope.go:529-561`), particles
-  joined by its list. They are read as they are: name words. Nothing is converted. Declared again with 1.0, a person takes the new form.
+  joined by its list. They are read as they are: name words. Nothing is converted. Declared again with 1.0, a person has what is
+  declared then and nothing of before.
 
 ### 5.6 Name words: who decides
 
@@ -364,9 +373,11 @@ The character rule stays in Pandokos, the judgement is the recognizer's (step 5)
    (`/v2/info`, `languages.<code>.similar`) **[17.2 §5.1: `Catalogue.Languages`]**. With no language, or a
    language without lists, no candidate is sent: the contract would answer `similar_unavailable`.
 3. The word is a run of letters of 5 to 39, on the boundaries of §5.2, that is not a known value, not inside one,
-   and not inside what a term or an expression of the tenant found.
+   and not inside what a term or an expression of the tenant found. A text that holds an escape before a letter
+   (`c:\tmp`) has none: that letter may be the first of a word.
 4. **Exactly one** name word that the scope **stores** is one slip from it (one letter changed, added or missing,
-   or two neighbours exchanged: `oneSlip` of `similar.go` at v0.7.0), and that word is not itself taken for another.
+   or two neighbours exchanged: `oneSlip` of `similar.go` at v0.7.0), and that word is not itself taken for another. A
+   word taken for another counts as that other: a name and its own misspelling are one.
 
 - **Bounded, and of the scope alone.** The index is that of v0.7 (`slipIndex` of `similar.go` at v0.7.0): the stored name
   words of this scope, each under itself and under each way of leaving a letter out, built the first time a call
@@ -382,10 +393,12 @@ The character rule stays in Pandokos, the judgement is the recognizer's (step 5)
 
 | Verdict on a `similar` word | Pandokos |
 |---|---|
-| `misspelled` | stores the word with a link to the known one and writes the **token of the known word**; the answer of `protect` lists it (`similar_words`) and the audit log records it with its two tokens, as v0.7 did (`psadmin/protect.go:146`) |
+| `misspelled` | stores the word with a link to the known one and writes the **token of the known word**; the answer of `protect` lists it (`similar_words`) and, in the direct API, the audit log records it with its two tokens, as v0.7 did (`psadmin/protect.go:146`); a model call stores the link and records nothing |
 | `name` | it is another person's name: a new name word, with its own token; its role is that of the part of the `person` finding that holds it, else unknown |
 | `not_a_name` | nothing; what the recognizer found there holds |
 
+- **One `name` is enough for no link.** A word judged `name` at any place of a call is an entry of its own at every
+  place of it, also where another verdict said `misspelled`: a wrong link would restore a person as another.
 - **Links stored by v0.7, and by a `misspelled`.** The word is an entry with `alias_of`
   (`0041_pseudonymization.sql:77`). It is a known word: found again it is a `known` candidate, and `name` writes
   the token of the word it is taken for. Without a recognizer it is replaced with that token, every time.
@@ -704,3 +717,25 @@ file is gone whole.
 | 14 | One fake recognizer that answers what a test told it, verdicts included | 17.2 D-13 | part F of the plan adds the mark |
 | 15 | `detect/inside.go` and the stages `pattern` and `ordinary_left` are gone | 17.2 §4, §5.10 | deleted here |
 | 16 | T-R277 names `canon` as its one exception | 17.2 §8 | T-R280 still adds its own checks |
+
+## 13. As built
+
+### The first review, and what was done
+
+| | Finding | Done |
+|---|---|---|
+| F1, high | A phone learnt as `342 000 1234` was found by its canonical form in `+39 342 000 1234` and restored as `+342 000 1234` | Only what was written is searched; a finding with a canonical form takes its whole place (§5.3) |
+| F2, medium | The signs at the ends of a declared name came back twice (`@sofi_85`, `_leo99_`, also written as an escape in a document), and `+39 …` under a declared `(+39) …` | One function writes every token, and takes the longest part of the signs that the text has (§5.3) |
+| F3, medium | One `misspelled` linked a word that the recognizer also called `name` | One `name` in a call, and there is no link (§5.7) |
+| F4, low | A term with a percent escape and a digit was never found; a term was stored as the text wrote it | The rule for escapes is in `canon.Form` alone; a known value gives way to a term of its place (§5.2) |
+
+Also: a word that a person had is no longer kept when the person is declared again; the client does not check the
+language of a similar word a second time; the rule for words beside an escape is "none in such a text"; a word one
+slip from a name and from its own misspelling is asked about.
+
+Tests changed for it, each with its reason in its commit: T-2758 and the test of a known value found with signs (the
+place is that of the finding), T-2781 and the test of what is looked for (one key, not two), T-2784 (declared again),
+T-2788 (the client's check).
+
+What stays as it is: signs inside a value are not kept when two writings are one value, so `(342) 000 1234` under a
+declared `342 000 1234` comes back as `(342 000 1234`, the same number with a bracket of the text left alone.

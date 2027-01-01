@@ -99,7 +99,9 @@ What a scope already knows is looked for by Pandokos itself, with one comparison
 - Nothing is known about prefixes. A phone declared as `342 000 1234` is found in `+39 342 000 1234`, which then
   reads `+39 <PHONE_1>`, but not in `+393420001234`, written as one group. A phone declared as `+39 342 000 1234` is not
   found as `342 000 1234`. With a recognizer and the country of the text, a number it finds is put in one form, with
-  its prefix, and so takes the token of the declared phone that has it.
+  its prefix, and so takes the token of the declared phone that has it. A phone that the scope learnt as `342 000 1234`
+  is looked for as it was written, also when it is declared later with its prefix.
+- A value with a percent escape of a URL, such as `A%20B1`, is found with every sign it has.
 
 **Given values and values as written.** A value is *given* when the application declared it (in any member but
 `addresses`, `emails` and `others`), when it is a term of a policy, or when the recognizer found it and gave one written form with no sign
@@ -495,13 +497,14 @@ only when **a recognizer is configured and it has lists of names for the languag
 nothing, and says nothing.
 
 A word is asked about when it is 5 to 39 letters, is not a known value nor inside one or inside what a term or an
-expression found, and is one slip from exactly one stored name word. The recognizer is told the place of the word,
+expression found, and is one slip from exactly one stored name word (a misspelling already linked to a name counts as
+that name). A text with a backslash escape before a letter, such as `c:\tmp`, has no word asked about. The recognizer is told the place of the word,
 never the known word.
 
 | Verdict | What happens |
 |---|---|
-| `misspelled` | the word is written with the **token of the known word** and stored as a link to it; the answer of `protect` lists it in `similar_words` and the audit log records it with the two tokens |
-| `name` | it is another person's name: a new token |
+| `misspelled` | the word is written with the **token of the known word** and stored as a link to it; the answer of `protect` lists it in `similar_words` and the audit log records it with the two tokens (a model call stores the link and writes no audit row) |
+| `name` | it is another person's name: a new token, at every place of the call, also where the same word was judged `misspelled` |
 | `not_a_name` | nothing; what the recognizer found there holds |
 
 A link is a known word from then on: found again it is judged like one, and `name` writes the token of the word it is
@@ -585,6 +588,9 @@ still comes back whole. Erase the address or its token too, or the scope with `a
 
 **Another accent is another value.** Erasing a person declared as "Nicolò" leaves an entry made later for "Nicolo",
 of any kind or label. Erase it by its value or its token.
+
+**A phone without its prefix is another value.** A phone declared as `342 000 1234` and later found by the recognizer as
+`+39 342 000 1234` is a second entry, which erasing the person does not erase. Declare phones with their prefix.
 
 `unmatched` gives the positions, from 0, of selectors that matched nothing anywhere. After an erasure the tokens of what was
 erased no longer restore. Numbers are never issued again. A scope erased whole loses its clear name; a keyed fingerprint of the
