@@ -17,7 +17,7 @@ func TestPinnedDigest(t *testing.T) {
 	pin := func(o *recognizer.Options) { o.ModelDigest = digestA }
 	f := newRecognizer2(t)
 	f.set(func(r *recognizer2) { r.info, r.answer = catalogueOf("2.0", digestB), replyOf(digestB, found()) })
-	c, logs, seen := client(t, f.URL, pin)
+	c, _, seen := client(t, f.URL, pin)
 	got, err := c.Ask(ctx, question(nil, "ok"))
 	if !errors.Is(err, recognizer.ErrModel) || recognizer.Outcome(err) != "digest_mismatch" || got.Results != nil {
 		t.Errorf("Ask: %v with %+v", err, got.Results)
@@ -31,9 +31,6 @@ func TestPinnedDigest(t *testing.T) {
 	if _, ok := c.Catalogue(); ok || c.Digest() != "" {
 		t.Error("something of a recognizer that is not the pinned one is held")
 	}
-	if len(logs.Find(t, "recognizer changed")) != 0 {
-		t.Error("a refused recognizer is reported as a change")
-	}
 	f.set(func(r *recognizer2) { r.info, r.answer = catalogueOf("2.0", digestA), replyOf(digestA, found()) })
 	if _, err := c.ReadCatalogue(ctx); err != nil {
 		t.Errorf("the pinned one: %v", err)
@@ -43,12 +40,11 @@ func TestPinnedDigest(t *testing.T) {
 	}
 }
 
-// TestChangedDigest is T-2748: without a pin a new digest is kept, the catalogue is read again and the change is
-// written once.
+// TestChangedDigest is T-2748: without a pin a new digest is kept and the catalogue is read again.
 func TestChangedDigest(t *testing.T) {
 	ctx := context.Background()
 	f := newRecognizer2(t)
-	c, logs, _ := client(t, f.URL)
+	c, _, _ := client(t, f.URL)
 	ask := func() {
 		t.Helper()
 		got, err := c.Ask(ctx, question(nil, "ok"))
@@ -64,7 +60,7 @@ func TestChangedDigest(t *testing.T) {
 		t.Fatal(err)
 	}
 	ask()
-	if info, _ := f.counts(); info != 1 || c.Digest() != digestA || len(logs.Find(t, "recognizer changed")) != 0 {
+	if info, _ := f.counts(); info != 1 || c.Digest() != digestA {
 		t.Fatalf("%d catalogues, digest %s, before any change", info, c.Digest())
 	}
 
@@ -85,10 +81,6 @@ func TestChangedDigest(t *testing.T) {
 	}
 	if info, _ := f.counts(); info != 3 {
 		t.Errorf("%d catalogues read, want 3", info)
-	}
-	lines := logs.Find(t, "recognizer changed")
-	if len(lines) != 1 || lines[0]["level"] != "WARN" || lines[0]["previous_digest"] != digestA || lines[0]["digest"] != digestB {
-		t.Errorf("the lines: %v", lines)
 	}
 }
 

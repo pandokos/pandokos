@@ -330,56 +330,53 @@ func TestAskInvalid(t *testing.T) {
 	})
 }
 
-// FuzzDecodeQuestion is T-2746: whatever the body of an answer, Ask returns findings that are inside the text,
-// sorted and not overlapping, of a kind asked, with as many verdicts as candidates, or no result.
-func FuzzDecodeQuestion(f *testing.F) {
+// replySeeds are answers of /v2/analyze, good and broken, that FuzzDecode starts from.
+func replySeeds() []string {
 	person := finding(2, 6, "person", `,"parts":[{"start":2,"end":6,"role":"name"}]`)
 	good := `{"findings":[` + person + `],"verdicts":["name"]}`
-	for _, s := range []string{
+	return []string{
 		replyOf(digestA, good), replyOf(digestA), replyOf(digestA, good, good), "null", "", `{"results":[`,
 		replyOf(digestA, `{"findings":[`+person+","+person+`],"verdicts":["name"]}`),
 		replyOf(digestA, `{"findings":[`+finding(-1, 99, "person", "")+`],"verdicts":[3]}`),
 		replyOf(digestA, `{"findings":[`+finding(0, 1, "address", `,"canonical":"x"`)+`],"verdicts":["not_a_name"]}`),
-	} {
-		f.Add(s)
 	}
-	u, err := url.Parse("http://127.0.0.1:1")
-	if err != nil {
-		f.Fatal(err)
-	}
+}
+
+// fuzzAsk is the part of FuzzDecode for version 2, T-2746: whatever the body of an answer, Ask returns findings that
+// are inside the text, sorted and not overlapping, of a kind asked, with as many verdicts as candidates, or no result.
+func fuzzAsk(t *testing.T, u *url.URL, body string) {
+	t.Helper()
 	const text = "è Anna 😀"
-	f.Fuzz(func(t *testing.T, body string) {
-		c := recognizer.New(recognizer.Options{Address: u, RequestTimeout: time.Minute, MaxRequestBytes: 262144,
-			Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-				return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}},
-					Body: io.NopCloser(bytes.NewReader([]byte(body)))}, nil
-			})})
-		q := question([]string{"person", "address"}, text)
-		q.Candidates = [][]recognizer.Candidate{{{Start: 3, End: 7}}}
-		got, err := c.Ask(context.Background(), q)
-		if err != nil {
-			if !errors.Is(err, recognizer.ErrInvalidResponse) || got.Results != nil {
-				t.Fatalf("%q: %v with %+v", body, err, got.Results)
-			}
-			return
+	c := recognizer.New(recognizer.Options{Address: u, RequestTimeout: time.Minute, MaxRequestBytes: 262144,
+		Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}},
+				Body: io.NopCloser(bytes.NewReader([]byte(body)))}, nil
+		})})
+	q := question([]string{"person", "address"}, text)
+	q.Candidates = [][]recognizer.Candidate{{{Start: 3, End: 7}}}
+	got, err := c.Ask(context.Background(), q)
+	if err != nil {
+		if !errors.Is(err, recognizer.ErrInvalidResponse) || got.Results != nil {
+			t.Fatalf("%q: %v with %+v", body, err, got.Results)
 		}
-		if len(got.Results) != 1 || len(got.Results[0].Verdicts) != 1 {
-			t.Fatalf("%q: %+v", body, got.Results)
+		return
+	}
+	if len(got.Results) != 1 || len(got.Results[0].Verdicts) != 1 {
+		t.Fatalf("%q: %+v", body, got.Results)
+	}
+	end := 0
+	for _, s := range got.Results[0].Findings {
+		if s.Start < end || s.End <= s.Start || s.End > len(text) || !utf8.ValidString(text[s.Start:s.End]) ||
+			!slices.Contains(q.Kinds, s.Kind) || (s.Kind == "person") != (len(s.Parts) > 0) {
+			t.Fatalf("%q: finding %+v", body, s)
 		}
-		end := 0
-		for _, s := range got.Results[0].Findings {
-			if s.Start < end || s.End <= s.Start || s.End > len(text) || !utf8.ValidString(text[s.Start:s.End]) ||
-				!slices.Contains(q.Kinds, s.Kind) || (s.Kind == "person") != (len(s.Parts) > 0) {
-				t.Fatalf("%q: finding %+v", body, s)
+		end = s.End
+		at := s.Start
+		for _, p := range s.Parts {
+			if p.Start < at || p.End <= p.Start || p.End > s.End || !utf8.ValidString(text[p.Start:p.End]) {
+				t.Fatalf("%q: part %+v", body, p)
 			}
-			end = s.End
-			at := s.Start
-			for _, p := range s.Parts {
-				if p.Start < at || p.End <= p.Start || p.End > s.End || !utf8.ValidString(text[p.Start:p.End]) {
-					t.Fatalf("%q: part %+v", body, p)
-				}
-				at = p.End
-			}
+			at = p.End
 		}
-	})
+	}
 }

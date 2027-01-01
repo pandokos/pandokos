@@ -26,12 +26,16 @@ func FuzzDecode(f *testing.F) {
 	} {
 		f.Add(s)
 	}
+	for _, s := range replySeeds() {
+		f.Add(s)
+	}
 	u, err := url.Parse("http://127.0.0.1:1")
 	if err != nil {
 		f.Fatal(err)
 	}
 	const text = "è Anna 😀"
 	f.Fuzz(func(t *testing.T, body string) {
+		fuzzAsk(t, u, body)
 		c := recognizer.New(recognizer.Options{Address: u, RequestTimeout: time.Minute, MaxRequestBytes: 262144,
 			Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 				return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}},
