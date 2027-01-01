@@ -85,6 +85,10 @@ func (p *Pipeline) Scan(views []jsontext.View, rules *policy.Compiled) (Scanned,
 // a history that grows: a text that passed once passes each time. It ends with the error of ctx, which it reads
 // before each view.
 func (p *Pipeline) ScanEach(ctx context.Context, views []jsontext.View, rules *policy.Compiled) (Scanned, error) {
+	// The lists of a large policy are not made for nothing: most calls have no name of a participant, for one.
+	if len(views) == 0 {
+		return Scanned{}, nil
+	}
 	s, sc := newScanner(len(views), rules)
 	for i, v := range views {
 		if err := ctx.Err(); err != nil {
