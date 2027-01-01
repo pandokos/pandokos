@@ -113,8 +113,9 @@ func join(text string, parts []textPart, candidates []recognizer.Candidate,
 }
 
 // joinFindings leaves out a finding at a cut when the part beside it holds its place whole, and so has seen what is
-// there. Findings of two parts that still overlap become one that has the ends of both and the kind, canonical form
-// and parts of the longer; of two persons it has the words of both, so that no name stays in the text.
+// there. Findings of two parts that still overlap become one with the ends of both and the kind of the longer. Of a
+// person and another kind it is the other kind, so that all of both is replaced and not the words of a name alone; of
+// two persons it has the words of both. It keeps a canonical form only when it covers just what that was read from.
 func joinFindings(text string, parts []textPart, results []recognizer.Result) []recognizer.Finding {
 	var all []recognizer.Finding
 	for i, p := range parts {
@@ -143,15 +144,19 @@ func joinFindings(text string, parts []textPart, results []recognizer.Result) []
 			continue
 		}
 		last := &out[n-1]
-		longer, shorter := *last, f
-		if f.End-f.Start > last.End-last.Start {
-			longer, shorter = f, *last
+		kept, other := *last, f
+		person, otherPerson := kept.Parts != nil, other.Parts != nil // no other kind has parts
+		if person && !otherPerson || person == otherPerson && f.End-f.Start > last.End-last.Start {
+			kept, other = other, kept
 		}
-		longer.Start, longer.End = last.Start, max(last.End, f.End)
-		if longer.Parts != nil { // a person: no other kind has parts
-			longer.Parts = joinWords(longer.Parts, shorter.Parts)
+		end := max(last.End, f.End)
+		if kept.Start != last.Start || kept.End != end {
+			kept.Start, kept.End, kept.Canonical = last.Start, end, ""
 		}
-		*last = longer
+		if kept.Parts != nil { // and so both are persons
+			kept.Parts = joinWords(kept.Parts, other.Parts)
+		}
+		*last = kept
 	}
 	return out
 }
