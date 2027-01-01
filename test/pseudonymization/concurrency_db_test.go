@@ -339,11 +339,12 @@ func TestRetentionAgainstACall(t *testing.T) {
 	w.rec.once(func() {
 		lower(func(q string, a ...any) { w.exec(t, q, a...) }, 1)
 	})
-	got := w.protected(t, "contact-1", "Mario.")
-	if got == mario {
+	// A text not asked about before, since one asked before is answered from memory and nothing would run meanwhile.
+	got := w.protected(t, "contact-1", "Ciao Mario.")
+	if strings.Contains(got, strings.TrimSuffix(mario, ".")) {
 		t.Error("the answer holds the token of the deleted entry")
 	}
-	if w.restored(t, "contact-1", got) != "Mario." {
+	if w.restored(t, "contact-1", got) != "Ciao Mario." {
 		t.Error("the answer of the protect does not restore")
 	}
 
