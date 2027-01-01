@@ -202,19 +202,17 @@ func TestSimilarInTwoTexts(t *testing.T) {
 }
 
 // T-2789: where the recognizer says once that a word is a name, the call makes no link: the word is its own entry at
-// every place, whichever is met first and whether a finding holds it or not.
+// every place, whichever is met first.
 func TestSimilarJudgedANameOnce(t *testing.T) {
 	for _, texts := range [][]string{{"Barbier", "BARBIER"}, {"BARBIER", "Barbier"}, {"Barbier e BARBIER"}} {
-		for _, marks := range [][]marked{nil, {person("Barbier")}} {
-			got := judged(t, &double{marks: marks, misspelled: []string{"Barbier"}}, ruled(t, named), enrico(t), "it", texts...)
-			for _, text := range got.texts {
-				if text != "<NAME_4>" && text != "<NAME_4> e <NAME_4>" {
-					t.Errorf("%q: sent %q", texts, text)
-				}
+		got := judged(t, &double{misspelled: []string{"Barbier"}}, ruled(t, named), enrico(t), "it", texts...)
+		for _, text := range got.texts {
+			if text != "<NAME_4>" && text != "<NAME_4> e <NAME_4>" {
+				t.Errorf("%q: sent %q", texts, text)
 			}
-			if len(got.Scope.SimilarWords) != 0 || len(got.Plan.Entries) != 1 || got.Plan.Entries[0].AliasOf != 0 {
-				t.Errorf("%q: a link", texts)
-			}
+		}
+		if len(got.Scope.SimilarWords) != 0 || len(got.Plan.Entries) != 1 || got.Plan.Entries[0].AliasOf != 0 {
+			t.Errorf("%q: a link", texts)
 		}
 	}
 }
@@ -225,7 +223,7 @@ func TestSimilarInAFindingAndOutsideIt(t *testing.T) {
 	d := &double{marks: []marked{person("Barbier Rossi")}, misspelled: []string{"Barbier"}}
 	got := judged(t, d, ruled(t, named), enrico(t), "it", "ecco Barbier Rossi, poi Barbier torna")
 	wereAsked(t, "both", d, "similar Barbier", "known Barbier")
-	sent(t, "both", got, "ecco <SURNAME_3> <NAME_4>, poi <SURNAME_3> torna")
+	sent(t, "both", got, "ecco <SURNAME_3> <NAME_5>, poi <SURNAME_3> torna")
 }
 
 // A similar word is judged place by place, as a known one is: where it is no name it stays, whatever it is elsewhere.

@@ -376,8 +376,7 @@ The character rule stays in Pandokos, the judgement is the recognizer's (step 5)
    and not inside what a term or an expression of the tenant found. A text that holds an escape before a letter
    (`c:\tmp`) has none: that letter may be the first of a word.
 4. **Exactly one** name word that the scope **stores** is one slip from it (one letter changed, added or missing,
-   or two neighbours exchanged: `oneSlip` of `similar.go` at v0.7.0), and that word is not itself taken for another. A
-   word taken for another counts as that other: a name and its own misspelling are one.
+   or two neighbours exchanged: `oneSlip` of `similar.go` at v0.7.0), and that word is not itself taken for another.
 
 - **Bounded, and of the scope alone.** The index is that of v0.7 (`slipIndex` of `similar.go` at v0.7.0): the stored name
   words of this scope, each under itself and under each way of leaving a letter out, built the first time a call
@@ -397,7 +396,7 @@ The character rule stays in Pandokos, the judgement is the recognizer's (step 5)
 | `name` | it is another person's name: a new name word, with its own token; its role is that of the part of the `person` finding that holds it, else unknown |
 | `not_a_name` | nothing; what the recognizer found there holds |
 
-- **One `name` is enough for no link.** A word judged `name` at any place of a call is an entry of its own at every
+- **One `name` is enough for no link.** A word judged `name` as a similar word at any place of a call is an entry of its own at every
   place of it, also where another verdict said `misspelled`: a wrong link would restore a person as another.
 - **Links stored by v0.7, and by a `misspelled`.** The word is an entry with `alias_of`
   (`0041_pseudonymization.sql:77`). It is a known word: found again it is a `known` candidate, and `name` writes
@@ -730,8 +729,7 @@ file is gone whole.
 | F4, low | A term with a percent escape and a digit was never found; a term was stored as the text wrote it | The rule for escapes is in `canon.Form` alone; a known value gives way to a term of its place (§5.2) |
 
 Also: a word that a person had is no longer kept when the person is declared again; the client does not check the
-language of a similar word a second time; the rule for words beside an escape is "none in such a text"; a word one
-slip from a name and from its own misspelling is asked about.
+language of a similar word a second time; the rule for words beside an escape is "none in such a text".
 
 Tests changed for it, each with its reason in its commit: T-2758 and the test of a known value found with signs (the
 place is that of the finding), T-2781 and the test of what is looked for (one key, not two), T-2784 (declared again),
@@ -739,3 +737,11 @@ T-2788 (the client's check).
 
 What stays as it is: signs inside a value are not kept when two writings are one value, so `(342) 000 1234` under a
 declared `342 000 1234` comes back as `(342 000 1234`, the same number with a bracket of the text left alone.
+
+### The second review
+
+Two findings, both medium. The `name` of a word asked about as known cancelled a link: only the `name` of a similar
+word does now. And a value that the scope learnt without its prefix stays in clear in `+393420001234` when no finding
+covers it, also after a declaration with the prefix: a limit, written in the guide. Its correction would rewrite a
+stored value at a declaration, for a case that needs a scope used first with a recognizer and then without one, or a
+number with its prefix that the recognizer misses. The count of a word and its own misspelling as one was taken back: it was more code for a rare case.

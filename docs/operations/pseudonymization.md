@@ -100,7 +100,10 @@ What a scope already knows is looked for by Pandokos itself, with one comparison
   reads `+39 <PHONE_1>`, but not in `+393420001234`, written as one group. A phone declared as `+39 342 000 1234` is not
   found as `342 000 1234`. With a recognizer and the country of the text, a number it finds is put in one form, with
   its prefix, and so takes the token of the declared phone that has it. A phone that the scope learnt as `342 000 1234`
-  is looked for as it was written, also when it is declared later with its prefix.
+  is looked for as it was written, also when it is declared later with its prefix: `+393420001234` then stays in
+  clear where the recognizer does not find it. Declare the phones you know before the first text, with their prefix.
+- The signs inside a value are those first stored: with no finding, `(342) 000 1234` under a phone declared as
+  `342 000 1234` comes back as `(342 000 1234`. A scope with `restore: exact` gives back what was there.
 - A value with a percent escape of a URL, such as `A%20B1`, is found with every sign it has.
 
 **Given values and values as written.** A value is *given* when the application declared it (in any member but

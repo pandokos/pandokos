@@ -326,7 +326,7 @@ func (a *asking) take(r reading, result recognizer.Result) {
 		}
 		p := piece{start: c.Start, end: c.End, kind: scope.KindName}
 		verdict := result.Verdicts[n]
-		if verdict == recognizer.VerdictName {
+		if c.Mark == recognizer.Similar && verdict == recognizer.VerdictName {
 			a.named[canon.Form(r.text[p.start:p.end])] = true
 		}
 		switch {
