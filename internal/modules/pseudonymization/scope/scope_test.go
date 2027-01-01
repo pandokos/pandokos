@@ -128,7 +128,7 @@ func TestPeople(t *testing.T) {
 	}
 
 	// Three words only as declared.
-	three, err := b.declareV07("c2", [][]string{{"Rosa", "Maria", "Costa"}})
+	three, err := b.declareWords("c2", [][]string{{"Rosa", "Maria", "Costa"}})
 	if err != nil {
 		t.Fatal(err)
 	}

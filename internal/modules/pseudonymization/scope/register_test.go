@@ -52,7 +52,7 @@ func TestDeclaredNames(t *testing.T) {
 // TestDeclaredAgain is T-2784: a person declared again takes the new words in place of those they had.
 func TestDeclaredAgain(t *testing.T) {
 	b := newBox(t, scope.Options{})
-	// Names as v0.7 stored them: one word each.
+	// Names stored one word each.
 	b.apply(scope.Plan{
 		People: []scope.NewPerson{{ID: "a", Number: 1}},
 		Entries: []scope.NewEntry{

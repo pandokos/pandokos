@@ -241,9 +241,9 @@ func named(words []string) scope.Name {
 	return scope.Name{Text: words[0]}
 }
 
-// declareV07 declares a person whose names are stored word by word, in the order of each name, as v0.7 stored them:
+// declareWords declares a person whose names are stored word by word, in the order of each name:
 // no declaration makes a name of three words any more.
-func (b *box) declareV07(id string, forms [][]string) (scope.RegisterReport, error) {
+func (b *box) declareWords(id string, forms [][]string) (scope.RegisterReport, error) {
 	p := scope.Person{ID: id}
 	for _, f := range forms {
 		for _, w := range f {

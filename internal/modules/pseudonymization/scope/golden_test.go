@@ -144,7 +144,7 @@ func TestGoldenTraces(t *testing.T) {
 				var rep scope.RegisterReport
 				var err error
 				if long {
-					rep, err = b.declareV07(x.Caller, x.Forms)
+					rep, err = b.declareWords(x.Caller, x.Forms)
 				} else {
 					rep, err = b.register(p)
 				}
