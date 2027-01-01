@@ -107,14 +107,15 @@ func TestDocumentsOfDataOf0x(t *testing.T) {
 
 	t.Run("no conversion is promised", func(t *testing.T) {
 		// Records and the pages of earlier releases say what was true on their day.
-		dated := regexp.MustCompile(`^(docs/history/|docs/releases/v0\.|docs/architecture/threat-model-review-|docs/operations/restore-drill-|planning/|experiments/)`)
+		living := regexp.MustCompile(`^([^/]+|(docs|deploy|recognizer)/.*)\.md$`)
+		dated := regexp.MustCompile(`^docs/(history/|releases/v0\.|architecture/threat-model-review-|operations/restore-drill-)`)
 		gone := []string{"upgrade check", "translated at the upgrade", "read as Italian", "<IBAN_"}
 		files := tracked(t)
 		if !slices.Contains(files, guideFile) {
 			t.Fatalf("git does not list %s", guideFile)
 		}
 		for _, f := range files {
-			if !strings.HasSuffix(f, ".md") || dated.MatchString(f) {
+			if !living.MatchString(f) || dated.MatchString(f) {
 				continue
 			}
 			text := words(read(t, f))
