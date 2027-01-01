@@ -416,7 +416,7 @@ func TestRecognizerDeploy(t *testing.T) {
 		t.Errorf("values.yaml: %d lines of 1000Mi in the recognizer, want the request and the limit", n)
 	}
 
-	gone := regexp.MustCompile(`RECOGNIZER_PART_|recognizer2|RECOGNIZER2|pandokos-recognizer:next`)
+	gone := regexp.MustCompile(`(?i)recognizer_part_|recognizer[0-9]|pandokos-recognizer:next`)
 	for _, f := range tracked(t) {
 		if f != "Makefile" && !strings.HasPrefix(f, "deploy/") && !strings.HasPrefix(f, ".github/") {
 			continue
