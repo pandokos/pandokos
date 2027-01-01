@@ -12,7 +12,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -22,6 +21,9 @@ import (
 )
 
 const textsVar = "PANDOKOS_TEST_TEXTS"
+
+// kindsVar, set to all, has the measure by kind ask every kind of /v2/info and assert nothing of the figures.
+const kindsVar = "PANDOKOS_TEST_KINDS"
 
 var pairs = []string{"it-IT", "en-GB", "en-US", "fr-FR", "de-DE", "es-ES"}
 
@@ -66,59 +68,6 @@ func texts(t *testing.T, name string) []score.Row {
 	return out
 }
 
-var (
-	section = regexp.MustCompile(`^\[([a-z]{2,3})\]$`)
-	list    = regexp.MustCompile(`(?s)^kinds\s*=\s*\[(.*)\]$`)
-)
-
-// measured are the kinds that the measured.toml of each country lists, by pair of language and country. The form is
-// that of the file: a table for each language with one array, kinds.
-func measured(t *testing.T) map[string][]string {
-	t.Helper()
-	files, err := filepath.Glob(filepath.Join(testutil.RepoRoot(t), "recognizer2", "modules", "countries", "*", "measured.toml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	out := map[string][]string{}
-	for _, path := range files {
-		country := filepath.Base(filepath.Dir(path))
-		b, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		language, open := "", ""
-		for _, line := range strings.Split(string(b), "\n") {
-			line, _, _ = strings.Cut(line, "#") // no kind holds the sign
-			line = strings.TrimSpace(line)
-			switch m := section.FindStringSubmatch(line); {
-			case line == "":
-				continue
-			case open == "" && m != nil:
-				language = m[1]
-				continue
-			}
-			open = strings.TrimSpace(open + " " + line)
-			if !strings.HasSuffix(open, "]") {
-				continue
-			}
-			m := list.FindStringSubmatch(open)
-			if m == nil || language == "" {
-				t.Fatalf("%s: a line that is neither a language nor its kinds", path)
-			}
-			for _, kind := range strings.Split(m[1], ",") {
-				if kind = strings.Trim(strings.TrimSpace(kind), `"'`); kind != "" {
-					out[language+"-"+country] = append(out[language+"-"+country], kind)
-				}
-			}
-			open = ""
-		}
-		if open != "" {
-			t.Fatalf("%s: an array that is not closed", path)
-		}
-	}
-	return out
-}
-
 // figure is what was measured of one kind in one pair, in 100.
 type figure struct {
 	Values   int     `json:"values"`
@@ -154,15 +103,21 @@ func floors(t *testing.T) map[string]map[string]floor {
 }
 
 // TestT2733ByKind is T-2733: the measure halves of the six pairs, each text asked with its language and country and the
-// measured kinds together. It prints the table, holds the bar on every pair that a measured.toml lists, then the floors.
+// measured kinds together. It prints the table, holds the bar on every pair that /v2/info says is measured, then the
+// floors. With PANDOKOS_TEST_KINDS=all every kind is asked, and the table is only printed and reported.
 func TestT2733ByKind(t *testing.T) {
 	c := start(t, startOptions{})
+	info := c.info(t)
+	every := os.Getenv(kindsVar) == "all"
 	tables := map[string]*score.Table{}
 	for _, pair := range pairs {
 		language, country, _ := strings.Cut(pair, "-")
 		rows := texts(t, pair+"-measure.jsonl")
 		kinds := measuredKinds
-		if pair == "en-US" { // the United States have no VAT
+		switch {
+		case every:
+			kinds = info.kindsOf(country)
+		case pair == "en-US": // the United States have no VAT
 			kinds = slices.DeleteFunc(slices.Clone(kinds), func(k string) bool { return k == "vat" })
 		}
 		all := make([]string, len(rows))
@@ -182,8 +137,12 @@ func TestT2733ByKind(t *testing.T) {
 	fmt.Fprintf(&text, "%-18s %-6s %6s %9s %6s %9s  %d and %d\n", "kind", "pair", "values", "replaced", "right", "harmless",
 		score.MinReplaced, score.MaxHarmless)
 	data := map[string]map[string]figure{}
-	// identity_document is not asked: its row says what the other kinds replace of it.
-	for _, kind := range append(slices.Clone(measuredKinds), "identity_document") {
+	// identity_document is not one of the measured kinds: its row says what the others replace of it.
+	key, shown := "T2733", append(slices.Clone(measuredKinds), "identity_document")
+	if every {
+		key, shown = "T2733-all-kinds", allKinds
+	}
+	for _, kind := range shown {
 		for _, pair := range pairs {
 			table := tables[pair]
 			k := table.Of(kind)
@@ -197,6 +156,8 @@ func TestT2733ByKind(t *testing.T) {
 			data[pair][kind] = f
 			verdict := "pass"
 			switch {
+			case every:
+				verdict = ""
 			case !slices.Contains(measuredKinds, kind):
 				verdict = "not asked"
 			case !table.Passes(kind):
@@ -205,22 +166,28 @@ func TestT2733ByKind(t *testing.T) {
 			fmt.Fprintf(&text, "%-18s %-6s %6d %9.1f %6.1f %9.2f  %s\n", kind, pair, f.Values, f.Replaced, f.Right, f.Harmless, verdict)
 		}
 	}
-	report(t, "T2733", text.String(), data)
-
-	claimed := measured(t)
-	if len(claimed) == 0 {
-		t.Error("no recognizer2/modules/countries/*/measured.toml lists a pair: nothing holds the bar")
+	report(t, key, text.String(), data)
+	if every {
+		return
 	}
-	for pair, kinds := range claimed {
-		if tables[pair] == nil {
-			t.Errorf("%s is listed as measured and has no texts", pair)
+
+	claimed := 0
+	for kind, k := range info.Kinds {
+		if k.Measured == nil {
 			continue
 		}
-		for _, kind := range kinds {
-			if !tables[pair].Passes(kind) {
+		for _, pair := range *k.Measured {
+			claimed++
+			switch {
+			case tables[pair] == nil:
+				t.Errorf("%s in %s is listed as measured and has no texts", kind, pair)
+			case !tables[pair].Passes(kind):
 				t.Errorf("%s in %s is listed as measured and is under the bar", kind, pair)
 			}
 		}
+	}
+	if claimed == 0 {
+		t.Error("/v2/info says of no kind that it is measured: nothing holds the bar")
 	}
 	for pair, byKind := range floors(t) {
 		for kind, fl := range byKind {

@@ -341,6 +341,7 @@ test-recognizer2: ## Tests against the next recognizer's image: make recognizer2
 
 recognizer2-measure: ## Quality of the built next recognizer on the texts and the Italian sets, reported in local/recognizer2
 	PANDOKOS_TEST_RECOGNIZER2_IMAGE=$(RECOGNIZER2_IMAGE) PANDOKOS_TEST_TEXTS=$(RECOGNIZER2_TEXTS) go test -tags recognizer2 -count=1 -timeout 90m -v -run 'TestT2733|TestT2734' ./test/recognizer2/
+	PANDOKOS_TEST_KINDS=all PANDOKOS_TEST_RECOGNIZER2_IMAGE=$(RECOGNIZER2_IMAGE) PANDOKOS_TEST_TEXTS=$(RECOGNIZER2_TEXTS) go test -tags recognizer2 -count=1 -timeout 90m -v -run 'TestT2733' ./test/recognizer2/
 
 recognizer2-budget: ## Times and memory of the built next recognizer (PANDOKOS_TEST_BUDGET=assert on the reference server)
 	PANDOKOS_TEST_BUDGET=$${PANDOKOS_TEST_BUDGET:-report} PANDOKOS_TEST_RECOGNIZER2_IMAGE=$(RECOGNIZER2_IMAGE) PANDOKOS_TEST_TEXTS=$(RECOGNIZER2_TEXTS) go test -tags recognizer2 -count=1 -timeout 60m -v -run 'TestT2741|TestT2742' ./test/recognizer2/
