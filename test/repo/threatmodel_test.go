@@ -140,6 +140,7 @@ const modelFile = "docs/architecture/security-model.md"
 var reviewedCommits = map[string]string{
 	"threat-model-review-2026-12e.md": "d845e53c35ea3ef05eef62a2cdb95c8b7038bfaf", // the assessment of sprint 10.2
 	"threat-model-review-2026-12f.md": "3483e1f3306c4336413144edf1d8e07e4f338645", // the short record of sprint 10.3
+	"threat-model-review-2027-01.md":  "084458d9e97b21432ec8b6650203c2c5fd2598ee", // the review of sprint 17.4, its first pass
 }
 
 // newestReview returns the path of the newest review record (the lexically greatest file name of

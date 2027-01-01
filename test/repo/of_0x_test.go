@@ -8,8 +8,8 @@ import (
 )
 
 // TestDocumentsOfDataOf0x is T-R285, the part about the documents: the living documents say that release 1.0 reads no
-// pseudonymization data of 0.x and how it is removed before the upgrade, the release page names schema 57 and gives no
-// figure without the digest it was measured on, and nothing goes on promising a conversion.
+// pseudonymization data of 0.x and how it is removed before the upgrade, the release page names schema 57, links the
+// record of the review and gives no figure without the digest it was measured on, and nothing goes on promising a conversion.
 func TestDocumentsOfDataOf0x(t *testing.T) {
 	const (
 		guideFile = "docs/operations/upgrade.md"
@@ -68,7 +68,8 @@ func TestDocumentsOfDataOf0x(t *testing.T) {
 		mentionsAll(t, pageFile+", Read this first", words(heading(page, pageFile, "Read this first")),
 			"reads no pseudonymization policy, stored value or token of 0.x", "restore first")
 		mentionsAll(t, pageFile, words(page), "schema 57", "upgrade.md#"+anchorOf(title),
-			"pseudonymization.recognizer.model_digest", "PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_MODEL_DIGEST", "recognizer model changed")
+			"pseudonymization.recognizer.model_digest", "PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_MODEL_DIGEST", "recognizer model changed",
+			"](../architecture/threat-model-review-2027-01.md)")
 		if regexp.MustCompile(`(schema 44 to|at schema) 56`).MatchString(page) {
 			t.Errorf("%s still ends the upgrade at schema 56", pageFile)
 		}
