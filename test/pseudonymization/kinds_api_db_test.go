@@ -215,9 +215,9 @@ func TestKindsOfTheInstallation(t *testing.T) {
 func TestProtectTakesLanguageAndCountry(t *testing.T) {
 	t.Parallel()
 	w := kindsWorld(t, false, nil)
-	body := obj{"scope": "contact-1", "texts": []string{"nothing here"}, "language": "it", "country": "IT"}
+	body := obj{"scope": "contact-1", "texts": []obj{{"text": "nothing here"}}, "language": "it", "country": "IT"}
 	w.must(t, "/protect", body, nil)
 	for member, value := range map[string]string{"language": "ita", "country": "it"} {
-		refused(t, member, w.post(t, "/protect", obj{"scope": "contact-1", "texts": []string{"x"}, member: value}), 400, "invalid_request")
+		refused(t, member, w.post(t, "/protect", obj{"scope": "contact-1", "texts": []obj{{"text": "x"}}, member: value}), 400, "invalid_request")
 	}
 }
