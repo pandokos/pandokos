@@ -405,21 +405,11 @@ func (x *call) write(ctx context.Context, name string) (string, error) {
 // what is searched against it.
 func (x *call) compute(ctx context.Context, state *scope.State) error {
 	state.Options.Labels = token.Language(x.pair.Language)
-	known := state.Known()
-	found, err := x.find(state, known)
+	found, err := x.find(state)
 	if err != nil {
 		return err
 	}
-	// A value that was found at one place is from now on looked for in every text, as it will be in the next call:
-	// what is found late must not leave in clear where it stands earlier.
-	if len(found.Plan.Entries) > 0 {
-		fresh := &scope.State{Options: state.Options}
-		fresh.Apply(scope.Plan{Entries: found.Plan.Entries})
-		known = known.With(fresh.Known())
-		if found, err = x.find(state, known); err != nil {
-			return err
-		}
-	}
+	known := found.Known
 	// The texts are rewritten before anything is written: a call that is refused writes nothing.
 	texts, err := jsontext.RewriteAll(found.Views, found.Replacements)
 	if err != nil {
@@ -465,12 +455,12 @@ func (x *call) compute(ctx context.Context, state *scope.State) error {
 }
 
 // find gives the values of the texts for what is known, and the tokens that the state gives them.
-func (x *call) find(state *scope.State, known scope.Known) (detect.Protected, error) {
+func (x *call) find(state *scope.State) (detect.Protected, error) {
 	texts := make([]scope.Text, len(x.views))
 	for i, v := range x.views {
 		texts[i] = scope.Text{View: v}
 	}
-	return detect.Protect(x.pipeline, state, texts, x.spans, x.found, known)
+	return detect.Protect(x.pipeline, state, texts, x.spans, x.found, state.Known())
 }
 
 // eachSearch is how many identifiers are searched together. What is known is prepared once for each group, and the
