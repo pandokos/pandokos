@@ -130,7 +130,8 @@ type Mark uint8 // Known, Similar
 type Candidate struct{ Start, End int; Mark Mark } // the zero Mark is Known
 ```
 
-`Similar` and `Whole` return zero values here; the new members are read by nobody yet.
+`Similar` and `Whole` return zero values here; the new members are read by nobody yet. `State` already drops the index
+of similar words (`slips`) when a name word comes or goes: S gives the type its members and builds it when asked.
 
 Verification: `go build ./... && go vet ./... && go test ./internal/modules/pseudonymization/canon/`.
 
@@ -216,8 +217,6 @@ of old code.
 5. `scope/erase.go:193-202`: `keysOf` gives, for a value to erase, its `Form` and its `Written`; every entry that
    has either as a key is erased. `selectTokens` (`:217-237`) takes every entry with the key of the token's.
 6. `scope/answers.go:90-102`: the case of a phone goes.
-7. `State.add` and `State.delete` feed and empty the index of similar words, as `scope.go` of v0.7.0 did with
-   `slips`.
 
 The callers in `scope/register.go` and `scope/protect.go` are N's. So that the package builds at every commit, V
 keeps the old `keyOf` under the name `keyOfKind` for those callers, and N deletes it.
