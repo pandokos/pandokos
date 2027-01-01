@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"strconv"
@@ -20,6 +21,9 @@ var (
 	ErrInvalidResponse = errors.New("recognizer: invalid answer")
 	ErrContract        = errors.New("recognizer: another major version of the contract")
 	ErrModel           = errors.New("recognizer: not the pinned model")
+	ErrRefused         = errors.New("recognizer: the question is refused")
+	// ErrDigest is an ErrModel of version 2: the digest of the recognizer is not the pinned one.
+	ErrDigest = fmt.Errorf("%w: another digest", ErrModel)
 )
 
 // outcomes are the words of the errors, for metrics and logs.
@@ -34,7 +38,9 @@ var outcomes = []struct {
 	{ErrBlocked, "blocked"},
 	{ErrInvalidResponse, "invalid_response"},
 	{ErrContract, "contract_mismatch"},
+	{ErrDigest, "digest_mismatch"}, // before ErrModel, which it also is
 	{ErrModel, "model_mismatch"},
+	{ErrRefused, "refused"},
 }
 
 // Outcome is the word for the result of a call, as metrics and logs write it.
@@ -56,6 +62,14 @@ type Error struct {
 	Err    error
 	Status int
 	Class  string
+
+	refused bool // an answer 400 with a code that says the question was not accepted
+}
+
+// refusals are those codes.
+var refusals = map[string]bool{
+	"unknown_kind": true, "unknown_language": true, "unknown_country": true, "country_required": true,
+	"similar_unavailable": true, "invalid_request": true,
 }
 
 func (e *Error) Error() string {

@@ -87,7 +87,8 @@ type Client struct {
 	o Options
 
 	mu     sync.Mutex
-	digest string // of the model of the last answer that was accepted
+	digest string // of the model, or of the recognizer in version 2, of the last answer that was accepted
+	held   *Catalogue
 }
 
 // New returns a Client.
@@ -254,6 +255,8 @@ const maxErrorBytes = 4096
 func statusError(status int, r io.Reader) *Error {
 	e := &Error{Err: ErrInvalidResponse, Status: status} // the two sides disagree
 	switch {
+	case status == http.StatusBadRequest:
+		e.refused = refusals[errorCode(io.LimitReader(r, maxErrorBytes))]
 	case status == http.StatusRequestEntityTooLarge:
 		e.Err = ErrTooLarge
 	case status == http.StatusGatewayTimeout:
