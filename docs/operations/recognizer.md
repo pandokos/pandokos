@@ -15,6 +15,9 @@ is published for amd64 and arm64; **no figure on this page is of arm64**.
 - It finds nineteen [kinds](pseudonymization.md#the-kinds) in five languages (de, en, es, fr, it) and six countries
   (DE, ES, FR, GB, IT, US). Coverage is not complete: see the [figures](#coverage-and-resources). A value it misses
   stays in clear.
+- **A card or a bank account is found in full as it is usually written**: with nothing, or one space, point, hyphen or
+  line end, between its characters. With two separators between the groups, a slash, zero-width or full-width
+  characters it may be found in part or not at all.
 - **The direct API and protected model calls use it.** Pandokos reads its catalogue (`GET /v2/info`) at start and every
   30 s, and sends it the texts of `protect` calls of the [pseudonymization guide](pseudonymization.md) and of
   [protected model calls](protected-calls.md), with the kinds of the [policy](pseudonymization.md#14-policies), the
@@ -183,6 +186,9 @@ another digest nothing of an answer is used, and calls that need the recognizer 
 `digest_mismatch`. Without a pin, another digest is accepted, logged as `recognizer changed`, and what Pandokos
 remembered of the answers is forgotten. Read the digest from `GET /v2/info`, or from
 `pandokos pseudonymization kinds`. A new release of the recognizer has another digest: change the pin with the image.
+**This digest is what the recognizer says of itself**: the pin stops a mix-up, such as the image of another release, and
+not a hostile image, which can say any digest. Against that one run the image by its own digest
+([verifying the image](#verifying-the-image)).
 The key of version 0.7 that pinned the model is gone ([upgrade guide](upgrade.md#removed-in-v100)).
 
 ## Limits, and what the caller sees
@@ -207,7 +213,11 @@ characters, a long address for example, can stand where a text is cut: then the 
 may not find it.** It does not retry. What was answered is
 remembered for one hour, encrypted, in the memory of the process: a call of a protected model that ends for lack of
 time gets further when it is made again. A text of many tokens for each character (emoji, Chinese) is several times
-slower.
+slower than prose, and the slowest are digits or signs that stand each apart. A part that cannot be read in the time of
+a request (`request_timeout`) refuses the call, and making the call again does not help: nothing of that part is kept.
+
+A request whose caller went away keeps its place in the queue until it is served or its own time has passed, so the
+queue can be full of requests that nobody waits for.
 
 ## No way out
 
