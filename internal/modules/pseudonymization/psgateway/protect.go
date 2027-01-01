@@ -179,8 +179,9 @@ func (x *call) bound() error {
 	return nil
 }
 
-// usable refuses the call when its policy cannot be applied now, in the country of any of its texts: nothing is
-// asked and nothing is written then. A language or a country of a marker must be one that the recognizer lists.
+// usable refuses the call when its policy cannot be applied now, in the country of any of its texts, or when a text
+// would be asked in a language or a country that the recognizer does not list: nothing is asked and nothing is
+// written then.
 func (x *call) usable() error {
 	for _, segments := range x.inputs {
 		for _, s := range segments {
@@ -193,19 +194,27 @@ func (x *call) usable() error {
 			}
 		}
 	}
-	var countries []string
-	for _, p := range x.pairs {
-		countries = append(countries, p.Country)
-	}
-	// What is searched has the country of the call.
-	if len(x.searched) > 0 || len(x.participants) > 0 || len(countries) == 0 {
-		countries = append(countries, x.pair.Country)
+	places := slices.Clone(x.pairs)
+	// What is searched has the language and the country of the call.
+	if len(x.searched) > 0 || len(x.participants) > 0 || len(places) == 0 {
+		places = append(places, x.pair)
 	}
 	in, _ := x.g.installation()
-	slices.Sort(countries)
-	for _, country := range slices.Compact(countries) {
-		if reason := policy.Usable(x.rules, in, country); reason != "" {
+	for _, p := range places {
+		if reason := policy.Usable(x.rules, in, p.Country); reason != "" {
 			return refuse(codeUnavailable, reason)
+		}
+		// What the call and its markers give is listed: what is not is the tenant's. With no catalogue held nothing
+		// can be said of it.
+		if !in.Held {
+			continue
+		}
+		which, err := x.g.unlisted(p)
+		if err != nil {
+			return err
+		}
+		if which != "" {
+			return refuse(codeUnavailable, which)
 		}
 	}
 	return nil
@@ -239,7 +248,7 @@ func (x *call) ask(ctx context.Context, known scope.Known) error {
 		end := len(x.views) + len(x.searched)
 		x.certain = spans.Part(len(x.views), end).Certain()
 		// A participant is usually a person, whom no rule verifies.
-		x.participantCertain = spans.Part(end, len(views)).Certain(string(recognizer.Person))
+		x.participantCertain = spans.Part(end, len(views)).Certain(recognizer.KindPerson)
 	}
 	return nil
 }
@@ -405,21 +414,11 @@ func (x *call) write(ctx context.Context, name string) (string, error) {
 // what is searched against it.
 func (x *call) compute(ctx context.Context, state *scope.State) error {
 	state.Options.Labels = token.Language(x.pair.Language)
-	known := state.Known()
-	found, err := x.find(state, known)
+	found, err := x.find(state)
 	if err != nil {
 		return err
 	}
-	// A value that was found at one place is from now on looked for in every text, as it will be in the next call:
-	// what is found late must not leave in clear where it stands earlier.
-	if len(found.Plan.Entries) > 0 {
-		fresh := &scope.State{Options: state.Options}
-		fresh.Apply(scope.Plan{Entries: found.Plan.Entries})
-		known = known.With(fresh.Known())
-		if found, err = x.find(state, known); err != nil {
-			return err
-		}
-	}
+	known := found.Known
 	// The texts are rewritten before anything is written: a call that is refused writes nothing.
 	texts, err := jsontext.RewriteAll(found.Views, found.Replacements)
 	if err != nil {
@@ -465,12 +464,12 @@ func (x *call) compute(ctx context.Context, state *scope.State) error {
 }
 
 // find gives the values of the texts for what is known, and the tokens that the state gives them.
-func (x *call) find(state *scope.State, known scope.Known) (detect.Protected, error) {
+func (x *call) find(state *scope.State) (detect.Protected, error) {
 	texts := make([]scope.Text, len(x.views))
 	for i, v := range x.views {
 		texts[i] = scope.Text{View: v}
 	}
-	return detect.Protect(x.pipeline, state, texts, x.spans, x.found, known)
+	return detect.Protect(x.pipeline, state, texts, x.spans, x.found, state.Known())
 }
 
 // eachSearch is how many identifiers are searched together. What is known is prepared once for each group, and the

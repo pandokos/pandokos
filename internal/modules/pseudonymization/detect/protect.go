@@ -16,6 +16,7 @@ type Protected struct {
 	Plan         scope.Plan // what the scope has to take
 	Scope        scope.ProtectReport
 	Report       Report
+	Known        scope.Known // what was looked for: that given, and the values found in the texts
 }
 
 // Finder gives the values of views; a Pipeline is one.
@@ -25,8 +26,22 @@ type Finder interface {
 }
 
 // Protect finds the values of the texts, for what is known and what was scanned and recognized, and gives each the
-// token that the state of the scope has or would give it. The state is not changed.
+// token that the state of the scope has or would give it. The state is not changed. A value that was found at one place
+// is looked for in every text, as it will be in the next call: what is found late must not leave in clear where it
+// stands earlier.
 func Protect(p Finder, state *scope.State, texts []scope.Text, spans Spans, scanned Scanned,
+	known scope.Known) (Protected, error) {
+	out, err := protect(p, state, texts, spans, scanned, known)
+	if err != nil || len(out.Plan.Entries) == 0 {
+		return out, err
+	}
+	fresh := &scope.State{Options: state.Options}
+	fresh.Apply(scope.Plan{Entries: out.Plan.Entries})
+	return protect(p, state, texts, spans, scanned, known.With(fresh.Known()))
+}
+
+// protect is Protect for the values that are known, in one pass.
+func protect(p Finder, state *scope.State, texts []scope.Text, spans Spans, scanned Scanned,
 	known scope.Known) (Protected, error) {
 	views := make([]jsontext.View, len(texts))
 	for i, t := range texts {
@@ -41,5 +56,5 @@ func Protect(p Finder, state *scope.State, texts []scope.Text, spans Spans, scan
 	if err != nil {
 		return Protected{}, err
 	}
-	return Protected{Views: read, Replacements: repl, Plan: plan, Scope: rep, Report: report}, nil
+	return Protected{Views: read, Replacements: repl, Plan: plan, Scope: rep, Report: report, Known: known}, nil
 }

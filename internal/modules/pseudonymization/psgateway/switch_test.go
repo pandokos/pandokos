@@ -238,7 +238,8 @@ func TestEveryKindGetsAToken(t *testing.T) {
 	}
 }
 
-// T-2758: two writings that have one canonical form are one token.
+// T-2758: two writings that have one canonical form are one token. A sign that a writing of a value known by then
+// has around it is no part of it, and stays.
 func TestOneCanonicalFormOneToken(t *testing.T) {
 	w := asking(t, []string{"phone", "date"})
 	w.recognizer.Canonical("phone", "012 345 678", "+4412345678")
@@ -247,11 +248,11 @@ func TestOneCanonicalFormOneToken(t *testing.T) {
 	w.recognizer.Canonical("date", "03/05/2001", "2001-05-03")
 	w.recognizer.Value("date", "4 May 2001")
 	s := begin(t, w.Gateway, call("s1", "012 345 678, (0)12-345.678", "3 May 2001, 03/05/2001, 4 May 2001"))
-	expect(t, "phones", s.Texts()[0], "<PHONE_1>, <PHONE_1>")
+	expect(t, "phones", s.Texts()[0], "<PHONE_1>, (<PHONE_1>")
 	expect(t, "dates", s.Texts()[1], "<DATE_1>, <DATE_1>, <DATE_2>")
 	expect(t, "restored", s.NewText(false).Whole("<PHONE_1>"), "012 345 678")
 	// The scope knows it from the canonical form in the next call.
-	expect(t, "again", w.one(t, "(0)12-345.678"), "<PHONE_1>")
+	expect(t, "again", w.one(t, "(0)12-345.678"), "(<PHONE_1>")
 }
 
 // T-2758: a known value that is no name keeps its token where a finding overlaps it, and what is left of the finding
@@ -503,4 +504,21 @@ func TestNamesOfParticipants(t *testing.T) {
 	c.Texts[0].Value, c.Marker = "<<pandokos:C:protect>>hello<<pandokos:C:end>>", "C"
 	refused(t, marked, "marked", c,
 		psgateway.Refusal{Code: "content_not_protectable", Reason: "identifier", Member: "messages[].name"})
+}
+
+// A language or a country of the tenant that the recognizer does not list is refused before it is asked, as it would
+// not be for the answers of another recognizer.
+func TestTheTenantsPlaceUnlisted(t *testing.T) {
+	for reason, place := range map[string][2]string{"language": {"zz", "IT"}, "country": {"it", "ZZ"}} {
+		w := asking(t, []string{"email"})
+		w.store.applied.Language, w.store.applied.Country = place[0], place[1]
+		refused(t, w, reason, call("s1", "hello"), psgateway.Refusal{Code: "protection_unavailable", Reason: reason})
+		if n := len(w.recognizer.Asked()); n != 0 {
+			t.Errorf("%s: %d questions", reason, n)
+		}
+		// A value that the call gives instead is the one asked.
+		c := call("s1", "hello")
+		c.Language, c.Country = "fr", "FR"
+		begin(t, w.Gateway, c)
+	}
 }

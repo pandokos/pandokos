@@ -4,19 +4,13 @@
 package vaultseed
 
 import (
-	"cmp"
 	"crypto/rand"
 	"encoding/json"
-	"io"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
-	"unicode/utf8"
 
 	"github.com/pandokos/pandokos/internal/composition"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
@@ -48,69 +42,22 @@ func Domain(tb testing.TB) vault.Domain {
 }
 
 // Recognizer is a recognizer of the test: it reports as a person every place of each word it was told.
-type Recognizer struct {
-	URL   string
-	mu    sync.Mutex
-	words []string
-}
+type Recognizer struct{ fake *personal.Recognizer }
 
 // NewRecognizer starts one on a loopback address.
 func NewRecognizer(tb testing.TB) *Recognizer {
 	tb.Helper()
-	r := &Recognizer{}
-	srv := httptest.NewServer(http.HandlerFunc(r.serve))
-	tb.Cleanup(func() { srv.CloseClientConnections(); srv.Close() })
-	r.URL = srv.URL
-	return r
+	return &Recognizer{personal.NewRecognizer(tb)}
 }
 
 // Env makes a process of the binary ask this recognizer.
-func (r *Recognizer) Env() string { return "PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_ADDRESS=" + r.URL }
+func (r *Recognizer) Env() string { return r.fake.Env()[0] }
 
-// Know adds words to report.
+// Know adds words to report, each whole as the one name of a person.
 func (r *Recognizer) Know(words ...string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.words = append(r.words, words...)
-}
-
-func (r *Recognizer) serve(w http.ResponseWriter, req *http.Request) {
-	body, _ := io.ReadAll(req.Body)
-	var in struct{ Texts []string }
-	_ = json.Unmarshal(body, &in)
-	r.mu.Lock()
-	words := slices.Clone(r.words)
-	r.mu.Unlock()
-	type span struct {
-		Start int     `json:"start"`
-		End   int     `json:"end"`
-		Kind  string  `json:"kind"`
-		Score float64 `json:"score"`
+	for _, w := range words {
+		r.fake.Person(w, personal.Part{Text: w, Role: "name"})
 	}
-	type result struct {
-		Spans []span `json:"spans"`
-	}
-	results := []result{}
-	for _, text := range in.Texts {
-		spans := []span{}
-		for _, word := range words {
-			for from := 0; ; {
-				i := strings.Index(text[from:], word)
-				if i < 0 {
-					break
-				}
-				i += from
-				from = i + len(word)
-				start := utf8.RuneCountInString(text[:i])
-				spans = append(spans, span{start, start + utf8.RuneCountInString(word), "person", 0.9})
-			}
-		}
-		slices.SortFunc(spans, func(a, b span) int { return cmp.Compare(a.Start, b.Start) })
-		results = append(results, result{spans})
-	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"results": results,
-		"model": map[string]string{"name": "test-model", "digest": "sha256:" + strings.Repeat("a", 64)}})
 }
 
 // CLI runs a command of the binary with a key file and returns what it printed; a command that fails ends the test.
@@ -126,7 +73,7 @@ type Vault struct {
 	Live, Old, Gone string
 	// Texts restore to what was given, under their scope.
 	Texts []Text
-	// Alias is a text with a word one slip from a word of Live: it was given that word's token.
+	// Alias is a text with a word one slip from a word of Live, which has a token of its own.
 	Alias Text
 	// Bound is the service account bound to the policy Policy, Exempt the exempt one.
 	Bound, Exempt, Policy string
@@ -195,7 +142,6 @@ type Protected struct {
 	Texts []struct {
 		Text string `json:"text"`
 	} `json:"texts"`
-	SimilarWords []struct{ Given, TakenFor string } `json:"similar_words"`
 	// Policy is the name of the policy that the call was under, empty under none.
 	Policy string `json:"policy"`
 }
@@ -279,14 +225,14 @@ func SetOrganizationExport(tb testing.TB, run CLI, key, organization string) str
 }
 
 // Build gives the tenant of the key file admin a vault of every shape: a declared person, a retired scope and its
-// successor, a similar word, an entry of kind text, a scope erased whole and an erased value (so that the counter is
-// past every entry), two policies with content, a bound account, an exempt one and the settings.
+// successor, a word close to a declared one, an entry of kind text, a scope erased whole and an erased value (so that the counter is
+// past every entry), two policies with content, the first of them the default, a bound account, an exempt one and the settings.
 func Build(tb testing.TB, run CLI, rec *Recognizer, tenantID, admin string) *Vault {
 	tb.Helper()
 	v := &Vault{TenantID: tenantID, Admin: admin, Live: "contact-1", Old: "contact-old", Gone: "contact-gone",
 		Policy: "strict", run: run, tb: tb}
 	first, family := Word("Zn"), Word("Zf")
-	// One letter in the middle of the declared name changed: one slip, the only kind of word that is taken for another.
+	// One letter in the middle of the declared name changed: one slip from it.
 	other := byte('a')
 	if first[6] == other {
 		other = 'b'
@@ -313,7 +259,8 @@ func Build(tb testing.TB, run CLI, rec *Recognizer, tenantID, admin string) *Vau
 		"export_enabled": true, "export_endpoint": Destination, "export_headers": map[string]string{"Authorization": v.Header}}))
 	for name, t := range map[string]string{v.Policy: term, "second": otherTerm} {
 		v.run(admin, "pseudonymization", "policy", "apply", "--tenant", tenantID, "--file", v.file(map[string]any{
-			"name": name, "terms": []map[string]any{{"label": "PROJECT", "values": []string{t}}}}))
+			"name": name, "default": name == v.Policy, "kinds": []string{"person", "email", "phone"},
+			"terms": []map[string]any{{"label": "PROJECT", "values": []string{t}}}}))
 	}
 	v.Bound, v.Exempt = v.account("bound"), v.account("exempt")
 	v.Policies("account", "bind", "--policy", v.Policy, v.Bound)
@@ -324,9 +271,9 @@ func Build(tb testing.TB, run CLI, rec *Recognizer, tenantID, admin string) *Vau
 		"names": []map[string]any{{"text": first + " " + family}}, "phones": []string{phone}, "emails": []string{email}}}}, "register")
 	v.keep(v.Live, "scrive "+first+" "+family+" da "+phone+" e da "+email, first, family, phone, email)
 	v.keep(v.Live, "il modulo ha "+"<NAME_"+"77> scritto a mano") // a token that the caller wrote: an entry of kind text
-	protected, out := v.Protect(v.Live, "parla con "+variant+" domani")
-	if len(out.SimilarWords) != 1 {
-		tb.Fatalf("%d similar words, want 1", len(out.SimilarWords))
+	protected, _ := v.Protect(v.Live, "parla con "+variant+" domani")
+	if strings.Contains(protected, variant) {
+		tb.Fatal("a planted value stays in the protected text with the close word")
 	}
 	v.Alias = Text{v.Live, "parla con " + variant + " domani", protected}
 

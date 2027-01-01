@@ -70,7 +70,8 @@ func emailPolicy(expression string) psstore.Applied {
 }
 
 // T-2015: the patterns run once a call. A call whose scope changes between the read and the lock is computed twice
-// and the texts are scanned once; the answer is that of the second computation.
+// and the texts are scanned once; the answer is that of the second computation. Each computation has a value to make,
+// and so finds twice: the second time what it made is looked for in every text.
 func TestThePatternsRunOnce(t *testing.T) {
 	t.Parallel()
 	const mail = "zeta@example.com"
@@ -89,8 +90,8 @@ func TestThePatternsRunOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if scans != 1 || finds != 2 || f.writes != 1 {
-		t.Errorf("%d scans, %d computations, %d writes", scans, finds, f.writes)
+	if scans != 1 || finds != 4 || f.writes != 1 {
+		t.Errorf("%d scans, %d findings, %d writes", scans, finds, f.writes)
 	}
 	if out.Texts[0].Text != "a <EMAIL_7> <PRACTICE_1>" || out.Policy != "main" {
 		t.Errorf("the answer is not that of the second computation: %q under %q", out.Texts[0].Text, out.Policy)

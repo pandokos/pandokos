@@ -57,7 +57,9 @@ expected, and nothing is skipped or weakened for it.
    `experiments/pseudonymization/corpus`, or under a `testdata` of `detect`.
 4. **No rule comes back.** No list of words, no expression for a kind of personal data, no checksum, no title and
    no particle is written in Go, in a test helper or in the fake of part F. If a test seems to need one, the
-   recognizer is told what to find instead (D-13).
+   recognizer is told what to find instead (D-13). The check characters of `test/personal/values.go` are allowed: they
+   make the invented values ones that the recognizer verifies when it runs from its image, and nothing of the product
+   reads them.
 5. **No gap is filled silently.** Every `file:line` of sprint.md is checked before it is built on. Where the plan
    is silent or wrong: verify in the code, take the resolution that keeps the guarantees of sprint.md §6, continue,
    and declare it in the report of the part. A point marked **M** is never decided by an implementer.

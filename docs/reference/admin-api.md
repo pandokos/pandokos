@@ -97,7 +97,7 @@ Errors are RFC 9457 problems (`application/problem+json`) with a fixed sentence 
 | `tenant_scope_limit_reached` | 409 | a new scope when the tenant holds its maximum number of scopes, erased ones included |
 | `tokens_not_restored` | 409 | `restoreTexts` with `strict` and a token that cannot be restored: nothing is restored, `errors` gives the positions |
 | `json_not_preserved` | 422 | a document inside the texts cannot be kept valid; nothing was written |
-| `recognizer_not_configured` | 409 | the recognizer is needed (detection of `all`, or a policy that lists `name`) and this installation has no recognizer address |
+| `recognizer_not_configured` | 409 | the recognizer is needed (a policy that lists a kind) and this installation has no recognizer address |
 | `recognizer_unavailable` | 503 | the recognizer is down, overloaded or answered wrongly; nothing was protected |
 | `recognizer_timeout` | 504 | the recognizer did not answer in time; nothing was protected |
 | `recognizer_too_large` | 413 | the recognizer refused the size of the texts; nothing was protected |

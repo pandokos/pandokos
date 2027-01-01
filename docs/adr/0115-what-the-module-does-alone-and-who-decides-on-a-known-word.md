@@ -50,8 +50,8 @@ judged by Italian lists, and two places could disagree on what a value is.
    recognizer gave the first time. A name declared as one text is divided at white space and after an apostrophe.
 9. **The key of a found value comes from its canonical form** when the recognizer gave one, so two writings of one
    value have one token. The memory of the recognizer's answers, which therefore holds characters of values, is keyed
-   by the whole question and each entry is encrypted under a key made from that question. The key of the memory and
-   its seal come from the vault (`vault.Ephemeral`), so that the module does no cryptography of its own.
+   by the whole question and each entry is encrypted under a key made from that question. The seal comes from the
+   vault (`vault.Ephemeral`); the keyed hash under which an entry is found is in the module.
 
 ## What of ADR 0104 no longer holds
 

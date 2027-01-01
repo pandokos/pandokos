@@ -132,6 +132,9 @@ func PlantGateway(tb testing.TB, in Installation, gw Gateway, t Tenant) Sent {
 		noScope:        {"scope_required": false},
 		exemptForModel: {"exempt_models": []string{"openai/" + gw.Exempt}},
 	}
+	for _, p := range policies {
+		p["kinds"] = []string{"person", "email"}
+	}
 	for _, name := range []string{inAll, inMarked, noScope, exemptAccount, exemptForModel} {
 		id, key := gw.Account("gw-" + name)
 		g.keys[name] = key
@@ -195,7 +198,7 @@ func (g *gatewayRun) value(account string, s shape, known bool) Value {
 	case s == anID:
 		v = Value{Kind: Unknown, Text: random("Xq") + " " + random("Vz")}
 	}
-	// Without a scope only a checked pattern is known: a name there stays unknown to the product.
+	// Without a scope only a value that a rule verifies is known: a name there stays unknown to the product.
 	if known && account == noScope {
 		v = set.Value(Email)
 	}
@@ -203,6 +206,8 @@ func (g *gatewayRun) value(account string, s shape, known bool) Value {
 	case !known:
 		g.s.in.Recognizer.Person(v.Text)
 	case account == noScope || (s == anID):
+		// An address of e-mail: the recognizer finds it and its rule verifies it.
+		g.s.in.Recognizer.Canonical("email", v.Text, v.Text)
 	default:
 		person := object{"id": random("p-")}
 		g.s.in.Restrict(Value{Kind: PersonID, Text: person["id"].(string)})
@@ -242,6 +247,15 @@ func (g *gatewayRun) residual(row string, v Value) {
 	if id := residualOf[row]; id != "" {
 		g.sent.Residual[id] = append(g.sent.Residual[id], v)
 	}
+}
+
+// unfound gives the call a value that nothing knows and the recognizer is not told, which leaves in clear.
+func (p *planned) unfound(g *gatewayRun) string {
+	v := Value{Kind: Unknown, Text: random("Xq") + " " + random("Vz")}
+	p.values, p.outcomes = append(p.values, v), append(p.outcomes, asClear)
+	g.gw.Allow(v, OutProvider)
+	g.residual(p.row, v)
+	return v.Text
 }
 
 // both is a sentence with a known value and one that only the recognizer finds.
@@ -408,23 +422,25 @@ func (g *gatewayRun) refusedPlaces(account string) []*planned {
 	}
 	for _, known := range []bool{true, false} {
 		for _, path := range []string{chat, responses, messages} {
-			o := asRefusal
-			if !known {
-				o = asClear
-			}
-			with("Q-3", path, func(p *planned) {
-				// A name that no list and no known value holds: a made-up one in ASCII.
-				shaped := aName
-				if !known {
-					shaped = anID
-				}
-				name := p.add(g, shaped, known, o)
+			participant := func(p *planned, name string) {
 				item := object{"role": "user", "name": name, "content": "testo"}
 				if path == responses {
 					item["type"] = "message"
 				}
 				last(p, item)
+			}
+			// A known value, or a person that the recognizer finds: a made-up one in ASCII.
+			with("Q-3", path, func(p *planned) {
+				shaped := aName
+				if !known {
+					shaped = anID
+				}
+				participant(p, p.add(g, shaped, known, asRefusal))
 			})
+			if !known {
+				// A name that nobody declared and the recognizer does not find leaves in clear.
+				with("Q-3", path, func(p *planned) { participant(p, p.unfound(g)) })
+			}
 		}
 		for _, path := range []string{responses, messages, count} {
 			// A reasoning block needs a scope.

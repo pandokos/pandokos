@@ -194,10 +194,12 @@ func TestRecognizerPersonalCanary(t *testing.T) {
 		}
 		return answer
 	}
-	ok(http.MethodPut, "/policies/canary", `{"default":true}`)
+	// The tax code is a national kind.
+	ok(http.MethodPatch, "/settings", `{"language":"it","country":"IT"}`)
+	ok(http.MethodPut, "/policies/canary", `{"default":true,"kinds":["person","address","email","phone","tax_code","bank_account"]}`)
 	pdk(obsDemo, "", "pseudonymization", "account", "bind", "--policy", "canary", "app")
 
-	// The gateway: the provider receives no value that a pattern finds, nor the address, which the model finds.
+	// The gateway: the provider receives no value that a rule verifies, nor the address, which the model finds.
 	var callID string
 	testutil.Eventually(t, 30*time.Second, "a protected call", func() bool {
 		status, head, _ := send(http.MethodPost, "https://localhost:8080/openai/v1/chat/completions", inference,
@@ -268,7 +270,7 @@ func TestRecognizerPersonalCanary(t *testing.T) {
 	// it answers there is read too.
 	answers := must("", time.Minute, "exec", "-T", "recognizer", "python3", "-I", "-c", `
 import urllib.request as u, urllib.error as e
-for port, path in ((8090, "/v1/info"), (8090, "/metrics"), (8091, "/metrics"), (8091, "/healthz"), (8091, "/readyz")):
+for port, path in ((8090, "/v2/info"), (8090, "/metrics"), (8091, "/metrics"), (8091, "/healthz"), (8091, "/readyz")):
     try:
         r = u.urlopen("http://127.0.0.1:%d%s" % (port, path), timeout=5)
     except e.HTTPError as error:
@@ -277,11 +279,11 @@ for port, path in ((8090, "/v1/info"), (8090, "/metrics"), (8091, "/metrics"), (
 `)
 	c.Collect(personal.OutRecognizer, "the answers of the recognizer", []byte(answers))
 	var info string
-	if m := regexp.MustCompile(`(?m)^/v1/info 200 .*"model"`).FindString(answers); m != "" {
+	if m := regexp.MustCompile(`(?m)^/v2/info 200 .*"model"`).FindString(answers); m != "" {
 		info = `"model"`
 	}
 	if info == "" {
-		t.Fatalf("/v1/info does not name its model")
+		t.Fatalf("/v2/info does not name its model")
 	}
 	c.Control(personal.OutRecognizer, info)
 	c.Control(personal.OutRecognizer, `"msg": "request"`)

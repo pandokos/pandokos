@@ -254,7 +254,7 @@ func findingsOf(wire []wireFinding, text string, kinds []string) ([]Finding, boo
 	for _, w := range wire {
 		if w.Start == nil || w.End == nil || *w.Start < previous || *w.End <= *w.Start ||
 			!slices.Contains(kinds, w.Kind) || w.Canonical != nil && *w.Canonical == "" ||
-			w.Kind != kindPerson && w.Parts != nil {
+			w.Kind != KindPerson && w.Parts != nil {
 			return nil, false
 		}
 		f := Finding{Kind: w.Kind, Canonical: value(w.Canonical)}
@@ -262,7 +262,7 @@ func findingsOf(wire []wireFinding, text string, kinds []string) ([]Finding, boo
 		if f.Start, ok = p.of(*w.Start); !ok {
 			return nil, false
 		}
-		if w.Kind == kindPerson {
+		if w.Kind == KindPerson {
 			if f.Parts, ok = partsOf(w.Parts, p, *w.Start, *w.End); !ok {
 				return nil, false
 			}
@@ -276,8 +276,8 @@ func findingsOf(wire []wireFinding, text string, kinds []string) ([]Finding, boo
 	return out, true
 }
 
-// kindPerson is the one kind that has parts.
-const kindPerson = "person"
+// KindPerson is the one kind that has parts.
+const KindPerson = "person"
 
 // partsOf reads the parts of a person that goes from start to end. A person without a word that is not a title would
 // leave the name in the text, so it is refused.

@@ -24,15 +24,12 @@ func (p *process) setupProtection(m *telemetry.Metrics) *psgateway.Gateway {
 	})}
 	o := psgateway.Options{
 		Store: psgateway.Database(g.store), PolicyTTL: time.Duration(p.cfg.Cache.PrincipalTTL),
-		Counted:        m.PseudonymizationRecognizerCache,
 		ProtectTimeout: time.Duration(limits.ProtectTimeout),
 		MaxCharacters:  limits.MaxCharacters,
 		MaxNewValues:   limits.MaxNewValues,
-		Concurrency:    limits.RecognizerConcurrency,
-		CacheBytes:     limits.RecognizerCache,
 	}
 	if p.recognizer != nil {
-		o.Recognizer = p.recognizer.client
+		o.Recognizer, o.Asks = p.recognizer.client, p.recognizer.asks
 	}
 	g.gw = psgateway.New(o)
 	g.out = p.newExport(g.store, m)
@@ -54,6 +51,7 @@ const recognizerProbeEvery = 30 * time.Second
 // protected accounts depend on it, so its state is a metric and a log line.
 type recognizerParts struct {
 	client *recognizer.Client
+	asks   *psgateway.Recognizer // how the gateway and the direct API ask it: one for the process
 	logger *slog.Logger
 	up     atomic.Bool
 }
@@ -77,6 +75,11 @@ func (p *process) setupRecognizer(metrics func() *telemetry.Metrics) error {
 		Transport: transport, Address: cfg.URL, RequestTimeout: time.Duration(cfg.RequestTimeout),
 		MaxRequestBytes: cfg.MaxRequestBytes, Digest: cfg.Digest, Logger: p.logger,
 		Observe: func(outcome string, d time.Duration) { metrics().ObserveRecognizerRequest(outcome, d) },
+	})
+	limits := p.cfg.Pseudonymization.Gateway
+	r.asks = psgateway.NewRecognizer(psgateway.RecognizerOptions{Client: r.client,
+		Concurrency: limits.RecognizerConcurrency, CacheBytes: limits.RecognizerCache,
+		Counted: func(hits, misses int) { metrics().PseudonymizationRecognizerCache(hits, misses) },
 	})
 	p.recognizer = r
 	p.sources.Recognizer = func() telemetry.RecognizerStats { return telemetry.RecognizerStats{Up: r.up.Load()} }
