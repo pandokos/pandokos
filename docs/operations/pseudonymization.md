@@ -465,6 +465,12 @@ it stands, with no judgement, give it as a term of the policy, or declare it in 
 The verdicts are counted by the metric `pandokos.pseudonymization.verdicts`, by the mark of the question (`known`,
 `similar`) and the verdict (`name`, `misspelled`, `not_a_name`), with no tenant and no value.
 
+Where the recognizer has already found a value at that place, that finding holds and nothing more is asked.
+
+The recognizer gets two questions: the first says what the texts hold of the kinds of the policy, and the second is
+about the known words where the first found nothing. The answer to the first depends on the text alone, so a call made
+again, or the history of a conversation sent again, is answered from memory also when the scope has learnt names since.
+
 ## 7. Similar words
 
 With the setting `similar_words` on, a word that is one slip from a name word of the scope (a letter changed, added or

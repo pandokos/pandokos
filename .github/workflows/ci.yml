@@ -800,6 +800,8 @@ jobs:
         env:
           SELECT: ${{ matrix.select }}
           TESTS: ${{ matrix.tests }}
+          # The tests of the deployment run in the group image, which builds it above.
+          PANDOKOS_TEST_IMAGE: pandokos:ci
           PANDOKOS_TEST_RECOGNIZER_IMAGE: pandokos-recognizer:ci
           PANDOKOS_TEST_TEXTS: ${{ runner.temp }}/pandokos-texts
       - name: Compose tests of the recognizer

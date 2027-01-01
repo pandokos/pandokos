@@ -55,10 +55,13 @@ func (w *World) addVault(name string) {
 	set, names := personal.For(tn.ID, "drill"), personal.For(tn.ID, "names")
 	d.scope, d.person = names.Value(personal.Match).Text, names.Value(personal.Labeled).Text
 	of := func(k personal.Kind) string { return set.Value(k).Text }
-	w.recognizer.Know(of(personal.Unknown), of(personal.Address))
+	w.recognizer.Know(of(personal.Unknown))
 
 	d.policy = map[string]any{
 		"name": drillPolicy, "default": true,
+		// The recognizer of the drill is asked for the people alone: the name that it is told, and the new names. The
+		// other values are the scope's, or those of the policy.
+		"kinds": []string{"person"},
 		// The calls of the drill name no scope.
 		"scope_required": false,
 		"patterns":       []map[string]any{{"label": "PRACTICE", "expression": set.Literal + "-[0-9]{6}"}},
@@ -66,10 +69,13 @@ func (w *World) addVault(name string) {
 		"allow":          []string{of(personal.Allowed)},
 	}
 	w.mustCLI(tn.AdminKeyFile, "pseudonymization", "policy", "apply", "--tenant", tn.ID, "--file", w.requestFile(d.policy))
+	var others []map[string]any
+	for _, k := range []personal.Kind{personal.Address, personal.Labeled, personal.TaxCode, personal.IBAN, personal.Card, personal.VAT} {
+		others = append(others, map[string]any{"label": "TICKET", "value": of(k)})
+	}
 	d.Call(nil, map[string]any{"scope": d.scope, "people": []map[string]any{{"id": d.person,
 		"names": []map[string]any{{"text": of(personal.Name)}}, "phones": []string{of(personal.Phone)},
-		"emails": []string{of(personal.Email)},
-		"others": []map[string]any{{"label": "TICKET", "value": of(personal.Labeled)}}}}}, "register")
+		"emails": []string{of(personal.Email)}, "others": others}}}, "register")
 
 	d.values = set.Values()
 	var hidden []personal.Value
@@ -79,9 +85,6 @@ func (w *World) addVault(name string) {
 			continue // the policy leaves it in clear
 		}
 		hidden = append(hidden, v)
-		if v.Kind == personal.VAT {
-			parts = append(parts, "vat") // the word that announces the number
-		}
 		parts = append(parts, v.Text)
 	}
 	plain := strings.Join(parts, " ; ")

@@ -219,3 +219,30 @@ func TestProtectTheTenantsPlaceUnlisted(t *testing.T) {
 		}
 	}
 }
+
+// applying is a reading store that keeps what a call writes, so that the next one knows it.
+type applying struct{ reading }
+
+func (f applying) Write(ctx context.Context, t tenant.ID, name string, meta psstore.Meta, create bool, plan psstore.Plan,
+	audit psstore.Audit) (scope.Plan, psstore.Meta, error) {
+	p, meta, err := f.reading.Write(ctx, t, name, meta, create, plan, audit)
+	f.changed.Apply(p)
+	return p, meta, err
+}
+
+// A protect made again asks nothing, although the first one learnt the words of a name.
+func TestProtectMadeAgainAsksNothing(t *testing.T) {
+	t.Parallel()
+	s, f, r := recognized(t, true, []canon.Kind{"person"})
+	s.o.Store = applying{reading{f}}
+	r.Person("Zelda Quor", personal.Part{Text: "Zelda", Role: "given"}, personal.Part{Text: "Quor", Role: "family"})
+	request := adminapi.ProtectTextsInput{Tenant: aTenant, Body: adminapi.ProtectRequest{Scope: "c",
+		Texts: []adminapi.ProtectText{{Text: "Zelda Quor"}, {Text: "then Zelda left"}}}}
+	if _, err := s.ProtectTexts(caller(), request); err != nil {
+		t.Fatal(err)
+	}
+	before := len(r.Asked())
+	if _, err := s.ProtectTexts(caller(), request); err != nil || len(r.Asked()) != before {
+		t.Errorf("asked %+v, %v", r.Asked()[before:], err)
+	}
+}
