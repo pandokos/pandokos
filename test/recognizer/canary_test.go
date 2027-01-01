@@ -167,12 +167,17 @@ func TestT2731CanaryInvalid(t *testing.T) {
 	text, marker := planted.text(), planted.values[9]
 	c := start(t, startOptions{})
 	var headers, answers strings.Builder
+	refused := 0
 	send := func(method, address, path string, body []byte, h map[string]string) []byte {
 		status, header, out, err := call(http.DefaultClient, method, "http://"+address+path, body, h)
 		if err != nil {
 			return nil
 		}
 		fmt.Fprintln(&headers, status, header)
+		if status == http.StatusOK { // a valid request: its answer has the canonical forms of what it found
+			return nil
+		}
+		refused++
 		return out
 	}
 	post := func(body []byte, h map[string]string) {
@@ -234,16 +239,16 @@ func TestT2731CanaryInvalid(t *testing.T) {
 		if x.method == http.MethodPost {
 			body = good
 		}
-		out := send(x.method, x.address, x.path, body, x.headers)
-		if x.headers["X-Other"] == "" { // that one is a valid request: its answer has canonical forms
-			answers.Write(out)
-		}
+		answers.Write(send(x.method, x.address, x.path, body, x.headers))
 	}
 	// Without a version on the request line, and a request cut before its end.
 	answers.WriteString(c.raw(t, "GET /v2/info?q="+marker+"\r\n\r\n"))
 	answers.WriteString(c.raw(t, "GET /"+marker+"\r\n\r\n"))
 	answers.WriteString(c.raw(t, "POST /v2/analyze HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 100000\r\n\r\n{\"texts\":[\""+marker))
 
+	if refused < 25 {
+		t.Errorf("%d requests refused: the others say nothing of an invalid one", refused)
+	}
 	search := slices.Clone(planted.search)
 	testutil.AssertAbsent(t, "the answers", answers.String(), search...)
 	c.quiet(t, headers.String(), append(search, kind))
