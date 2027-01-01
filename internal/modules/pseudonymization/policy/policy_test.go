@@ -19,7 +19,7 @@ import (
 
 // valid is a policy that breaks no rule.
 func valid() policy.Policy {
-	return policy.Policy{Name: "main", Kinds: []canon.Kind{canon.Email, canon.Name}}
+	return policy.Policy{Name: "main", Kinds: []canon.Kind{canon.Email, "person"}}
 }
 
 // faults are those of the normalized policy, as "field: message".
@@ -76,10 +76,6 @@ func TestValidation(t *testing.T) {
 		{"description too long", func(p *policy.Policy) { p.Description = strings.Repeat("a", 501) }, []string{"description: is longer than 500 characters"}},
 		{"description with a control character", func(p *policy.Policy) { p.Description = "two\nlines" }, []string{"description: holds a control character"}},
 		{"name with a control character", func(p *policy.Policy) { p.Name = "main\x00" }, []string{"name: holds a control character"}},
-		{"a kind that is none", func(p *policy.Policy) { p.Kinds = []canon.Kind{canon.Other} }, []string{"kinds: is not one of email, phone, tax_code, iban, card, vat, name, address"}},
-		{"address without name", func(p *policy.Policy) { p.Kinds = []canon.Kind{canon.Address} }, []string{"kinds: address needs name"}},
-		{"ordinary words", func(p *policy.Policy) { p.OrdinaryWords = "never" }, []string{"ordinary_words: is not one of second_sign, always"}},
-		{"labels", func(p *policy.Policy) { p.Labels = "fr" }, []string{"labels: is not one of en, it"}},
 		{"unreadable", func(p *policy.Policy) { p.Unreadable = "analyse" }, []string{"unreadable: is not one of refuse, allow"}},
 
 		{"50 models", func(p *policy.Policy) { p.ExemptModels = models(50) }, nil},
@@ -140,9 +136,6 @@ func TestNormalize(t *testing.T) {
 			{Label: "PROJECT", Values: []string{"aurora", "comete"}}},
 		Allow: []string{" delta ", "delta", "eta"},
 	}})
-	if !slices.Equal(got.Kinds, policy.AllKinds) {
-		t.Errorf("kinds left out are %v, want all eight", got.Kinds)
-	}
 	if got.OrdinaryWords != "second_sign" || got.Labels != token.English || got.Unreadable != "refuse" {
 		t.Errorf("defaults: %q %q %q", got.OrdinaryWords, got.Labels, got.Unreadable)
 	}
@@ -158,17 +151,6 @@ func TestNormalize(t *testing.T) {
 	}
 	if got.Content.Patterns[0].Expression != " x{3} " {
 		t.Errorf("an expression was trimmed: %q", got.Content.Patterns[0].Expression)
-	}
-	kinds := policy.Normalize(policy.Policy{Kinds: []canon.Kind{canon.Address, canon.Email, canon.Name, canon.Email}}).Kinds
-	if !slices.Equal(kinds, []canon.Kind{canon.Email, canon.Name, canon.Address}) {
-		t.Errorf("kinds %v", kinds)
-	}
-	if none := policy.Normalize(policy.Policy{Kinds: []canon.Kind{}}); len(none.Kinds) != 0 {
-		t.Errorf("an empty list of kinds became %v", none.Kinds)
-	}
-	want8 := []canon.Kind{canon.Email, canon.Phone, canon.TaxCode, canon.IBAN, canon.Card, canon.VAT, canon.Name, canon.Address}
-	if !slices.Equal(policy.AllKinds, want8) {
-		t.Errorf("AllKinds %v", policy.AllKinds)
 	}
 }
 
@@ -392,8 +374,7 @@ func TestSlowShapesAreBounded(t *testing.T) {
 
 // T-1981: a compiled policy has what a call needs.
 func TestCompile(t *testing.T) {
-	p := policy.Normalize(policy.Policy{Name: "main", OrdinaryWords: "always", Labels: token.Italian,
-		Kinds: []canon.Kind{canon.Email, canon.VAT, canon.Name},
+	p := policy.Normalize(policy.Policy{Name: "main", Kinds: []canon.Kind{canon.VAT, canon.Email, "person"},
 		Content: policy.Content{
 			Patterns: []policy.Pattern{{Label: "CASE", Expression: `(?i)n\. ?(x)?(?P<value>[0-9]{4})`}, {Label: "FILE", Expression: "[0-9]{3}"}},
 			Terms:    []policy.Terms{{Label: "PROJECT", Values: []string{"Aurora", "Boreale"}}, {Label: "PRODUCT", Values: []string{"Delta"}}},
@@ -403,7 +384,7 @@ func TestCompile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(c.Kinds, []canon.Kind{canon.Email, canon.VAT}) || !c.Names || c.Address || !c.OrdinaryAlways || c.Labels != token.Italian {
+	if !slices.Equal(c.Kinds, []canon.Kind{canon.Email, "person", canon.VAT}) || !c.Names || c.Address || c.OrdinaryAlways || c.Labels != token.English {
 		t.Errorf("kinds %v, names %v, address %v, always %v, labels %q", c.Kinds, c.Names, c.Address, c.OrdinaryAlways, c.Labels)
 	}
 	if len(c.Patterns) != 2 || c.Patterns[0].Label != "CASE" || c.Patterns[0].Value != 2 || c.Patterns[1].Value != 0 ||

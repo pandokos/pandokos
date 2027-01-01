@@ -10,15 +10,13 @@ func init() { commands = append(commands, policyCommands...) }
 // policyFile is one policy in the shape of a member of pseudonymization.policies of a document, without the service
 // accounts: bindings are made with "pseudonymization account".
 type policyFile struct {
-	Name          string                                 `yaml:"name"`
-	Description   string                                 `yaml:"description"`
-	Default       bool                                   `yaml:"default"`
-	Kinds         []adminapi.PseudonymizationPolicyKind  `yaml:"kinds"`
-	OrdinaryWords adminapi.PseudonymizationOrdinaryWords `yaml:"ordinary_words"`
-	Labels        adminapi.PseudonymizationLabels        `yaml:"labels"`
-	Unreadable    adminapi.PseudonymizationUnreadable    `yaml:"unreadable"`
-	ExemptModels  []string                               `yaml:"exempt_models"`
-	Analyse       adminapi.PseudonymizationAnalyse       `yaml:"analyse"`
+	Name         string                                `yaml:"name"`
+	Description  string                                `yaml:"description"`
+	Default      bool                                  `yaml:"default"`
+	Kinds        []adminapi.PseudonymizationPolicyKind `yaml:"kinds"`
+	Unreadable   adminapi.PseudonymizationUnreadable   `yaml:"unreadable"`
+	ExemptModels []string                              `yaml:"exempt_models"`
+	Analyse      adminapi.PseudonymizationAnalyse      `yaml:"analyse"`
 	// ScopeRequired left out is true: a scope is turned off only by saying so.
 	ScopeRequired *bool                              `yaml:"scope_required"`
 	Patterns      []adminapi.PseudonymizationPattern `yaml:"patterns"`
@@ -149,7 +147,7 @@ var policyCommands = []command{
 		}
 		out, err := a.client.PutPolicy(a.ctx, adminapi.PutPolicyInput{Tenant: tid, Policy: p.Name,
 			Body: adminapi.PseudonymizationPolicyRequest{Description: p.Description, Default: p.Default, Kinds: p.Kinds,
-				OrdinaryWords: p.OrdinaryWords, Labels: p.Labels, Unreadable: p.Unreadable, ExemptModels: p.ExemptModels,
+				Unreadable: p.Unreadable, ExemptModels: p.ExemptModels,
 				Patterns: p.Patterns, Terms: p.Terms, Allow: p.Allow, Analyse: p.Analyse,
 				ScopeRequired: p.ScopeRequired == nil || *p.ScopeRequired}})
 		if err != nil {

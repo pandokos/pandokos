@@ -13,7 +13,7 @@ import (
 
 // strict is a policy that protects all that the settings can, with one of each content.
 func strict() policy.Policy {
-	return policy.Normalize(policy.Policy{Name: "main", OrdinaryWords: "always", ExemptModels: []string{"local/a"}, ScopeRequired: true,
+	return policy.Normalize(policy.Policy{Name: "main", Kinds: []canon.Kind{"email", "person"}, ExemptModels: []string{"local/a"}, ScopeRequired: true,
 		Content: policy.Content{
 			Patterns: []policy.Pattern{{Label: "CASE", Expression: "[0-9]{3}"}},
 			Terms:    []policy.Terms{{Label: "PROJECT", Values: []string{"Aurora"}}},
@@ -42,14 +42,13 @@ func TestWeaker(t *testing.T) {
 			p.Content.Terms = []policy.Terms{{Label: "PRODUCT", Values: []string{"Aurora"}}}
 		}, []string{"terms"}},
 		{"an allow value more", func(p *policy.Policy) { p.Content.Allow = []string{"Studio Verdi", "Aldo"} }, []string{"allow"}},
-		{"second sign", func(p *policy.Policy) { p.OrdinaryWords = "second_sign" }, []string{"ordinary_words"}},
 		{"unreadable allowed", func(p *policy.Policy) { p.Unreadable = "allow" }, []string{"unreadable"}},
 		{"a model more", func(p *policy.Policy) { p.ExemptModels = []string{"local/a", "local/b"} }, []string{"exempt_models"}},
 		{"all at once", func(p *policy.Policy) {
 			p.Kinds, p.Content = []canon.Kind{}, policy.Content{Allow: []string{"Aldo"}}
-			p.OrdinaryWords, p.Unreadable, p.ExemptModels = "second_sign", "allow", []string{"local/b"}
+			p.Unreadable, p.ExemptModels = "allow", []string{"local/b"}
 			p.Analyse, p.ScopeRequired = "marked", false
-		}, []string{"kinds", "patterns", "terms", "allow", "ordinary_words", "unreadable", "exempt_models", "analyse",
+		}, []string{"kinds", "patterns", "terms", "allow", "unreadable", "exempt_models", "analyse",
 			"scope_required"}},
 		{"marked parts alone", func(p *policy.Policy) { p.Analyse = "marked" }, []string{"analyse"}},
 		{"no scope required", func(p *policy.Policy) { p.ScopeRequired = false }, []string{"scope_required"}},
@@ -66,7 +65,7 @@ func TestWeaker(t *testing.T) {
 	}
 	// The other direction of each row weakens nothing but what the reverse of the change does.
 	prev, next := strict(), strict()
-	prev.Kinds, prev.OrdinaryWords, prev.Unreadable, prev.ExemptModels, prev.Content = []canon.Kind{}, "second_sign", "allow",
+	prev.Kinds, prev.Unreadable, prev.ExemptModels, prev.Content = []canon.Kind{}, "allow",
 		[]string{"local/a", "local/b"}, policy.Content{Allow: []string{"Studio Verdi", "Aldo"}}
 	next.ExemptModels = []string{"local/a"}
 	prev.Analyse, prev.ScopeRequired = "marked", false
@@ -81,12 +80,12 @@ func TestWeaker(t *testing.T) {
 	}
 }
 
-// T-1982: none is not nothing: it is compared as names and addresses.
+// T-1982: none is compared as a policy with no kind.
 func TestWeakerAgainstNone(t *testing.T) {
-	allowed := plain(canon.Name, canon.Address)
+	allowed := plain("person", canon.Address)
 	allowed.Content.Allow = []string{"Studio Verdi"}
 	full := strict()
-	lost := plain(canon.Name, canon.Address)
+	lost := plain()
 	lost.ContentUnknown = true
 	for _, c := range []struct {
 		name       string
@@ -94,16 +93,12 @@ func TestWeakerAgainstNone(t *testing.T) {
 		want       []string
 	}{
 		{"none against none", nil, nil, nil},
-		{"emails alone", nil, plain(canon.Email), []string{"kinds"}},
-		{"names without addresses", nil, plain(canon.Name), []string{"kinds"}},
 		{"an allow list", nil, allowed, []string{"allow"}},
-		{"names and addresses", nil, plain(canon.Name, canon.Address), nil},
-		{"all kinds", nil, plain(policy.AllKinds...), nil},
-		{"unreadable and models are not said", nil, &policy.Policy{Kinds: []canon.Kind{canon.Name, canon.Address},
-			Unreadable: "allow", ExemptModels: []string{"local/a"}, OrdinaryWords: "second_sign"}, nil},
-		{"removed, names and addresses", plain(canon.Name, canon.Address), nil, []string{"removed"}},
+		{"people and addresses", nil, plain("person", canon.Address), nil},
+		{"unreadable and models are not said", nil, &policy.Policy{Kinds: []canon.Kind{}, Unreadable: "allow",
+			ExemptModels: []string{"local/a"}}, nil},
 		{"removed, nothing looked for", plain(), nil, []string{"removed"}},
-		{"removed, all kinds", &full, nil, []string{"removed", "kinds"}},
+		{"removed, with kinds", &full, nil, []string{"removed", "kinds"}},
 		{"from a lost content", lost, nil, []string{"removed", "content_unknown"}},
 		{"to a lost content", nil, lost, []string{"content_unknown"}},
 	} {
@@ -134,10 +129,10 @@ func TestWeakerProperties(t *testing.T) {
 	}
 	values, labels := []string{"alpha", "beta", "gamma", "delta"}, []string{"CASE", "FILE", "PROJECT"}
 	random := func() policy.Policy {
-		p := policy.Policy{Name: "main", Kinds: []canon.Kind{}, OrdinaryWords: one("second_sign", "always"),
+		p := policy.Policy{Name: "main", Kinds: []canon.Kind{},
 			Unreadable: one("refuse", "allow"), ExemptModels: some([]string{"local/a", "local/b"}),
 			Analyse: one("all", "marked"), ScopeRequired: r.IntN(2) == 0}
-		for _, k := range []canon.Kind{canon.Email, canon.Name, canon.Address} {
+		for _, k := range []canon.Kind{canon.Email, "person", canon.Address} {
 			if r.IntN(2) == 0 {
 				p.Kinds = append(p.Kinds, k)
 			}
@@ -151,7 +146,7 @@ func TestWeakerProperties(t *testing.T) {
 		p.Content.Allow = some(values)
 		return policy.Normalize(p)
 	}
-	const n = 2000
+	const n = 20000
 	all := make([]policy.Policy, n+1)
 	for i := range all {
 		all[i] = random()
@@ -166,7 +161,7 @@ func TestWeakerProperties(t *testing.T) {
 		more.Kinds = append(slices.Clone(b.Kinds), canon.VAT)
 		more.Content.Terms = append(slices.Clone(b.Content.Terms), policy.Terms{Label: "PRODUCT", Values: []string{"added"}})
 		more.Content.Patterns = append(slices.Clone(b.Content.Patterns), policy.Pattern{Label: "PRODUCT", Expression: "added"})
-		more.OrdinaryWords, more.Unreadable = "always", "refuse"
+		more.Unreadable = "refuse"
 		more.Analyse, more.ScopeRequired = "all", true
 		if got := policy.Weaker(&b, &more); got != nil {
 			t.Fatalf("seed %d, index %d: adding weakens: %q", seed, i, got)

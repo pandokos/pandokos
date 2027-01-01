@@ -54,7 +54,7 @@ func TestPseudonymizationDocument(t *testing.T) {
 		"protectTexts": "post /protect", "restoreTexts": "post /restore", "checkTexts": "post /check",
 		"registerPeople": "post /people/register", "removePeople": "post /people/remove", "eraseValues": "post /erase",
 		"retireScope": "post /scopes/retire", "configureScope": "post /scopes/configure", "describeScope": "post /scopes/describe",
-		"listScopes": "get /scopes", "getPseudonymizationSettings": "get /settings", "updatePseudonymizationSettings": "patch /settings",
+		"listScopes": "get /scopes", "getPseudonymizationSettings": "get /settings", "getPseudonymizationKinds": "get /kinds", "updatePseudonymizationSettings": "patch /settings",
 		"exportVaultValues": "post /values/export",
 	}
 	policies := map[string]string{
@@ -156,8 +156,8 @@ func TestPseudonymizationDocument(t *testing.T) {
 	if len(got) != len(want) {
 		t.Errorf("the tag has %d operations, want %d", len(got), len(want))
 	}
-	if total != 313 {
-		t.Errorf("the document has %d operations, want 313", total)
+	if total != 314 {
+		t.Errorf("the document has %d operations, want 314", total)
 	}
 }
 
@@ -167,10 +167,12 @@ func TestPseudonymizationDocument(t *testing.T) {
 // model names, and of the audit rows of the gateway their members.
 func TestPseudonymizationStatements(t *testing.T) {
 	allowed := []string{"Name", "ExternalID", "Kind", "Label", "Role", "Series", "Restore", "DefaultRestore",
-		"Description", "OrdinaryWords", "Unreadable", "ExemptModels", "Analysis",
+		"Description", "Unreadable", "ExemptModels", "Analysis",
 		// of the rows of the audit log that the gateway writes: identifiers, names and tokens, which hold no value
 		// the address of a destination of the text export: configuration, not a value
 		"Endpoint",
+		// of the settings of a tenant: where its texts are from
+		"Language", "Country",
 		"RequestID", "Account", "Operation", "Provider", "Model", "Tokens"}
 	files, err := filepath.Glob(filepath.Join(root(t), "internal", "modules", "pseudonymization", "queries", "*.sql.go"))
 	if err != nil {

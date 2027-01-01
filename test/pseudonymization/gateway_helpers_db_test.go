@@ -285,7 +285,7 @@ type askedRecognizer struct {
 
 func newAskedRecognizer(t testing.TB) *askedRecognizer {
 	t.Helper()
-	a := &askedRecognizer{fakeRecognizer: &fakeRecognizer{}}
+	a := &askedRecognizer{fakeRecognizer: &fakeRecognizer{catalogue: apitest.NewRecognizerCatalogue()}}
 	a.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			w.Header().Set("Content-Type", "application/json")
@@ -438,7 +438,7 @@ func (g *gw) bound(t *testing.T, policy obj) account {
 // emails is a policy of e-mail addresses alone; withNames adds the names of people. The calls of these tests name a
 // scope only where it is what they look at, so the policies do not require one.
 func emails() obj    { return obj{"kinds": []string{"email"}, "scope_required": false} }
-func withNames() obj { return obj{"kinds": []string{"email", "name"}, "scope_required": false} }
+func withNames() obj { return obj{"kinds": []string{"email", "person"}, "scope_required": false} }
 
 // address is an invented e-mail address of this number.
 func address(n int) string {

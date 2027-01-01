@@ -33,7 +33,7 @@ func Viable(s string) bool {
 	}
 	words := 0 // those that another may follow
 	switch {
-	case reserved[first.Label].kind == "person" && i < len(s) && s[i] == ':':
+	case reserved[first.Label] == "person" && i < len(s) && s[i] == ':':
 		if _, i, open = wordStart(s, i+1); open {
 			return true
 		}

@@ -530,7 +530,7 @@ func (b *build) compose(tb testing.TB, o *admin.Options) {
 		lists := names.Load()
 		parts = append(parts, psadmin.New(psadmin.Options{Logger: base.Logger(), Lists: lists,
 			Store:    psstore.New(psstore.Options{DB: base.DB(), Keys: o.Keyring, Lists: lists, Logger: base.Logger()}),
-			Upgraded: base.DB().UpgradeCompleted}).Part())
+			Upgraded: base.DB().UpgradeCompleted, Catalogues: NewRecognizerCatalogue()}).Part())
 	}
 	o.Base, o.Parts = base, parts
 	b.dirty = false
