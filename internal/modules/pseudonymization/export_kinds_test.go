@@ -75,7 +75,8 @@ func TestExportKinds(t *testing.T) {
 	// description are of a policy and of a service account, and must hold no personal data.
 	members := map[string][]string{
 		"pseudonymization_policy": {"allow_count", "analyse", "bound_accounts", "content_lost", "created_at", "default", "description",
-			"exempt_models", "kinds", "labels", "name", "ordinary_words", "pattern_count", "scope_required", "term_count", "unreadable", "updated_at", "version"},
+			"exempt_models", "kinds", "name", "pattern_count", "scope_required", "term_count", "unreadable", "unusable_reason", "updated_at",
+			"usable", "version"},
 		"pseudonymization_binding": {"exempt", "name", "policy", "service_account", "updated_at"},
 	}
 	for def, want := range members {

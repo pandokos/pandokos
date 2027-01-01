@@ -90,11 +90,11 @@ func TestPolicyCommands(t *testing.T) {
 		t.Errorf("bind without --policy: exit %d", code)
 	}
 
-	const yamlDoc = "name: standard\ndefault: true\nkinds: []\nlabels: it\npatterns:\n  - {label: PRACTICE, expression: 'PR-[0-9]{6}'}\n" +
+	const yamlDoc = "name: standard\ndefault: true\nkinds: []\npatterns:\n  - {label: PRACTICE, expression: 'PR-[0-9]{6}'}\n" +
 		"terms:\n  - {label: PROJECT, values: [Aurora, 2026-01-02, \"0042\"]}\nallow: [Studio]\n"
-	const want = `{"default":true,"kinds":[],"labels":"it","patterns":[{"label":"PRACTICE","expression":"PR-[0-9]{6}"}],` +
+	const want = `{"default":true,"kinds":[],"patterns":[{"label":"PRACTICE","expression":"PR-[0-9]{6}"}],` +
 		`"terms":[{"label":"PROJECT","values":["Aurora","2026-01-02","0042"]}],"allow":["Studio"],"scope_required":true}`
-	const jsonDoc = `{"name":"standard","default":true,"kinds":[],"labels":"it","patterns":[{"label":"PRACTICE","expression":"PR-[0-9]{6}"}],` +
+	const jsonDoc = `{"name":"standard","default":true,"kinds":[],"patterns":[{"label":"PRACTICE","expression":"PR-[0-9]{6}"}],` +
 		`"terms":[{"label":"PROJECT","values":["Aurora","2026-01-02","0042"]}],"allow":["Studio"]}`
 	for name, doc := range map[string]string{"yaml": yamlDoc, "json": jsonDoc} {
 		file := filepath.Join(t.TempDir(), "policy")

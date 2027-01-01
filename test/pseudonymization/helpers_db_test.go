@@ -37,6 +37,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psadmin"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/dbtest"
@@ -70,13 +71,14 @@ type marked struct{ part, kind string }
 // fakeRecognizer marks every place of each of its parts. before, when set, runs once, while the next request
 // waits for its answer: the moment between the two phases of a protect.
 type fakeRecognizer struct {
-	srv    *httptest.Server
-	count  atomic.Int64
-	mu     sync.Mutex
-	marks  []marked
-	before func()
-	status int // not zero: every request is answered with it, echoing the body
-	texts  []string
+	catalogue *apitest.RecognizerCatalogue // what the administration API is told it finds
+	srv       *httptest.Server
+	count     atomic.Int64
+	mu        sync.Mutex
+	marks     []marked
+	before    func()
+	status    int // not zero: every request is answered with it, echoing the body
+	texts     []string
 	// transport is that of the client; the default one when nil.
 	transport http.RoundTripper
 }
@@ -85,7 +87,7 @@ const fakeDigest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
 func newRecognizer(t testing.TB) *fakeRecognizer {
 	t.Helper()
-	f := &fakeRecognizer{}
+	f := &fakeRecognizer{catalogue: apitest.NewRecognizerCatalogue()}
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(func() { f.srv.CloseClientConnections(); f.srv.Close() })
 	return f
@@ -265,8 +267,12 @@ func newServer(t testing.TB, d *dbtest.Database, rec *fakeRecognizer, mutate ...
 	tracer, spans := testutil.SpanRecorder(t)
 	s.spans = spans
 	var client *recognizer.Client
+	var catalogues psadmin.Catalogues
 	if rec != nil {
 		client = rec.client(t)
+		if rec.catalogue != nil {
+			catalogues = rec.catalogue
+		}
 	}
 	register := func(o *admin.Options) {
 		base := apitest.BaseOptionsOf(o)
@@ -275,7 +281,7 @@ func newServer(t testing.TB, d *dbtest.Database, rec *fakeRecognizer, mutate ...
 			t.Fatal(err)
 		}
 		reg := &registry{}
-		m := pseudonymization.New(pseudonymization.Options{Recognizer: client})
+		m := pseudonymization.New(pseudonymization.Options{Recognizer: client, Catalogues: catalogues})
 		if err := m.Register(module.Kernel{Logger: base.Logger, Now: time.Now, Roles: []module.Role{module.RoleAdmin},
 			DB: map[module.Role]*store.DB{module.RoleAdmin: base.DB}, Keys: keys, Admin: o.Base,
 			Telemetry: func() (*telemetry.Metrics, trace.TracerProvider) { return s.metrics, tracer }}, reg); err != nil {

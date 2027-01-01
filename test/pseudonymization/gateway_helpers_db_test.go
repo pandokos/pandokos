@@ -285,7 +285,7 @@ type askedRecognizer struct {
 
 func newAskedRecognizer(t testing.TB) *askedRecognizer {
 	t.Helper()
-	a := &askedRecognizer{fakeRecognizer: &fakeRecognizer{}}
+	a := &askedRecognizer{fakeRecognizer: &fakeRecognizer{catalogue: apitest.NewRecognizerCatalogue()}}
 	a.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			w.Header().Set("Content-Type", "application/json")

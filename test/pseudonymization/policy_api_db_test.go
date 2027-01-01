@@ -23,22 +23,22 @@ const (
 )
 
 type policyOut struct {
-	Name          string   `json:"name"`
-	Description   string   `json:"description"`
-	Default       bool     `json:"default"`
-	Kinds         []string `json:"kinds"`
-	OrdinaryWords string   `json:"ordinary_words"`
-	Labels        string   `json:"labels"`
-	Unreadable    string   `json:"unreadable"`
-	ExemptModels  []string `json:"exempt_models"`
-	PatternCount  int      `json:"pattern_count"`
-	TermCount     int      `json:"term_count"`
-	AllowCount    int      `json:"allow_count"`
-	ContentLost   bool     `json:"content_lost"`
-	Version       int      `json:"version"`
-	BoundAccounts int      `json:"bound_accounts"`
-	CreatedAt     string   `json:"created_at"`
-	UpdatedAt     string   `json:"updated_at"`
+	Name           string   `json:"name"`
+	Description    string   `json:"description"`
+	Default        bool     `json:"default"`
+	Kinds          []string `json:"kinds"`
+	Usable         bool     `json:"usable"`
+	UnusableReason string   `json:"unusable_reason"`
+	Unreadable     string   `json:"unreadable"`
+	ExemptModels   []string `json:"exempt_models"`
+	PatternCount   int      `json:"pattern_count"`
+	TermCount      int      `json:"term_count"`
+	AllowCount     int      `json:"allow_count"`
+	ContentLost    bool     `json:"content_lost"`
+	Version        int      `json:"version"`
+	BoundAccounts  int      `json:"bound_accounts"`
+	CreatedAt      string   `json:"created_at"`
+	UpdatedAt      string   `json:"updated_at"`
 }
 
 type accountOut struct {
