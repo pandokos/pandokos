@@ -1090,7 +1090,7 @@ that the search must find. The tables below are kept equal to `test/personal/tab
 |---|---|---|---|
 | Q-1 | text: messages, system text, instructions, input and output of a tool, queries and results | token | token |
 | Q-2 | user, metadata.user_id, safety_identifier, prompt_cache_key, the values of metadata in the body | token (mode marked: inside a marker only, else clear: P-5) | token (mode marked: inside a marker only, else clear: P-5) |
-| Q-3 | the name of a participant | refused | clear: C-1 |
+| Q-3 | the name of a participant | refused | refused; a name that nobody finds: clear: C-1 |
 | Q-4 | a reasoning block that can be read | refused (mode marked: clear: C-2) | clear: C-2 |
 | Q-5 | a reasoning block with a signature or encrypted | clear: C-3 | clear: C-3 |
 | Q-6 | the definition of a tool and its schema, tool_choice, response_format, text.format | clear: C-4 | clear: C-4 |
