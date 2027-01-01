@@ -2,7 +2,13 @@
 // judges what it is given: it reads no database and asks no recognizer.
 package psupgrade
 
-import "errors"
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+)
 
 // From is the oldest schema that is upgraded from, Upgraded the first whose policies are those of this release.
 const (
@@ -127,10 +133,137 @@ type Report struct {
 }
 
 // Check judges the input. It refuses to answer rather than assume anything of a database or a recognizer.
-func Check(Input) (Report, error) { return Report{}, nil }
+func Check(in Input) (Report, error) {
+	switch {
+	case in.Schema < From:
+		return Report{}, ErrSchemaTooOld
+	case in.Recognizer && in.Catalogue == nil:
+		return Report{}, ErrNoCatalogue
+	}
+	r := Report{Schema: in.Schema, Recognizer: Recognizer{State: NotConfigured}, Items: []Item{}}
+	if in.Recognizer {
+		r.Recognizer = Recognizer{State: Read, Contract: in.Catalogue.Contract, Digest: in.Catalogue.Digest}
+	}
+	var translated, language, labels int
+	for _, t := range in.Tenants {
+		add := func(i Item) {
+			i.Tenant, i.TenantID = t.Name, t.ID
+			r.Items = append(r.Items, i)
+		}
+		english := false
+		for _, p := range t.Policies {
+			kinds, renamed := translate(p.Kinds, in.Renamed)
+			if renamed {
+				translated++
+			}
+			english = english || p.Labels == "en"
+			refuse := func(reason string, kinds, words []string) {
+				add(Item{Class: Refused, Reason: reason, Policy: p.Name, Kinds: kinds, Words: words})
+			}
+			switch {
+			case len(kinds) == 0:
+			case !in.Recognizer:
+				refuse(RecognizerNotConfigured, kinds, nil)
+			default:
+				if unknown := slices.DeleteFunc(slices.Clone(kinds), func(k string) bool { return slices.Contains(in.Catalogue.Kinds, k) }); len(unknown) > 0 {
+					refuse(KindUnknown, unknown, nil)
+				}
+			}
+			for _, w := range slices.Compact(slices.Sorted(slices.Values(p.Written))) {
+				if kind, ok := in.KindOfWord(w); ok {
+					refuse(LabelReserved, []string{kind}, []string{w})
+				}
+			}
+			if p.Unread {
+				refuse(Unread, nil, nil)
+			}
+			if p.OrdinaryWords == "always" && in.Recognizer {
+				add(Item{Class: Less, Reason: OrdinaryWordsAlways, Policy: p.Name})
+			}
+		}
+		for _, h := range t.Held {
+			if kind, ok := in.KindOfWord(h.Label); ok {
+				add(Item{Class: Refused, Reason: LabelHeld, Kinds: []string{kind}, Words: []string{h.Label}, Scopes: h.Scopes, Values: h.Values})
+			}
+		}
+		if t.HasSettings || len(t.Policies) > 0 {
+			language++
+		}
+		if english {
+			labels++
+		}
+	}
+	// Stable: the items of one policy stay in the order they were judged in.
+	slices.SortStableFunc(r.Items, func(a, b Item) int {
+		return cmp.Or(cmp.Compare(a.Tenant, b.Tenant), cmp.Compare(a.TenantID, b.TenantID), cmp.Compare(a.Policy, b.Policy))
+	})
+	if in.Schema < Upgraded {
+		r.Notes = Notes{Translated: &translated, TenantsLanguage: &language, TenantsLabels: &labels}
+	}
+	return r, nil
+}
+
+// translate gives the kinds with their names of this release, and whether one changed.
+func translate(kinds []string, renamed map[string]string) (out []string, changed bool) {
+	for _, k := range kinds {
+		if n, ok := renamed[k]; ok {
+			k, changed = n, true
+		}
+		out = append(out, k)
+	}
+	return out, changed
+}
 
 // ExitCode is the exit code of a check that was made.
-func (r Report) ExitCode() int { return ExitClean }
+func (r Report) ExitCode() int {
+	if len(r.Items) > 0 {
+		return ExitItems
+	}
+	return ExitClean
+}
 
 // Text writes the report, one item a line and the notes after them.
-func (r Report) Text() string { return "" }
+func (r Report) Text() string {
+	var b strings.Builder
+	count := map[string]int{}
+	for _, i := range r.Items {
+		count[i.Class]++
+		fmt.Fprintf(&b, "%s %s tenant=%s tenant_id=%s", i.Class, i.Reason, i.Tenant, i.TenantID)
+		if i.Policy != "" {
+			fmt.Fprintf(&b, " policy=%s", i.Policy)
+		}
+		if len(i.Words) > 0 {
+			fmt.Fprintf(&b, " word=%s", strings.Join(i.Words, ","))
+		}
+		if len(i.Kinds) > 0 {
+			fmt.Fprintf(&b, " kind=%s", strings.Join(i.Kinds, ","))
+		}
+		if i.Values > 0 {
+			fmt.Fprintf(&b, " scopes=%d values=%d", i.Scopes, i.Values)
+		}
+		b.WriteByte('\n')
+	}
+	fmt.Fprintf(&b, "note: schema version %d\n", r.Schema)
+	if r.Recognizer.State == NotConfigured {
+		b.WriteString("note: recognizer: not configured\n")
+	} else {
+		fmt.Fprintf(&b, "note: recognizer: contract %s, digest %s\n", r.Recognizer.Contract, r.Recognizer.Digest)
+	}
+	for _, n := range []struct {
+		what  string
+		count *int
+	}{
+		{"policies whose kinds the upgrade renames", r.Notes.Translated},
+		{"tenants that the upgrade gives Italian and Italy", r.Notes.TenantsLanguage},
+		{"tenants whose new tokens change from English to Italian labels", r.Notes.TenantsLabels},
+	} {
+		if n.count != nil {
+			fmt.Fprintf(&b, "note: %s: %d\n", n.what, *n.count)
+		}
+	}
+	if r.Schema >= Upgraded {
+		b.WriteString("note: the database is upgraded: what is protected less can no longer be told\n")
+	}
+	fmt.Fprintf(&b, "refused: %d  less: %d\n", count[Refused], count[Less])
+	return b.String()
+}
