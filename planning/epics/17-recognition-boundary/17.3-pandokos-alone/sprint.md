@@ -697,3 +697,19 @@ word does now. And a value that the scope learnt without its prefix stays in cle
 covers it, also after a declaration with the prefix: a limit, written in the guide. Its correction would rewrite a
 stored value at a declaration, for a case that needs a scope used first with a recognizer and then without one, or a
 number with its prefix that the recognizer misses. The count of a word and its own misspelling as one was taken back: it was more code for a rare case.
+
+### Part R: nothing of 0.x is read
+
+Decided by the maintainer on 2027-01-01: release 1.0 has no backward compatibility with 0.x for pseudonymization.
+Removed: the two sealed forms of v0.7 and the rule that said how their rows were compared; the kind `iban`, and the
+second look-up of a declared account; the two renamed kinds of a policy; the upgrade test of a vault of v0.7; their
+tests. What waits for the migration of 17.4, which stops the upgrade on data of 0.x, was left: the old columns, the
+kind `name` that a stored policy can still hold, and the checks of migration 0056. Until that migration, a migrated
+database that used pseudonymization fails closed.
+
+Also changed: the list of the kinds of the metric held the ten of v0.7, and now holds those that an answer counts.
+
+**Lines.** Product Go against `main` (tests, `test/` and generated code apart): 1,325 added and 917 deleted; part R
+took 71 and added 21. **The sprint does not delete more than it adds**, which §9 asked: it adds about 400 lines more
+than it deletes, or about 300 without comments and blank lines. The one comparison and the verdicts on similar words
+and declared names are more code than the rules of each kind that went.
