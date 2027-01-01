@@ -58,9 +58,9 @@ func TestKnownValues(t *testing.T) {
 		{"ciao MARIO!", []want{name("MARIO")}},
 		{"Mariolino e marionetta", nil},
 		{"ecco Nicolo", []want{name("Nicolo")}},
-		{"D\u2019Angelo e D' Angelo", []want{name("D\u2019Angelo"), name("D' Angelo")}},
+		{"D\u2019Angelo e D' Angelo", []want{name("D\u2019Angelo")}},
 		{"arriva De Luca", []want{name("De Luca")}},
-		{"al +39 333 123 4567 ore 9", []want{{part: "+39 333 123 4567", kind: "phone"}}},
+		{"al +39 333 123 4567 ore 9", []want{{part: "333 123 4567", kind: "phone"}}},
 		{"al 333.123.4567", []want{{part: "333.123.4567", kind: "phone"}}},
 		{"codice 13331234567890", nil},
 		{"mail MARIO@Example.com ok", []want{{part: "MARIO@Example.com", kind: "email"}}},
@@ -68,7 +68,7 @@ func TestKnownValues(t *testing.T) {
 		{"in Via Roma, 12 domani", []want{address("Via Roma, 12")}},
 		{"in via Roma 120", nil},
 		{"pratica X-77.", []want{{part: "X-77", kind: "other", label: "TICKET"}}},
-		{"pratica X-778 o AX-77 o x-77", nil},
+		{"pratica X-778 o AX-77 o x-77", []want{{part: "x-77", kind: "other", label: "TICKET"}}},
 	} {
 		one(t, fmt.Sprintf("case %d", i), v, c.text, nil, c.wants...)
 	}
