@@ -128,8 +128,8 @@ written. Values of `addresses`, of `emails` and of `others` are never made one b
 
 The recognizer answers one request of at most 20,000 characters at a time. Pandokos cuts long texts and asks in
 smaller requests, so the limits of a call are those of [section 12](#12-limits-and-errors). The time is what a long
-call costs. On the reference machine, with the recognizer on 2 CPUs, a chat message of 85 characters took 34 to 50 ms at the 95th percentile,
-1,500 characters of prose 0.3 to 0.4 s, and 20,000 characters of prose 5.1 to 6.7 s with the measured kinds; with
+call costs. On the reference machine, with the recognizer on 2 CPUs, a chat message of 85 characters took 34 to 56 ms at the 95th percentile,
+1,500 characters of prose 0.3 to 0.5 s, and 20,000 characters of prose 5.1 to 8.4 s with the measured kinds; with
 every kind, 16 to 28.5 s on another machine. On the slower machine of CI the measured kinds took more than twice their times. Text full of codes, emoji or Chinese is several times slower
 ([figures and machine](recognizer.md#coverage-and-resources)).
 

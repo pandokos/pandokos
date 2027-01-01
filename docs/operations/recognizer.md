@@ -251,7 +251,8 @@ read-only root file system and needs no volume.
 `sha256:5cd418dce1877647452bb04d829b76009b4fe4764c0005632cf636832be70320`.
 
 **The declared kinds, the times and the memory** were measured on the same day on the reference machine of release 1.0, a virtual machine in the cloud (Intel Xeon at 2.30 GHz,
-4 CPUs, 16 GB, no swap), with the container held to 2 CPUs and 1,000 MB, on the image `sha256:d99c80ab784e4e443422a7f8e7ca4cde23f6deb437a0494f3a50effe2960e19b`, which has the same files of the recognizer.
+4 CPUs, 16 GB, no swap), with the container held to 2 CPUs and 1,000 MB, on the image `sha256:d99c80ab784e4e443422a7f8e7ca4cde23f6deb437a0494f3a50effe2960e19b`, which has the same files of the recognizer. With `numpy` 2.6.0, which came
+after both images, CI gave the same figures of the measured kinds, and two of the runs of the times and one of the memory are with it.
 
 **The texts are invented and written inside the project**, 16,087 of them, and no native speaker reviewed them: the figures compare solutions
 and do not predict what an installation will see.
@@ -287,16 +288,16 @@ for example 11.2 to 59.3 for `organization`. Nothing is promised of them.
 Names and addresses are as in version 0.7. **Two to four times as many harmless words are marked**: a harmless word
 replaced by a token costs the model some meaning and is restored in the answer.
 
-**Time**, at the 95th percentile on 2 vCPU of the machine above, measured kinds, `it` and `IT`, over five runs, one request after another:
+**Time**, at the 95th percentile on 2 vCPU of the machine above, measured kinds, `it` and `IT`, over nine runs, one request after another:
 
 | Load | p95 |
 |---|---|
-| A chat message of 85 characters | 34 to 50 ms |
-| A chat message of 200 characters | 64 to 73 ms |
-| 1,500 characters of prose | 297 to 380 ms |
-| 1,500 characters of codes | 1.5 to 2.3 s |
-| 20,000 characters of prose | 5.1 to 6.7 s |
-| Chat messages of 85 characters, at 1, 2 or 5 a second | 38 to 59 ms |
+| A chat message of 85 characters | 34 to 56 ms |
+| A chat message of 200 characters | 64 to 99 ms |
+| 1,500 characters of prose | 297 to 510 ms |
+| 1,500 characters of codes | 1.5 to 2.6 s |
+| 20,000 characters of prose | 5.1 to 8.4 s |
+| Chat messages of 85 characters, at 1, 2 or 5 a second | 38 to 65 ms |
 
 **These times depend on the machine.** On the one of CI (AMD EPYC 7763, 2 CPUs for the recognizer), with the image that CI built, the
 first five loads took 101 ms, 204 ms, 1.1 s, 4.9 s and 16.6 s, in the order of the table. Measure on yours: `make recognizer-budget`.
@@ -304,4 +305,4 @@ first five loads took 101 ms, 204 ms, 1.1 s, 4.9 s and 16.6 s, in the order of t
 With every kind, 20,000 characters of prose took from 16 to 28.5 s, with an earlier build on an Intel Xeon at 2.60 GHz: send less text where the time matters.
 
 **Memory**, limit 1,000 MB: the container was never killed. With five callers each sending a request at the limit, of text of many tokens, the peak of the server
-itself was 831 MiB and that of the whole container 976 MiB; the five requests were refused for lack of time.
+itself was at most 852 MiB and that of the whole container 976 MiB; the five requests were refused for lack of time.
