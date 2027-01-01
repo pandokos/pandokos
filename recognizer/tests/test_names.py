@@ -88,6 +88,16 @@ class Names(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertIsNone(parts(text, LANGUAGES["it"]))
 
+    def test_a_letter_with_no_capitals_is_a_word_of_a_name(self):
+        for text in ("王 伟", "李 娜", "王 伟, 李 娜"):
+            for language in (MODULE.no_language, *LANGUAGES.values()):
+                with self.subTest(text=text):
+                    self.assertEqual([p[0] for p in parts(text, language)], [c for c in text if c.isalpha()])
+        self.assertEqual([p[0] for p in parts("J. 王", MODULE.no_language)], ["王"])
+        for text in ("Ж. П.", "Å Ø", "j.-p."):
+            with self.subTest(text=text):
+                self.assertIsNone(parts(text, MODULE.no_language))
+
     def test_capitals(self):
         for text, expected in (("ROSSI MARIO", ["Rossi", "Mario"]), ("mario rossi", ["Mario", "Rossi"]),
                                ("Mario rossi", [None, None]), ("Mary McDonald", [None, None]), ("d'angelo paola", ["D'Angelo", "Paola"])):
