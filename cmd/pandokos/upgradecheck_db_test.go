@@ -101,6 +101,7 @@ func TestUpgradeCheckAtTheSchemaOfV07(t *testing.T) {
 		"note: policies whose kinds the upgrade renames: 1\n",
 		"note: tenants that the upgrade gives Italian and Italy: 2\n",
 		"note: tenants whose new tokens change from English to Italian labels: 1\n",
+		"note: a call of protect that names no policy replaced names and addresses in v0.7",
 		"refused: 3  less: 0\n",
 	} {
 		if !strings.Contains(out, want) {
