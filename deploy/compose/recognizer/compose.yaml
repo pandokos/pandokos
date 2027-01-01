@@ -9,7 +9,7 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    mem_limit: 600m
+    mem_limit: 1000m
     networks: [recognizer]
     healthcheck:
       test: ["CMD", "python3", "-I", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8091/readyz', timeout=2)"]

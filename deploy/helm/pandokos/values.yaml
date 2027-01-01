@@ -36,11 +36,10 @@ recognizer:
   resources:
     requests:
       cpu: "1"
-      memory: 600Mi
+      memory: 1000Mi
     limits:
-      memory: 600Mi
-  # Variables of the recognizer: RECOGNIZER_THREADS, RECOGNIZER_QUEUE, RECOGNIZER_PART_CHARS and
-  # RECOGNIZER_PART_OVERLAP. Its addresses are the chart's.
+      memory: 1000Mi
+  # Variables of the recognizer: RECOGNIZER_THREADS and RECOGNIZER_QUEUE. Its addresses are the chart's.
   env: {}
 
 # Secrets that hold registry credentials, as a list of {name: <secret>}.
