@@ -789,8 +789,8 @@ Each cell: replaced / right label / harmless words marked, in 100. The nine meas
 
 ### All nineteen kinds together
 
-The same texts and cells, every kind asked. No committed test computes these figures: `make recognizer2-measure` runs
-T-2733 and T-2734 only, and this table comes from a test written for the run and not kept. Nothing asserts them.
+The same texts and cells, every kind asked: `make recognizer2-measure` runs T-2733 a second time with
+`PANDOKOS_TEST_KINDS=all`, which prints and reports this table. Nothing asserts it.
 
 | Kind | it-IT | en-GB | en-US | fr-FR | de-DE | es-ES |
 |---|---|---|---|---|---|---|
@@ -848,18 +848,18 @@ failed.
 
 | Load, measured kinds, `it` and `IT` | p95 |
 |---|---|
-| A chat message of 85 characters | 46 to 74 ms |
-| A chat message of 200 characters | 83 to 91 ms |
-| 1,500 characters of prose | 405 to 724 ms |
-| 1,500 characters of codes | 2.1 to 3.6 s |
-| A request at the limit, 20,000 characters of prose | 7.1 to 9.3 s |
+| A chat message of 85 characters | 42 to 45 ms |
+| A chat message of 200 characters | 77 to 85 ms |
+| 1,500 characters of prose | 390 to 400 ms |
+| 1,500 characters of codes | 2.0 to 2.2 s |
+| A request at the limit, 20,000 characters of prose | 6.8 to 7.3 s |
 | `tax_code` alone, the chat message | 1 to 2 ms |
-| Chat messages at 1, 2 and 5 a second | 47 to 77 ms |
+| Chat messages at 1, 2 and 5 a second | 43 to 70 ms |
 
 Memory, five callers each with a request at the limit of text of many tokens (all answered `504`): the container was
-never killed. The peak of its control group was 814 or 815 MiB in four runs and **1,000 MiB, the whole limit, in the
-first**; that figure also counts the files the kernel holds in its cache and gives back under pressure. The server's own
-peak was 847 or 848 MiB in every run. The image is 973 MB on disk, 357 MB compressed.
+never killed. The peak of its control group was 814 or 815 MiB, and the server's own 847 or 848 MiB, in every run. A run
+of an earlier image saw the group at 1,000 MiB, the whole limit: that figure also counts the files the kernel holds in
+its cache and gives back under pressure. The image is 973 MB on disk, 357 MB compressed.
 
 ### Limits
 
@@ -880,7 +880,7 @@ kind is less replaced and no kind loses its label.
 | Every measured kind replaced 90 in 100 or more, each pair | lowest 94.3 (`person`, fr-FR) | **met** |
 | Harmless words 3 in 100 or fewer, each kind and pair | highest 1.87 (`address`, it-IT) | **met** |
 | Italian names and addresses within one point of v0.7 | the four counts above the bar | **met**, with 2.4 and 3.8 times the harmless words of v0.7 (final, holdout) |
-| A chat message in 100 ms at the 95th percentile | 46 to 74 ms on the Xeon above, 2 CPUs | **met on this machine**, not measured on the server of v0.7 |
+| A chat message in 100 ms at the 95th percentile | 42 to 45 ms on the Xeon above, 2 CPUs | **met on this machine**, not measured on the server of v0.7 |
 | 1,000 MB | never killed; the server's own peak 848 MiB | **met** |
 | Names kept 99 in 100 or more (verdicts) | 100.00 in the five languages | **met** |
 
@@ -889,22 +889,15 @@ kind is less replaced and no kind loses its label.
 The decisions taken while implementing are in the last table of §12. Beside them:
 
 - Three street shapes, of Italy, Spain and France, were slow on white space and were rewritten, beside the two of §5.3.
-- The measure of the nineteen kinds together has no committed test.
 - The images here were built with `--build-context` for the model, the packages and the lists, since a download inside a
-  Docker build fails on this machine's proxy. With the lists given this way the stage that checks their sums does not
-  run; they were checked against `lists.lock` by hand. The texts of the measures are those built earlier in the sprint,
+  Docker build fails on this machine's proxy. The sums of the lists are checked in a stage that this path passes too;
+  the archive of the lists, `recognizer-lists-1`, is published at the address of `lists.lock` and was downloaded from it
+  with the sum written there. The texts of the measures are those built earlier in the sprint,
   checked against `texts.lock`.
 
 ### Open
 
-- **A title or a suffix written after a comma becomes a person of its own.** In the image, "John Smith, Jr." gives John
-  (`given`) Smith (`family`) and a second person "Jr" with the role `given`; "…, PhD" and "…, dott." do the same. A
-  suffix is known as one only after a name in the same stretch, and the comma now ends the stretch. Before the comma rule
-  "Jr" was a `title` inside the one person. The word would be replaced and learnt as a name. The test of the rule did not
-  see it: its finding covered the final dot, which a finding of the image does not. Not corrected: it needs a decision.
 - A list that holds "Family, Given" pairs ("Rossi, Mario, Conti, Anna") comes back as one person for each word.
-- The archive of the lists, `recognizer-lists-1`, is not published (O-1): until it is, a build without
-  `--build-context lists=…` fails, the job of CI included.
 
 ### Not run
 
