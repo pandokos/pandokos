@@ -152,6 +152,14 @@ leaves open. It commits nothing.
    the findings, what is withheld and why (only what also holds in the released v0.7). A review that a tool stopped
    is recorded as not made, by question.
 
+### What epic 10 proved (sprint.md §5.8)
+
+| Step | What | Proof |
+|---|---|---|
+| R-E1 | Read again each row and finding of 10.2 on this module | The table in the record of the review |
+| R-E2 | `make test-drill`, alone on the machine, tree clean | A new record of the drill, in force; links moved |
+| R-E3 | One run of the load suite without protected calls, alone on the machine | The figures beside those of 10.1, in the sprint's "As built" |
+
 ## Part D — Documents, and the epic closed
 
 1. Every row of §5.5, each sentence read against the code as merged. The section "Pseudonymization data of 0.x" is

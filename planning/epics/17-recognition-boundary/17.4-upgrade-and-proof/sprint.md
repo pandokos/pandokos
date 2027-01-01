@@ -105,6 +105,9 @@ DECLARE
     v_n     bigint := 0;
     r       record;
 BEGIN
+    -- The owner sees no row of pandokos.tenant but inside an erasure: without this setting the loop would find no
+    -- tenant and the file would never stop. It is set for the reading alone.
+    PERFORM pg_catalog.set_config('pandokos.erasure', 'on', true);
     FOR r IN SELECT t.id, t.name,
                     (SELECT pg_catalog.count(*) FROM pandokos.pseudonymization_policy p WHERE p.tenant_id = t.id) AS policies,
                     (SELECT pg_catalog.count(*) FROM pandokos.pseudonymization_entry e WHERE e.tenant_id = t.id) AS stored
@@ -117,6 +120,7 @@ BEGIN
             END IF;
         END IF;
     END LOOP;
+    PERFORM pg_catalog.set_config('pandokos.erasure', '', true);
     IF v_n > 0 THEN
         RAISE EXCEPTION 'v1.0.0 does not read the pseudonymization data of release 0.x: % tenant(s) hold some', v_n
             USING ERRCODE = 'object_not_in_prerequisite_state', CONSTRAINT = 'pseudonymization_of_0x',
@@ -281,9 +285,13 @@ owns the rest.
    After the removal no token of 0.x can be restored, by any version.
 3. **Stop the traffic of the accounts that are protected** before the next step: once a policy is gone, v0.7 lets
    their calls pass in clear.
-4. For each tenant, with v0.7: clear the binding of each account (`pseudonymization account clear`), delete each
+4. For each tenant, with v0.7 and a key of an administrator of that tenant (a platform or organization
+   administrator gets 403): clear the binding of each account (`pseudonymization account clear`), delete each
    policy (`pseudonymization policy delete`), erase everything from each scope (`pseudonymization erase`, `all`).
-   Keep the policy files: they are written again in step 6, with the new names.
+   Keep the policy files: they are written again in step 6, with the new names. A suspended tenant refuses these
+   commands, `restore` too, with `tenant_suspended`, and so does one in the grace period of its deletion: cancel the
+   deletion if there is one and reactivate it first, with its traffic still stopped, or wait for the worker of v0.7
+   to finish the deletion.
 5. The query of step 1 gives two zeros. Then the window: backup, stop, `migrate`, start.
 6. **Before the gateway of 1.0 serves those accounts**: set the language and the country of each tenant, apply each
    policy with `kinds` in the names of 1.0, bind the accounts. Without a policy a model call is not changed and not
@@ -321,6 +329,25 @@ are those of `CONTRIBUTING.md:63-110`; these are the ones this release adds.
    branch `release/1.0`.
 7. After the tag: `test/upgrade/PREVIOUS` names v1.0.0, and T-2824 goes with the steps of the suite for v0.7.
 8. If you want it: `make live` with the new labels. It spends money; nothing here ran it.
+
+### 5.8 What epic 10 proved, and has to be proved again
+
+Added on 2027-01-01 by the maintainer. Epic 10 is not reopened and its records do not change. Outside the module of
+pseudonymization and the recognizer, the code is the one epic 10 left but for wiring, so its work stands. Three things
+are done again on the commit this sprint ends with:
+
+1. **The restore drill.** The record in force is of schema 55. `make test-drill` runs on schema 57, and a new record
+   in `docs/operations/` replaces it as the one in force.
+2. **What the assessment of 10.2 said of this module.** Every finding and every status row of
+   `docs/architecture/threat-model-review-2026-12e.md` that names pseudonymization, the recognizer or the protection of
+   a call is read against the code as it is now: gone with the code, still proved, by which test, or open again. The
+   result is a table in the record of §5.4. The advisories the maintainer publishes with 1.0 are checked against it.
+3. **Load of ordinary calls.** One run of the load suite of calls without protection, since the database driver
+   changed after the figures of 10.1. It looks for a regression; the published figures change only if one is found
+   or on the reference server.
+
+Identity and sessions stay not assessed, and the release page goes on saying so (maintainer, 2026-12-26 and again
+2027-01-01).
 
 ## 6. Security
 
