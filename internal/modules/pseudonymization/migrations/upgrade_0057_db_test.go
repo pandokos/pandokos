@@ -118,7 +118,8 @@ func (a *at56) catalogue() []string {
 		SELECT 'column ' || table_name || '.' || column_name || ' ' || data_type || ' ' || is_nullable
 		  FROM information_schema.columns WHERE table_schema = 'pandokos'
 		UNION ALL SELECT 'constraint ' || conrelid::regclass::text || ' ' || conname || ' ' || pg_get_constraintdef(oid)
-		  FROM pg_constraint WHERE connamespace = 'pandokos'::regnamespace
+		  -- From PostgreSQL 18 a NOT NULL is a constraint too: the columns above say it already.
+		  FROM pg_constraint WHERE connamespace = 'pandokos'::regnamespace AND contype <> 'n'
 		UNION ALL SELECT 'policy ' || tablename || ' ' || policyname || ' ' || cmd || ' ' || roles::text || ' ' || coalesce(qual, '') || ' ' || coalesce(with_check, '')
 		  FROM pg_policies WHERE schemaname = 'pandokos'
 		UNION ALL SELECT 'security ' || relname || ' ' || relrowsecurity::text || ' ' || relforcerowsecurity::text
