@@ -174,3 +174,29 @@ func TestProtectReplacesAWordLearntInTheCall(t *testing.T) {
 		}
 	}
 }
+
+// Texts that together pass what one request to the recognizer may hold are cut and asked in batches, as those of a
+// model call are, and what was answered is not asked again.
+func TestProtectLongTexts(t *testing.T) {
+	t.Parallel()
+	s, _, r := recognized(t, true, []canon.Kind{"email"})
+	r.Value("email", "ada@example.org")
+	var texts []adminapi.ProtectText
+	for _, word := range []string{"alpha ", "bravo ", "delta "} {
+		texts = append(texts, adminapi.ProtectText{Text: strings.Repeat(word, 1650) + "ada@example.org"})
+	}
+	request := adminapi.ProtectTextsInput{Tenant: aTenant, Body: adminapi.ProtectRequest{Scope: "c", Texts: texts}}
+	out, err := s.ProtectTexts(caller(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, x := range out.Texts {
+		if !strings.HasSuffix(x.Text, " <EMAIL_1>") {
+			t.Errorf("text %d: the address is not replaced", i)
+		}
+	}
+	asked := len(r.Asked())
+	if _, err := s.ProtectTexts(caller(), request); err != nil || asked < 2 || len(r.Asked()) != asked {
+		t.Errorf("%d questions, then %d: %v", asked, len(r.Asked()), err)
+	}
+}
