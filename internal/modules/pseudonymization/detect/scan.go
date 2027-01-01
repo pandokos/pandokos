@@ -112,10 +112,11 @@ func newScanner(views int, rules *policy.Compiled) (Scanned, *scanner) {
 	}
 	return s, &scanner{
 		rules: rules,
-		terms: listed(values, func(i int, value string) piece {
-			return piece{kind: canon.Other, label: rules.Terms[i].Label, written: value, rank: i, stage: stageTerm}
+		terms: listed(values, givenKey, func(i int, value string) piece {
+			return piece{kind: canon.Other, label: rules.Terms[i].Label, written: value, rank: i, stage: stageTerm,
+				given: true}
 		}),
-		allow: listed(rules.Allow, func(int, string) piece { return piece{} }),
+		allow: listed(rules.Allow, writtenKey, func(int, string) piece { return piece{} }),
 	}
 }
 
@@ -217,22 +218,17 @@ func sortPieces(list []piece) {
 	})
 }
 
-// valueList are values of the policy to be looked for, in each of the two ways.
+// valueList are values of the policy to be looked for, by the folding of each.
 type valueList map[folding][]wanted
 
-// listed are values to be looked for as an address that the scope knows is: capitals do not count, and a run of
-// spaces and of , . ; is one space. Those at the ends of a value are not part of it, and what is stored for it is
-// the value without them. A value that holds a +, which in an address is a space too, is looked for by its own
-// characters, capitals apart: "C++" is not "c". Of two values that are then one, the first wins.
-func listed(values []string, what func(i int, value string) piece) valueList {
+// listed are values of the policy to be looked for, each by the key and in the folding that keyOf gives. Of two
+// values that are then one, the first wins.
+func listed(values []string, keyOf func(value string) (string, folding),
+	what func(i int, value string) piece) valueList {
 	out := valueList{}
 	for i, v := range values {
-		v = strings.TrimFunc(v, func(r rune) bool { return unicode.IsSpace(r) || r == ',' || r == '.' || r == ';' })
-		how := addressText
-		if strings.ContainsRune(v, '+') {
-			how = lowered
-		}
-		if key := fold(how, v).s; key != "" {
+		key, how := keyOf(v)
+		if key = strings.TrimSpace(fold(how, key).s); key != "" {
 			out[how] = append(out[how], wanted{key: key, what: what(i, v)})
 		}
 	}
@@ -242,6 +238,16 @@ func listed(values []string, what func(i int, value string) piece) valueList {
 	}
 	return out
 }
+
+// givenKey is that of a term, which the tenant gave: it is found as a declared value is.
+func givenKey(value string) (string, folding) {
+	key := canon.Form(value)
+	return key, viewOf(key, false)
+}
+
+// writtenKey is that of a value of the allow list, which leaves in clear only what it writes, capitals and white
+// space apart.
+func writtenKey(value string) (string, folding) { return canon.Written(value), caseless }
 
 // in finds the values in text.
 func (l valueList) in(text string, found func(what piece, start, end int)) {
