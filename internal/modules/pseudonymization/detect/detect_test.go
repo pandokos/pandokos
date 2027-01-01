@@ -142,7 +142,7 @@ func TestParts(t *testing.T) {
 // TestRuns is T-1923: name words one space apart are a run, which a declared name can make a person.
 func TestRuns(t *testing.T) {
 	v := newVault()
-	plan, _, err := v.state.Register([]scope.Person{{ID: "c1", Names: []scope.Name{{Text: "Mario Barbieri"}}}})
+	plan, _, err := v.state.Register([]scope.Person{{ID: "c1", Names: []scope.Name{{Given: "Mario", Family: "Barbieri"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}

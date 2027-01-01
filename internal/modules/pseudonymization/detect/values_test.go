@@ -48,7 +48,7 @@ func TestKinds(t *testing.T) {
 func TestLeavesNothing(t *testing.T) {
 	v := newVault()
 	plan, _, err := v.state.Register([]scope.Person{{
-		ID: "c1", Names: []scope.Name{{Text: "Nicol\u00f2 D'Angelo"}}, Phones: []string{"3331234567"},
+		ID: "c1", Names: []scope.Name{{Given: "Nicol\u00f2", Family: "D'Angelo"}}, Phones: []string{"3331234567"},
 		Emails: []string{"nico@example.com"}, Addresses: []string{"via Citt\u00e0 4"},
 	}})
 	if err != nil {

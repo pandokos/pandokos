@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -8,17 +9,13 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 )
 
 const pseudonymizationDir = "internal/modules/pseudonymization"
-
-// canon says how a phone, a tax code, an IBAN, a card and a VAT number are written, to compare a text with a value
-// somebody gave. It finds nothing, and it is left out of the check of the expressions until sprint 17.3 compares
-// every kind in one way.
-const canonDir = pseudonymizationDir + "/canon/"
 
 // TestNothingFindsDataInTheBinary is T-R277: finding personal data is the recognizer's work alone. No package, list or
 // expression that finds it is in the module or in the commands.
@@ -96,7 +93,7 @@ func TestNothingFindsDataInTheBinary(t *testing.T) {
 		}
 		ast.Inspect(parsed, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
-			if !ok || len(call.Args) == 0 || strings.HasPrefix(rel, canonDir) {
+			if !ok || len(call.Args) == 0 {
 				return true
 			}
 			fn, ok := call.Fun.(*ast.SelectorExpr)
@@ -149,4 +146,65 @@ func TestNothingFindsDataInTheBinary(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestTheComparisonNamesNoKind is T-R280: two writings are compared in one way whatever they are. The files of the
+// comparison name no kind of data but a name and a token-shaped text, and hold no run of digits; canon imports
+// nothing of the module.
+func TestTheComparisonNamesNoKind(t *testing.T) {
+	kinds := []string{"Phone", "Email", "TaxCode", "IBAN", "Card", "VAT", "Address", "Other", "Place", "BankAccount",
+		"IdentityDocument", "IDCode", "Date", "Organization", "Account", "Secret", "NetworkAddress", "URL", "Coordinates",
+		"Vehicle"}
+	words := []string{"phone", "email", "tax_code", "iban", "card", "vat", "address", "bank_account", "identity_document",
+		"id_code", "date", "organization", "account", "secret", "network_address", "url", "coordinates", "vehicle"}
+	digits := regexp.MustCompile(`[0-9]{2,}`)
+	var files []string
+	for _, f := range tracked(t) {
+		dir, name := path.Split(f)
+		if strings.HasSuffix(name, "_test.go") || !strings.HasSuffix(name, ".go") {
+			continue
+		}
+		if dir == pseudonymizationDir+"/canon/" || f == pseudonymizationDir+"/detect/known.go" ||
+			f == pseudonymizationDir+"/detect/holding.go" {
+			files = append(files, f)
+		}
+	}
+	if len(files) < 4 {
+		t.Fatalf("%d files", len(files))
+	}
+	for _, f := range files {
+		source, err := os.ReadFile(filepath.Join(root(t), f))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		parsed, err := parser.ParseFile(token.NewFileSet(), f, source, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		canonical := strings.Contains(f, "/canon/")
+		ast.Inspect(parsed, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.Ident:
+				if slices.Contains(kinds, x.Name) {
+					t.Errorf("%s names the kind %s", f, x.Name)
+				}
+			case *ast.ImportSpec:
+				if canonical && strings.Contains(x.Path.Value, "/internal/") {
+					t.Errorf("%s imports %s", f, x.Path.Value)
+				}
+				return false
+			case *ast.BasicLit:
+				if x.Kind == token.STRING && slices.Contains(words, strings.Trim(x.Value, "\"`")) {
+					t.Errorf("%s names a kind: %s", f, x.Value)
+				}
+				if x.Kind == token.STRING && digits.MatchString(x.Value) {
+					t.Errorf("%s holds digits: %s", f, x.Value)
+				}
+			}
+			return true
+		})
+	}
 }

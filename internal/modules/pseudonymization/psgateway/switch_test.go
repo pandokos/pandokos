@@ -287,11 +287,11 @@ func TestNamesThatTheScopeKnows(t *testing.T) {
 	w := asking(t, []string{"person"})
 	w.store.applied.Language = "en" // without a language with lists of names every part is of the role name
 	w.declare(t, scope.Person{ID: "p1", Names: []scope.Name{{Given: "Zelda", Family: "Quor"}}},
-		scope.Person{ID: "p2", Names: []scope.Name{{Text: "Anna Brandt"}}})
+		scope.Person{ID: "p2", Names: []scope.Name{{Given: "Anna", Family: "Brandt"}}})
 	w.recognizer.Person("Zelda Quor", part("Zelda", "family"), part("Quor", "given"))
 	w.recognizer.Person("Anna Brandt", part("Anna Brandt", "family"))
 	expect(t, "a declared name", w.one(t, "Zelda Quor"), "<PERSON_1:NAME_2 SURNAME_3>")
-	expect(t, "a part of known words", w.one(t, "Anna Brandt"), "<PERSON_4:NAME_5 NAME_6>")
+	expect(t, "a part of known words", w.one(t, "Anna Brandt"), "<PERSON_4:NAME_5 SURNAME_6>")
 	w.recognizer.Person("Olaf Quist", part("Olaf", "given"), part("Quist", "family"))
 	expect(t, "first time", w.one(t, "Olaf Quist"), "<NAME_7> <SURNAME_8>")
 	w.recognizer.Person("Mr Quist", part("Mr", "title"), part("Quist", "given"))
@@ -444,17 +444,17 @@ func TestKeptPartsWithNothingToAsk(t *testing.T) {
 	begin(t, marked.Gateway, c)
 }
 
-// T-2764: a given name and a family name are each one word, whole; a name given as one text is divided at white
-// space and after an apostrophe, and no role is guessed.
+// T-2764: a given name and a family name are each one word, whole, and so is a name given as one text: its words
+// alone are not known.
 func TestDeclaredNames(t *testing.T) {
 	w := alone(t)
 	w.declare(t, scope.Person{ID: "p1", Names: []scope.Name{{Text: "Paolo De Rossi"}}},
 		scope.Person{ID: "p2", Names: []scope.Name{{Text: "Anna D' Angelo"}}},
 		scope.Person{ID: "p3", Names: []scope.Name{{Given: "Anne Marie", Family: "Van Dyke"}}})
-	expect(t, "one text", w.one(t, "Rossi, Paolo"), "<NAME_4>, <NAME_2>")
-	expect(t, "a particle", w.one(t, "De"), "<NAME_3>")
-	expect(t, "after an apostrophe", w.one(t, "D' Angelo"), "<NAME_7>")
-	expect(t, "given and family", w.one(t, "Van Dyke and Anne Marie"), "<SURNAME_10> and <NAME_9>")
+	expect(t, "one text", w.one(t, "Paolo De Rossi"), "<PERSON_1:NAME_2>")
+	expect(t, "its words", w.one(t, "Rossi, Paolo De"), "Rossi, Paolo De")
+	expect(t, "with an apostrophe", w.one(t, "Anna D' Angelo, D' Angelo"), "<PERSON_3:NAME_4>, D' Angelo")
+	expect(t, "given and family", w.one(t, "Van Dyke and Anne Marie"), "<SURNAME_7> and <NAME_6>")
 }
 
 // T-2762: the name of a participant is asked about with what is kept. A person refuses it, and what a rule verified;

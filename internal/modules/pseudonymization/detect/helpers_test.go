@@ -43,11 +43,14 @@ func title(s string) word                { return word{s, recognizer.Title} }
 func verified(m marked, c string) marked { m.canonical = c; return m }
 
 // double is a recognizer of version 2 that finds what it is told to, of the kinds asked, and says of every
-// candidate that it is a name, but of the words it is told are none.
+// candidate that it is a name, but of the words it is told are none, and of the similar words it is told are written
+// wrong. With noVerdicts it gives no verdict at all.
 type double struct {
-	marks    []marked
-	notNames []string
-	fail     func(n int) error // of the request n, counted from 1
+	marks      []marked
+	notNames   []string
+	misspelled []string
+	noVerdicts bool
+	fail       func(n int) error // of the request n, counted from 1
 
 	mu        sync.Mutex
 	questions []recognizer.Question
@@ -93,9 +96,12 @@ func (d *double) Ask(_ context.Context, q recognizer.Question, _ ...recognizer.A
 			}
 		}
 		slices.SortFunc(r.Findings, func(a, b recognizer.Finding) int { return cmp.Compare(a.Start, b.Start) })
-		if i < len(q.Candidates) {
+		if i < len(q.Candidates) && !d.noVerdicts {
 			for _, c := range q.Candidates[i] {
 				v := recognizer.VerdictName
+				if c.Mark == recognizer.Similar && slices.Contains(d.misspelled, text[c.Start:c.End]) {
+					v = recognizer.VerdictMisspelled
+				}
 				if slices.Contains(d.notNames, text[c.Start:c.End]) {
 					v = recognizer.VerdictNotAName
 				}

@@ -69,6 +69,8 @@ func exercise(t *testing.T, r *rig) {
 	r.m.ObservePseudonymizationCall(telemetry.PseudonymizationCall{State: "protected", Stream: true, ValuesProtected: 1, Restored: 1,
 		Record: "written", Held: 1, StreamError: true})
 	r.m.PseudonymizationRecognizerCache(1, 1)
+	// M115: the verdicts of the recognizer on the words it was asked about.
+	r.m.PseudonymizationVerdict("similar", "misspelled")
 	// M109 and M110: the export of the text of protected calls.
 	r.m.ObservePseudonymizationExport("", 1)
 	r.m.ObservePseudonymizationExport("full", 1)

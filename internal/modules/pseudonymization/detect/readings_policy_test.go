@@ -296,7 +296,7 @@ func holdingPerson(t *testing.T, mode canon.Mode, person scope.Person) *vault {
 // an escape, and what the text as written has is that letter and the value, the value keeps its token.
 func TestKnownWinsAfterAnEscape(t *testing.T) {
 	r := ruled(t, append(append([]canon.Kind{}, sixKinds...), named...), custom("TICKET", "nx-[0-9]{4}"))
-	held := scope.Person{ID: "one", Names: []scope.Name{{Text: "Mario Rossi"}}, Emails: []string{"mario@example.com"},
+	held := scope.Person{ID: "one", Names: []scope.Name{{Given: "Mario", Family: "Rossi"}}, Emails: []string{"mario@example.com"},
 		Others: []scope.Value{{Label: "REF", Text: "x-1234"}}}
 	for _, c := range []struct {
 		what, text, want string
