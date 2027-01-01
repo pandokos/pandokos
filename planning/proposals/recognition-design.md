@@ -4,6 +4,20 @@
 
 This document was written step by step with the maintainer, and each step keeps the record of what was proposed, measured and decided.
 
+**Built in [epic 17](../../docs/history/epic-17-recognition-boundary/README.md), closed on 2027-01-01.** The text below is the one
+confirmed; where the sprints departed from it, this is what was built.
+
+| Step | The design says | Built |
+|---|---|---|
+| **7, the largest** | The values, policies and tokens of v0.7 are kept: read as Italian, translated, still restored, with a command to run before the upgrade | **Nothing of 0.x is converted or read.** 1.0 is a breaking change for pseudonymization: a migration stops on a policy or a stored value of 0.x, which are removed with v0.7 first. No command; no old token is restored |
+| 7 | The check of the names of tools and members moves to the recognizer, and the call is rejected | They are not read, as v0.7 did not read them. The name of a participant is asked about |
+| 7 | A kind the installation cannot find is rejected when the policy is written | Also when the policy is used |
+| 1, 5 | One comparison for every known value, where spaces and punctuation do not count | Only a declared or given value with a digit loses them. E-mail addresses, addresses and values of `others` are compared with their signs |
+| 1 | The recognizer also runs with rules only, without the model | Not built; the contract allows it |
+| 4 | Open: a tenant without a country that lists a national kind | Refused |
+
+The other corrections are in the "As built" section of each sprint.
+
 This document rebuilds, one step at a time, the design of how Pandokos finds personal data. It replaces the
 earlier draft on the recognition boundary; the earlier draft is in the history of the repository. Each step is confirmed
 by the maintainer before the next one is written.

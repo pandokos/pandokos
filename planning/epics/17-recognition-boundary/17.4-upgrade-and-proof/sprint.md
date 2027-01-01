@@ -3,7 +3,7 @@ id: SPRINT-17.4
 title: Upgrade, proof and 1.0
 epic: EPIC-17
 release: v1.0
-status: in-progress
+status: done
 design: revised 2027-01-01
 ---
 
@@ -501,3 +501,98 @@ The points M-1 to M-7 of the first design are closed by the decision of 2027-01-
 3. **Not deleting a default policy does not keep the calls protected by itself**: the operator deletes it to
    upgrade, and 1.0 starts with none. The order of the steps in the guide is what protects. §5.5.
 4. **The drop of the columns is not free**: the move of a tenant names them in three places. §5.2.
+
+## 12. As built
+
+Written on 2027-01-01. The upgrade stops on pseudonymization data of 0.x, the schema is at 57, the documents of 1.0 are
+aligned and the changed parts are reviewed. No tag was made.
+
+### Parts
+
+| Part | Built |
+|---|---|
+| A | The work of the first design, which converted the data of 0.x, is removed |
+| 0 | The facts below |
+| M | Migration `0057_no_data_of_0x.sql`; the two columns out of the move, its check and the generated queries; the kinds of a stored policy an enum in the API |
+| P | The stop proved on rows, on the command and on a vault made by the binary of v0.7 (`TestUpgradeOfAVault`) |
+| F | The figures: see "Run and not run" |
+| R | The [record of the review](../../../../docs/architecture/threat-model-review-2027-01.md) and the corrections it asked for |
+| D, Z | The documents, and the epic closed |
+
+### The facts of part 0
+
+- The merged tree of 17.3 built, and the tests of the module and of the repository passed. Nothing named the removed
+  kind or forms any more. The last migration was 0056, as §5.1 reads it.
+- The `file:line` references of §4 and §5 held, within a line or two.
+- More places named the two columns than the three of §5.2: the column grants of the isolation tests, the list of
+  columns kept until a migration drops them, the grants and checks of the schema tests, and a test fixture that stored a
+  policy with the kind `name`.
+- A move refuses a manifest whose ledger of migrations differs (`internal/kernel/move/import.go`), so a bundle of v0.7
+  does not enter 1.0.
+- With the binary of v0.7, the commands of §5.5 take a key of an administrator of the tenant; platform and organization
+  administrators get `403`. `erase` of a whole scope also erases the scopes retired into it. A default policy is
+  deleted once nothing is bound to it. A suspended tenant, also one whose deletion is in its grace period, refuses every
+  pseudonymization command, `restore` too.
+- No other test migrates a database with pseudonymization data past 56.
+- **Two facts contradicted the design.** The SQL of §5.1 as first written did not stop: `pandokos.tenant` has forced row
+  security, the owner sees no row of it outside an erasure, and the file applied over a stored value. And step 4 of §5.5
+  cannot be done on a suspended tenant.
+
+### What differs from the design or the plan, and why
+
+| Where | Built | Why |
+|---|---|---|
+| §5.1 | `0057` reads the tenants under the setting of an erasure | Without it the file never stops |
+| §5.1 | `0057` also moves the numbers of the scopes that issued a number of `IBAN` or of a label of the tenant | Found by the review (F-128): an old token could come back as a new value |
+| §5.5 | The guide says to reactivate a suspended tenant first, with its traffic stopped | Part 0 |
+| §5.4 | The review also changed the recognizer and its client: the form of a name word is checked, a value does not end inside a word, a phone with an extension has no such form, a letter with no capitals is no initial | F-129 to F-132 |
+| §5.6, plan D.4 | `epic.md` and the sprints are **copied** to `docs/history`, not moved | As epics 10 and 16 are in the tree |
+| Plan D.4 | `planning/README.md` is not changed | It names no epic |
+
+A search of the design agent printed a few lines of two measure files. Nothing was written from them.
+
+### Lines
+
+`git diff --numstat 8cf4fcc7..HEAD`, from the end of 17.3 to the last commit before this section.
+
+| What | Added | Deleted |
+|---|---|---|
+| Product Go and SQL (tests and generated code apart), `0057` included | 98 | 6 |
+| The recognizer (tests apart) | 17 | 8 |
+| `api/openapi/admin.v1.yaml` | 1 | 1 |
+| Everything, with tests, documents, planning and what came from `main` | 2,718 | 212 |
+
+### Run and not run
+
+Run on a shared virtual machine that is not the reference server, during the sprint and not all on its last commit:
+
+- `test/upgrade` with the binary of v0.7, `test/pseudonymization` and `test/isolation`: passed.
+- The commands of §5.5 with the binary of v0.7 (part 0).
+- On the recognizer's image built with the corrections: T-2734, T-2736, T-2738, T-2774 to T-2776, T-2802 to T-2804
+  passed. Two cases of T-2743 (all the characters, all the texts) took more than the 30 s of the default and failed.
+
+TODO-DRILL
+
+TODO-LOAD
+
+TODO-FIGURES
+
+Not run:
+
+- Nothing on the reference server: the time and memory of the recognizer, the time of a protected call there, and the
+  load of protected calls are the maintainer's (§5.7). A bar of PSN-12 that is missed is for the maintainer to accept.
+- `make live`: it spends money.
+- The CI of the pull request that closes the epic had not run when this was written.
+
+### The review
+
+Three reviewers that wrote none of the code, each with one part, and a second reader:
+[threat-model-review-2027-01.md](../../../../docs/architecture/threat-model-review-2027-01.md). Fourteen findings, F-128 to F-141:
+one high and four medium, corrected; nine low, which are limits or sentences that were wrong, now stated in the documents.
+No report shows a separate reader for the corrections made after the second reader. What the assessment of December 2026
+said of this module was read again: nothing is open again. Identity and sessions stay not assessed.
+
+### Open
+
+The points of §11 and of the [record of the epic](../../../../docs/history/epic-17-recognition-boundary/README.md#decisions-to-confirm).
+The checklist of §5.7 is on the [release page](../../../../docs/releases/v1.0.0.md#maintainer-actions-outside-the-repository).

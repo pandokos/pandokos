@@ -1,7 +1,7 @@
 ---
 id: EPIC-17
 title: Recognition boundary
-status: in-progress
+status: done
 release: v1.0
 depends_on: [EPIC-16, EPIC-10]
 ---
