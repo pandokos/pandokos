@@ -16,10 +16,11 @@ func Written(s string) string {
 }
 
 // Form is a value as it is compared when somebody gave it: Written, and, when that holds a digit, its letters and
-// numbers alone, each with its marks: "1½" is not "1". A value with neither a letter nor a digit keeps its Written.
+// numbers alone, each with its marks: "1½" is not "1". A value with neither a letter nor a digit keeps its Written, and
+// so does one with a percent escape, which parts a value in a text.
 func Form(s string) string {
 	written := Written(s)
-	if strings.IndexFunc(written, unicode.IsDigit) < 0 {
+	if !Loose(written) {
 		return written
 	}
 	kept := false // what a mark is written over is kept
@@ -33,4 +34,14 @@ func Form(s string) string {
 		}
 		return -1
 	}, written))
+}
+
+// Loose reports whether a value is compared by its letters and numbers alone: it holds a digit and no percent escape.
+func Loose(s string) bool {
+	for i := range s {
+		if EscapeAt(s, i) {
+			return false
+		}
+	}
+	return strings.ContainsFunc(s, unicode.IsDigit)
 }

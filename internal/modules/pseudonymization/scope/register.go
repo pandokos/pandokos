@@ -1,9 +1,7 @@
 package scope
 
 import (
-	"encoding/hex"
 	"errors"
-	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -60,7 +58,7 @@ func (s *State) Register(people []Person) (Plan, RegisterReport, error) {
 		}
 		rep.People = append(rep.People, registered)
 
-		links, err := d.declarations(p, old)
+		links, err := d.declarations(p)
 		var e *Error
 		if errors.As(err, &e) {
 			return refused(e.Code, e.Field)
@@ -111,30 +109,16 @@ func (x *declaration) name(words []Ref) {
 	}
 }
 
-// declarations gives the links of a person as the call declares it, with the entries they need. old are those the
-// person has. A refusal names the member of the person.
-func (d *draft) declarations(p Person, old map[slot]Ref) (map[slot]Ref, error) {
+// declarations gives the links of a person as the call declares it, with the entries they need. A refusal names
+// the member of the person.
+func (d *draft) declarations(p Person) (map[slot]Ref, error) {
 	x := &declaration{links: map[slot]Ref{}, forms: map[string]bool{}, values: map[Ref]bool{}}
-	var held []string // the declared names, as their words are kept
 	for i, n := range p.Names {
 		words, err := d.declaredName(n)
 		if err != nil {
 			return nil, at(err, ".names", i)
 		}
 		x.name(words)
-		for _, ref := range words {
-			held = append(held, " "+canon.Written(d.shownOf(ref))+" ")
-		}
-	}
-	// A word the person had and a name declared now holds stays theirs: a name declared again as one text does not
-	// leave its words, stored one by one, to outlive the erasure of the person.
-	for _, place := range sortedSlots(old) {
-		if ref := old[place]; ref.Kind == KindName && !slices.Contains(slices.Collect(maps.Values(x.links)), ref) {
-			word := " " + canon.Written(d.shownOf(ref)) + " "
-			if slices.ContainsFunc(held, func(name string) bool { return strings.Contains(name, word) }) {
-				x.value(ref)
-			}
-		}
 	}
 	// Each member says what its values are: an address, also of electronic mail, and a value of others, of which nothing
 	// is known, are compared with every sign.
@@ -171,17 +155,6 @@ func (d *draft) declarations(p Person, old map[slot]Ref) (map[slot]Ref, error) {
 		}
 	}
 	return x.links, nil
-}
-
-// shownOf is the text to restore of an entry, stored or new in this call.
-func (d *draft) shownOf(ref Ref) string {
-	if i, ok := d.added[ref]; ok {
-		return d.plan.Entries[i].Shown
-	}
-	if e := d.s.entries[ref]; e != nil {
-		return e.shown
-	}
-	return ""
 }
 
 // at gives a refusal the member of the person it is about.
@@ -266,26 +239,14 @@ func (d *draft) declaredWord(written string, declared *Role) (Ref, error) {
 	return ref, nil
 }
 
-// holdsEscape reports whether a text holds a character of a URL written as an escape, such as "%20".
-func holdsEscape(s string) bool {
-	for i := strings.IndexByte(s, '%'); i >= 0 && i+3 <= len(s); i = strings.IndexByte(s, '%') {
-		if _, err := hex.DecodeString(s[i+1 : i+3]); err == nil {
-			return true
-		}
-		s = s[i+1:]
-	}
-	return false
-}
-
 // declaredValue gives the entries of a declared value: the one it is, and one held as written with the same
-// writing, which is the person's too. A value that holds a percent escape is as written whatever member it is in: the
-// view of letters and digits parts it at the escape, and would not find it in its own writing.
+// writing, which is the person's too.
 func (d *draft) declaredValue(kind Kind, label, written string, asWritten bool, most int) ([]Ref, error) {
 	if strings.TrimSpace(written) == "" || len(written) > most {
 		return nil, &Error{Code: codeInvalid}
 	}
 	mode := d.s.Options.Restore
-	key, given := keyOf(mode, !asWritten && !holdsEscape(written), "", written)
+	key, given := keyOf(mode, !asWritten, "", written)
 	id := identity{kind: kind, label: label, asWritten: !given, key: key}
 	var refs []Ref
 	ref, ok := d.find(id)

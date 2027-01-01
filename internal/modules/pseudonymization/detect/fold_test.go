@@ -9,6 +9,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
+
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 )
 
 // foldReference is fold without the short way for ASCII: every character is read through the tables of Unicode.
@@ -18,10 +20,10 @@ func foldReference(how folding, text string) folded {
 	}
 	out := folder{text: make([]byte, 0, len(text)), from: make([]int32, 0, len(text)), to: make([]int32, 0, len(text))}
 	for i := 0; i < len(text); {
-		if how == joined && percentEscape(text, i) {
-			out.skip(i, i+percentLength)
+		if how == joined && canon.EscapeAt(text, i) {
+			out.skip(i, i+canon.EscapeLen)
 			out.parted, out.kept = true, false
-			i += percentLength
+			i += canon.EscapeLen
 			continue
 		}
 		n := norm.NFC.NextBoundaryInString(text[i:], true)

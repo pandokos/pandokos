@@ -26,10 +26,10 @@ const (
 	foldings
 )
 
-// viewOf is the folding in which a value is looked for, by its key: one that holds a digit and was given is found
-// whatever stands between its letters and digits.
+// viewOf is the folding in which a value is looked for, by its key: one that was given and is compared by its letters
+// and numbers alone is found whatever stands between them.
 func viewOf(key string, keptAsWritten bool) folding {
-	if keptAsWritten || strings.IndexFunc(key, unicode.IsDigit) < 0 {
+	if keptAsWritten || !canon.Loose(key) {
 		return words
 	}
 	return joined
@@ -259,10 +259,10 @@ func fold(how folding, text string) folded {
 	}
 	out := folder{text: make([]byte, 0, len(text)), from: make([]int32, 0, len(text)), to: make([]int32, 0, len(text))}
 	for i := 0; i < len(text); {
-		if how == joined && percentEscape(text, i) {
-			out.skip(i, i+percentLength)
+		if how == joined && canon.EscapeAt(text, i) {
+			out.skip(i, i+canon.EscapeLen)
 			out.parted, out.kept = true, false
-			i += percentLength
+			i += canon.EscapeLen
 			continue
 		}
 		n := 1
@@ -364,12 +364,4 @@ func (f *folder) join(r rune, from, to int) {
 // lines or paragraphs.
 func lineBreak(r rune) bool {
 	return r != '\t' && unicode.IsControl(r) && unicode.IsSpace(r) || unicode.In(r, unicode.Zl, unicode.Zp)
-}
-
-// percentLength is that of a percent escape of a URL, such as "%3D".
-const percentLength = 3
-
-func percentEscape(text string, i int) bool {
-	hex := func(c byte) bool { return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F' }
-	return text[i] == '%' && i+percentLength <= len(text) && hex(text[i+1]) && hex(text[i+2])
 }

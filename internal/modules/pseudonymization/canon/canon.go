@@ -42,7 +42,7 @@ func identifierRune(r rune) bool {
 // writings that set no space between words; a letter of the Latin alphabet and a digit are one code, such as
 // "AB12", though never one name. A percent escape before i ends what it stands beside.
 func Joined(text string, i int, name bool) bool {
-	if i <= 0 || i >= len(text) || i >= escapeLen && escapeAt(text, i-escapeLen) {
+	if i <= 0 || i >= len(text) || i >= EscapeLen && EscapeAt(text, i-EscapeLen) {
 		return false
 	}
 	after, _ := utf8.DecodeRuneInString(text[i:])
@@ -107,11 +107,12 @@ func alphabetByTables(r rune) int {
 	return 0
 }
 
-// escapeLen is the length of a percent escape of a URL, such as "%3D".
-const escapeLen = 3
+// EscapeLen is the length of a percent escape of a URL, such as "%3D".
+const EscapeLen = 3
 
-func escapeAt(text string, i int) bool {
-	return i+escapeLen <= len(text) && text[i] == '%' && hex(text[i+1]) && hex(text[i+2])
+// EscapeAt reports whether a percent escape starts at the byte i of text.
+func EscapeAt(text string, i int) bool {
+	return i+EscapeLen <= len(text) && text[i] == '%' && hex(text[i+1]) && hex(text[i+2])
 }
 
 func hex(c byte) bool { return digit(c) || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F' }
