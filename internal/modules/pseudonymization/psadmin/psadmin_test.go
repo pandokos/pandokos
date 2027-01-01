@@ -14,7 +14,6 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
@@ -39,7 +38,7 @@ func (f *stub) Write(context.Context, tenant.ID, string, psstore.Meta, bool, pss
 }
 
 func server(f Store, logs *bytes.Buffer) *Server {
-	return New(Options{Logger: slog.New(slog.NewJSONHandler(logs, nil)), Store: f, Lists: names.Load(),
+	return New(Options{Logger: slog.New(slog.NewJSONHandler(logs, nil)), Store: f,
 		Upgraded: func(context.Context, int) (bool, error) { return true, nil },
 		Record:   func(context.Context, store.Tx, tenant.ID, audit.Event) error { return nil }})
 }
