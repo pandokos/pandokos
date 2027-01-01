@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
@@ -77,7 +78,18 @@ func (c *protecting) text(text Text, found []Found) (out []jsontext.Replacement,
 		case KindText:
 			out, err = c.typed(view, f, text.Protected, out)
 		default:
-			out, err = c.value(f, out)
+			// What stands around the place and is in no other.
+			from, to := 0, len(view)
+			if i > 0 {
+				from = spots[i-1].End
+			}
+			if n := len(out); n > 0 {
+				from = max(from, out[n-1].End)
+			}
+			if j < len(spots) {
+				to = spots[j].Start
+			}
+			out, err = c.value(view, from, to, f, out)
 		}
 		if err != nil {
 			return nil, err
@@ -234,8 +246,8 @@ func signature(words []Ref) string {
 	return string(b)
 }
 
-// value gives a value that is no name word its token.
-func (c *protecting) value(f Found, out []jsontext.Replacement) ([]jsontext.Replacement, error) {
+// value gives a value that is no name word its token. The view is free for it from "from" to "to".
+func (c *protecting) value(view string, from, to int, f Found, out []jsontext.Replacement) ([]jsontext.Replacement, error) {
 	label := ""
 	if f.Kind == KindOther {
 		if label = f.Label; !validLabel(label) {
@@ -264,7 +276,35 @@ func (c *protecting) value(f Found, out []jsontext.Replacement) ([]jsontext.Repl
 		}
 	}
 	c.use(ref)
-	return append(out, jsontext.Replacement{Start: f.Start, End: f.End, With: c.token(ref)}), nil
+	start, end := f.Start, f.End
+	if !f.AsNumber {
+		start, end = withSigns(view, from, to, start, end, c.shownOf(ref))
+	}
+	return append(out, jsontext.Replacement{Start: start, End: end, With: c.token(ref)}), nil
+}
+
+// shownOf gives the writing an entry is restored as.
+func (c *protecting) shownOf(ref Ref) string {
+	if i, ok := c.added[ref]; ok {
+		return c.plan.Entries[i].Shown
+	}
+	return c.s.entries[ref].shown
+}
+
+// withSigns widens a place by the signs at the ends of the writing its token restores, where the view has them right
+// beside it and the place does not: they would otherwise be restored twice.
+func withSigns(view string, from, to, start, end int, shown string) (int, int) {
+	sign := func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) && !unicode.IsMark(r) }
+	place := view[start:end]
+	if lead := shown[:len(shown)-len(strings.TrimLeftFunc(shown, sign))]; !strings.HasPrefix(place, lead) &&
+		strings.HasSuffix(view[from:start], lead) {
+		start -= len(lead)
+	}
+	if trail := shown[len(strings.TrimRightFunc(shown, sign)):]; !strings.HasSuffix(place, trail) &&
+		strings.HasPrefix(view[end:to], trail) {
+		end += len(trail)
+	}
+	return start, end
 }
 
 // stands gives the entry for a place, by its writing and then by its canonical form. An entry is taken when the key
