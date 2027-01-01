@@ -115,6 +115,6 @@ a text that still holds their old tokens must not be restored under such a name 
 
 ## History
 
-- 2027-01-01: amended by [ADR 0115](0115-what-the-module-does-alone-and-who-decides-on-a-known-word.md): new kinds are added beside the stored ones, the role of a name word comes from the recognizer, and similar words are off for new words.
+- 2027-01-01: amended by [ADR 0115](0115-what-the-module-does-alone-and-who-decides-on-a-known-word.md): new kinds are added beside the stored ones and the role of a name word comes from the recognizer; points 2, 5, 6 and 7: one comparison for every kind, a name given as one text is one word, and similar words are judged by the recognizer.
 - 2026-12-24: decision 8 amended by sprint 16.5, decided by the maintainer: the export of a tenant holds the values of the vault only on request ([ADR 0069](0069-tenant-data-export.md)), through `exportVaultValues` and its own permission, `pseudonymization:export`. A row of audit with tokens and counts is committed before the values of each piece leave.
 - 2026-12-24: accepted by the maintainer after review, for release v0.7.0.
