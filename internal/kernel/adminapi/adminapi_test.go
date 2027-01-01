@@ -2588,6 +2588,10 @@ func TestRouterAndClient(t *testing.T) {
 			add("updatePseudonymizationSettings", in, func() error { _, err := c.UpdatePseudonymizationSettings(ctx, in); return err })
 		}
 		{
+			in := adminapi.GetPseudonymizationKindsInput{Tenant: tid}
+			add("getPseudonymizationKinds", in, func() error { _, err := c.GetPseudonymizationKinds(ctx, in); return err })
+		}
+		{
 			in := adminapi.ListPoliciesInput{Tenant: tid, Limit: 3}
 			add("listPolicies", in, func() error { _, err := c.ListPolicies(ctx, in); return err })
 		}
@@ -2600,7 +2604,7 @@ func TestRouterAndClient(t *testing.T) {
 			add("getPolicyContent", in, func() error { _, err := c.GetPolicyContent(ctx, in); return err })
 		}
 		{
-			in := adminapi.PutPolicyInput{Tenant: tid, Policy: "p", Body: adminapi.PseudonymizationPolicyRequest{Default: true}}
+			in := adminapi.PutPolicyInput{Tenant: tid, Policy: "p", Body: adminapi.PseudonymizationPolicyRequest{Default: true, Kinds: []adminapi.PseudonymizationPolicyKind{}}}
 			add("putPolicy", in, func() error { _, err := c.PutPolicy(ctx, in); return err })
 		}
 		{
