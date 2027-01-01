@@ -380,12 +380,11 @@ func TestRecognizerCorpus(t *testing.T) {
 	}
 }
 
-// TestImageNotices holds that both images carry their notices under /licenses: the product's those of the lists of
-// names it embeds and of the list of common passwords, the recognizer's the ones its build gathers (T-R275 says what
-// they name).
+// TestImageNotices holds that both images carry their notices under /licenses: the product's those of the list of
+// common passwords, the recognizer's the ones its build gathers (T-R275 says what they name).
 func TestImageNotices(t *testing.T) {
 	for dockerfile, wanted := range map[string][]string{
-		"Dockerfile":         {"internal/modules/pseudonymization/names/NOTICE.md /licenses/", "internal/kernel/password/common.LICENSE /licenses/"},
+		"Dockerfile":         {"internal/kernel/password/common.LICENSE /licenses/"},
 		recognizerDockerfile: {"--from=licenses /licenses /licenses"},
 	} {
 		lines := continued(read(t, dockerfile))

@@ -148,3 +148,14 @@ func TestPseudonymizationPoliciesInTheReferences(t *testing.T) {
 		}
 	}
 }
+
+// Every reason the gateway refuses a call with is a value of the metric: none is counted as another. The five of a
+// policy that cannot be used are those of policy.Usable, the two of a header those of the gateway.
+func TestPseudonymizationReasonsOfTheGateway(t *testing.T) {
+	for _, reason := range []string{"label_reserved", "recognizer_not_configured", "recognizer_unavailable", "kind_unknown",
+		"country_required", "language", "country"} {
+		if !slices.Contains(telemetry.PseudonymizationReasons, reason) {
+			t.Errorf("the reason %q is counted as another", reason)
+		}
+	}
+}

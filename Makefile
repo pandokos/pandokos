@@ -228,7 +228,6 @@ fuzz: ## Run each fuzz target for FUZZTIME
 	go test ./internal/kernel/authn/ -run '^$$' -fuzz '^FuzzParseAuthorities$$' -fuzztime $(FUZZTIME)
 	go test ./internal/kernel/adminapi/ -run '^$$' -fuzz '^FuzzMatch$$' -fuzztime $(FUZZTIME)
 	go test ./internal/kernel/admin/ -run '^$$' -fuzz '^FuzzOrigin$$' -fuzztime $(FUZZTIME)
-	go test ./internal/modules/pseudonymization/rules/ -run '^$$' -fuzz '^FuzzFind$$' -fuzztime $(FUZZTIME)
 	go test ./internal/modules/pseudonymization/recognizer/ -run '^$$' -fuzz '^FuzzDecode$$' -fuzztime $(FUZZTIME)
 	go test ./internal/modules/pseudonymization/detect/ -run '^$$' -fuzz '^FuzzFind$$' -fuzztime $(FUZZTIME)
 	go test ./internal/modules/pseudonymization/psgateway/ -run '^$$' -fuzz '^FuzzRestoreInPieces$$' -fuzztime $(FUZZTIME)

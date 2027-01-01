@@ -101,7 +101,7 @@ var _ = store.Tx(nil) // the audit of a write is given the transaction of the st
 
 // with gives a store whose account has a policy.
 func with(change func(*policy.Policy)) *memStore {
-	p := policy.Policy{Name: "p", Kinds: []canon.Kind{canon.Email}, Unreadable: "refuse", OrdinaryWords: "second_sign",
+	p := policy.Policy{Name: "p", Kinds: []canon.Kind{canon.Email}, Unreadable: "refuse",
 		Content: policy.Content{Terms: []policy.Terms{{Label: "CLIENT", Values: []string{"Zanzibar", "Quokka", `O"Brien \ Co`}}}}}
 	if change != nil {
 		change(&p)
