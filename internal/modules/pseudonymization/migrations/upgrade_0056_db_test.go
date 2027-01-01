@@ -144,7 +144,7 @@ func TestUpgrade0056(t *testing.T) {
 			return err
 		}
 		defer tx.Rollback(ctx) //nolint:errcheck // after a commit there is nothing to undo
-		if _, err := tx.Exec(ctx, `SELECT set_config('pandokos.tenant_id', $1, true)`, tenant.String()); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true)`, tenant.String()); err != nil {
 			return err
 		}
 		tag, err := tx.Exec(ctx, sql, args...)
