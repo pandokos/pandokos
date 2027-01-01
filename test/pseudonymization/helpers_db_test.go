@@ -39,6 +39,7 @@ import (
 	"github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psadmin"
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psgateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 	"github.com/pandokos/pandokos/test/apitest"
 	"github.com/pandokos/pandokos/test/dbtest"
@@ -258,8 +259,11 @@ func newServer(t testing.TB, d *dbtest.Database, rec *fakeRecognizer, mutate ...
 	if rec != nil {
 		client = rec.client(t)
 		// As the binary does at start: a client that has read no catalogue sends no similar word.
-		if _, err := client.Info(t.Context()); err != nil {
-			t.Fatalf("the catalogue of the recognizer: %v", err)
+		// A transport of the test is not a recognizer to read it from.
+		if rec.transport == nil {
+			if _, err := client.Info(t.Context()); err != nil {
+				t.Fatalf("the catalogue of the recognizer: %v", err)
+			}
 		}
 		if rec.catalogue != nil {
 			catalogues = rec.catalogue
@@ -272,7 +276,12 @@ func newServer(t testing.TB, d *dbtest.Database, rec *fakeRecognizer, mutate ...
 			t.Fatal(err)
 		}
 		reg := &registry{}
-		m := pseudonymization.New(pseudonymization.Options{Recognizer: client, Catalogues: catalogues})
+		// Shared as the binary shares it, so that the verdicts are counted.
+		asks := psgateway.NewRecognizer(psgateway.RecognizerOptions{Client: client,
+			Judged: func(m recognizer.Mark, v recognizer.Verdict) {
+				s.metrics.PseudonymizationVerdict(m.String(), v.String())
+			}})
+		m := pseudonymization.New(pseudonymization.Options{Recognizer: client, Catalogues: catalogues, Asks: asks})
 		if err := m.Register(module.Kernel{Logger: base.Logger, Now: time.Now, Roles: []module.Role{module.RoleAdmin},
 			DB: map[module.Role]*store.DB{module.RoleAdmin: base.DB}, Keys: keys, Admin: o.Base,
 			Telemetry: func() (*telemetry.Metrics, trace.TracerProvider) { return s.metrics, tracer }}, reg); err != nil {
