@@ -10,7 +10,6 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
-	"strings"
 	"sync"
 	"time"
 
@@ -76,8 +75,9 @@ type Options struct {
 	Address         *url.URL
 	RequestTimeout  time.Duration // one request, connection included
 	MaxRequestBytes int           // the JSON body; larger is refused before anything is sent
-	ModelDigest     string        // optional pin: "sha256:<64 hex>"
-	Logger          *slog.Logger  // for "recognizer request failed" and "recognizer model changed"; nil: no line
+	Digest          string        // optional pin: "sha256:<64 hex>"
+	ModelDigest     string        // the former name of Digest, read when Digest is empty
+	Logger          *slog.Logger  // for "recognizer request failed"; nil: no line
 	// Observe, when not nil, is told how each call of Analyze ended and how long it took.
 	Observe func(outcome string, d time.Duration)
 }
@@ -92,7 +92,12 @@ type Client struct {
 }
 
 // New returns a Client.
-func New(o Options) *Client { return &Client{o: o} }
+func New(o Options) *Client {
+	if o.Digest == "" {
+		o.Digest = o.ModelDigest
+	}
+	return &Client{o: o}
+}
 
 // Digest is that of the model of the last answer that was accepted, of Info or of Analyze; empty before one.
 func (c *Client) Digest() string {
@@ -121,7 +126,7 @@ func (c *Client) SpanInfo(ctx context.Context) (SpanInfo, error) {
 	if err != nil {
 		return SpanInfo{}, &Error{Err: err, Status: http.StatusOK}
 	}
-	if err := c.accept(ctx, info.Model); err != nil {
+	if err := c.acceptDigest(info.Model.Digest); err != nil {
 		return SpanInfo{}, err
 	}
 	return info, nil
@@ -186,25 +191,10 @@ func (c *Client) analyze(ctx context.Context, texts []string, call askCall) (Spa
 	if err != nil {
 		return SpanAnswer{}, &Error{Err: err, Status: http.StatusOK}
 	}
-	if err := c.accept(ctx, answer.Model); err != nil {
+	if err := c.acceptDigest(answer.Model.Digest); err != nil {
 		return SpanAnswer{}, err
 	}
 	return answer, nil
-}
-
-// accept refuses a model that is not the pinned one, and reports once each change of the model.
-func (c *Client) accept(ctx context.Context, m Model) error {
-	if c.o.ModelDigest != "" && !strings.EqualFold(m.Digest, c.o.ModelDigest) {
-		return &Error{Err: ErrModel, Status: http.StatusOK}
-	}
-	c.mu.Lock()
-	changed := c.digest != "" && c.digest != m.Digest
-	c.digest = m.Digest
-	c.mu.Unlock()
-	if changed && c.o.Logger != nil {
-		c.o.Logger.WarnContext(ctx, "recognizer model changed", "model", m.Name, "model_digest", m.Digest)
-	}
-	return nil
 }
 
 // do sends one request and returns the body of a 200 answer of type JSON, within its size. It calls the

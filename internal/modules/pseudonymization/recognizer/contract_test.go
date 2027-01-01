@@ -5,14 +5,13 @@ import (
 	"errors"
 	"net/http"
 	"reflect"
-	"sync/atomic"
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 )
 
 // TestContractAndModel is T-1878: another major version of the contract and another model than the pinned one are
-// refused; a change of the model is reported once.
+// refused.
 func TestContractAndModel(t *testing.T) {
 	ctx := context.Background()
 
@@ -61,36 +60,6 @@ func TestContractAndModel(t *testing.T) {
 		}
 		if o := seen.all(); len(o) != 1 || o[0] != "digest_mismatch" {
 			t.Errorf("observed %v", o)
-		}
-	})
-
-	t.Run("a change of the digest is reported once", func(t *testing.T) {
-		var changed atomic.Bool
-		f := newFake(t, func(w http.ResponseWriter, _ *http.Request, _ []byte) {
-			digest := digestA
-			if changed.Load() {
-				digest = digestB
-			}
-			reply(w, http.StatusOK, answerOf(digest, ""))
-		})
-		c, logs, _ := client(t, f.URL)
-		call := func() {
-			if _, err := c.Analyze(ctx, []string{"ok"}); err != nil {
-				t.Fatalf("Analyze: %v", err)
-			}
-		}
-		call()
-		call()
-		if n := len(logs.Find(t, "recognizer model changed")); n != 0 {
-			t.Fatalf("%d lines before the model changed", n)
-		}
-		changed.Store(true)
-		call()
-		call()
-		call()
-		lines := logs.Find(t, "recognizer model changed")
-		if len(lines) != 1 || lines[0]["level"] != "WARN" || lines[0]["model"] != modelName || lines[0]["model_digest"] != digestB {
-			t.Errorf("the lines: %v", lines)
 		}
 	})
 }

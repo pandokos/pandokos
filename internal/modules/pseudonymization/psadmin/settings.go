@@ -126,7 +126,7 @@ func (s *Server) place(body *adminapi.PseudonymizationSettingsUpdate, c *psstore
 		listed []string
 		to     **string
 	}{
-		{"language", body.Language, catalogue.Languages, &c.Language},
+		{"language", body.Language, languages(catalogue), &c.Language},
 		{"country", body.Country, catalogue.Countries, &c.Country},
 	} {
 		if !m.given.Set {

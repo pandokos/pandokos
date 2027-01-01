@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"strconv"
@@ -20,10 +19,8 @@ var (
 	ErrBlocked         = errors.New("recognizer: the address is refused")
 	ErrInvalidResponse = errors.New("recognizer: invalid answer")
 	ErrContract        = errors.New("recognizer: another major version of the contract")
-	ErrModel           = errors.New("recognizer: not the pinned model")
+	ErrDigest          = errors.New("recognizer: not the pinned digest")
 	ErrRefused         = errors.New("recognizer: the question is refused")
-	// ErrDigest is an ErrModel of version 2: the digest of the recognizer is not the pinned one.
-	ErrDigest = fmt.Errorf("%w: another digest", ErrModel)
 )
 
 // outcomes are the words of the errors, for metrics and logs.
@@ -38,8 +35,7 @@ var outcomes = []struct {
 	{ErrBlocked, "blocked"},
 	{ErrInvalidResponse, "invalid_response"},
 	{ErrContract, "contract_mismatch"},
-	{ErrDigest, "digest_mismatch"}, // before ErrModel, which it also is
-	{ErrModel, "model_mismatch"},
+	{ErrDigest, "digest_mismatch"},
 	{ErrRefused, "refused"},
 }
 

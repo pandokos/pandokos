@@ -117,7 +117,7 @@ func (c *Client) drop() {
 
 // acceptDigest refuses a digest that is not the pinned one, and keeps the one that answered.
 func (c *Client) acceptDigest(digest string) error {
-	if c.o.ModelDigest != "" && !strings.EqualFold(digest, c.o.ModelDigest) {
+	if c.o.Digest != "" && !strings.EqualFold(digest, c.o.Digest) {
 		return &Error{Err: ErrDigest, Status: http.StatusOK}
 	}
 	c.mu.Lock()

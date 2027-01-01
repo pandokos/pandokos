@@ -195,7 +195,7 @@ replaced by `_`.
 | `pseudonymization.recognizer.tls.client_key_file` | `PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_TLS_CLIENT_KEY_FILE` | path | none | PEM file with the private key of the client certificate; required with `https`, refused with `http`. `serve` only | `installation` |
 | `pseudonymization.recognizer.request_timeout` | `PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_REQUEST_TIMEOUT` | duration | `10s` | Time allowed to one request to the recognizer, connection included (100ms to 120s). `serve` only | `installation` |
 | `pseudonymization.recognizer.max_request_bytes` | `PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_MAX_REQUEST_BYTES` | integer | `262144` | Largest body of a request sent to the recognizer; a larger one is refused before anything is sent (20480 to 1048576: the gateway sends batches of up to 3,000 characters). `serve` only | `installation` |
-| `pseudonymization.recognizer.model_digest` | `PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_MODEL_DIGEST` | string | none | When set, the only model accepted: `sha256:` and 64 hexadecimal digits. `serve` only | `installation` |
+| `pseudonymization.recognizer.digest` | `PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_DIGEST` | string | none | When set, the only recognizer accepted: `sha256:` and 64 hexadecimal digits. `serve` only | `installation` |
 | `pseudonymization.gateway.protect_timeout` | `PANDOKOS_PSEUDONYMIZATION_GATEWAY_PROTECT_TIMEOUT` | duration | `20s` | Time allowed to protect the request of one call, the wait for the recognizer and for the scope included (1s to 120s). Over it the call is refused and what was recognized stays in memory. `serve` only | `instance` |
 | `pseudonymization.gateway.max_characters` | `PANDOKOS_PSEUDONYMIZATION_GATEWAY_MAX_CHARACTERS` | integer | `1000000` | Most characters of one protected call that are analysed; over it the call is refused with `protection_limit` (1000 to 16000000). `serve` only | `installation` |
 | `pseudonymization.gateway.max_new_values` | `PANDOKOS_PSEUDONYMIZATION_GATEWAY_MAX_NEW_VALUES` | integer | `2000` | Most new values that one call adds to a scope; over it the call is refused and nothing is written (1 to 10000). `serve` only | `installation` |
@@ -432,7 +432,7 @@ All problems are reported together, not only the first. Each is attached to a ke
 | `pseudonymization.recognizer.address` | `http` or `https`, a host and an optional port, no user information, path, query or fragment. Any other `pseudonymization.recognizer.*` key set without an address, at a value that is not its default, is refused; `serve` only |
 | `pseudonymization.recognizer.local_networks` | each a network in CIDR notation; a connection over `http` is accepted only to a loopback address or inside one of them |
 | `pseudonymization.recognizer.tls.*` | with `https`, `client_cert_file` and `client_key_file` are required, readable and a valid pair, and `ca_file`, when set, a readable PEM file with at least one certificate; with `http` the three are refused; no message quotes a path |
-| `pseudonymization.recognizer.request_timeout`, `.max_request_bytes`, `.model_digest` | 100ms to 120s; 1024 to 1048576; empty, or `sha256:` and 64 hexadecimal digits |
+| `pseudonymization.recognizer.request_timeout`, `.max_request_bytes`, `.digest` | 100ms to 120s; 1024 to 1048576; empty, or `sha256:` and 64 hexadecimal digits |
 
 ## Warnings
 

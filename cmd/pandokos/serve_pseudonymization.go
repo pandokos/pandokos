@@ -75,7 +75,7 @@ func (p *process) setupRecognizer(metrics func() *telemetry.Metrics) error {
 	r := &recognizerParts{logger: p.logger}
 	r.client = recognizer.New(recognizer.Options{
 		Transport: transport, Address: cfg.URL, RequestTimeout: time.Duration(cfg.RequestTimeout),
-		MaxRequestBytes: cfg.MaxRequestBytes, ModelDigest: cfg.ModelDigest, Logger: p.logger,
+		MaxRequestBytes: cfg.MaxRequestBytes, Digest: cfg.Digest, Logger: p.logger,
 		Observe: func(outcome string, d time.Duration) { metrics().ObserveRecognizerRequest(outcome, d) },
 	})
 	p.recognizer = r
@@ -83,14 +83,15 @@ func (p *process) setupRecognizer(metrics func() *telemetry.Metrics) error {
 	return nil
 }
 
-// probe asks the recognizer for its description at start and every 30 s until ctx ends, and writes one line at
-// each change of the answer: available, or unavailable with its outcome.
+// probe reads the catalogue of the recognizer, which the client holds, at start and every 30 s until ctx ends. It
+// writes one line at each change of the outcome: available, or unavailable with its outcome; and one when another
+// recognizer than the last one read answers.
 func (r *recognizerParts) probe(ctx context.Context) {
 	t := time.NewTicker(recognizerProbeEvery)
 	defer t.Stop()
-	last := ""
+	last, digest := "", ""
 	for {
-		info, err := r.client.Info(ctx)
+		catalogue, err := r.client.Info(ctx)
 		if ctx.Err() != nil {
 			return
 		}
@@ -99,11 +100,17 @@ func (r *recognizerParts) probe(ctx context.Context) {
 		switch {
 		case outcome == last:
 		case err == nil:
-			r.logger.Info("recognizer available", "model", info.Model.Name, "model_digest", info.Model.Digest, "contract", info.Contract)
+			r.logger.Info("recognizer available", "model", catalogue.Model.Name, "digest", catalogue.Digest, "contract", catalogue.Contract)
 		default:
 			r.logger.Warn("recognizer unavailable", "outcome", outcome)
 		}
 		last = outcome
+		if err == nil {
+			if digest != "" && digest != catalogue.Digest {
+				r.logger.Warn("recognizer changed", "previous_digest", digest, "digest", catalogue.Digest)
+			}
+			digest = catalogue.Digest
+		}
 		select {
 		case <-ctx.Done():
 			return
