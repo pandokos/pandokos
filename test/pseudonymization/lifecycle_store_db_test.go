@@ -47,7 +47,7 @@ func declare(t testing.TB, s *psstore.Store, id tenant.ID, name string) {
 		t.Fatal(err)
 	}
 	_, _, err = s.Write(ctx, id, name, meta, true, func(state *scope.State, _ psstore.Meta) (scope.Plan, error) {
-		p, _, err := state.Register([]scope.Person{{ID: "person-1", Names: []scope.Name{{Text: "Mario Rossi"}},
+		p, _, err := state.Register([]scope.Person{{ID: "person-1", Names: []scope.Name{{Given: "Mario", Family: "Rossi"}},
 			Phones: []string{"333 000 1122"}}})
 		return p, err
 	}, nil)

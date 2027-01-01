@@ -559,7 +559,7 @@ func TestWhatADeletedEntryTakes(t *testing.T) {
 			t.Parallel()
 			w := newWorld(t)
 			phone, mail := "333"+digits(7), invented("m")+"@example.test"
-			w.register(t, "contact-1", obj{"id": "person-1", "names": []obj{{"text": "Mario Rossi"}}, "phones": []string{phone}, "emails": []string{mail}})
+			w.register(t, "contact-1", obj{"id": "person-1", "names": []obj{declared("Mario Rossi")}, "phones": []string{phone}, "emails": []string{mail}})
 			remove := func(kind, value string) {
 				if how == "erase" {
 					w.erase(t, "contact-1", obj{"values": []obj{{"text": value}}})

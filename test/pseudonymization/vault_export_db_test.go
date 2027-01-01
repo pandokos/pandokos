@@ -122,7 +122,7 @@ func TestExportVaultValues(t *testing.T) {
 	w.rec.people(first+" "+last, other, second)
 
 	w.must(t, "/scopes/configure", obj{"scope": "kept", "restore": "exact"}, nil)
-	w.register(t, "plain", obj{"id": "person-1", "names": []obj{{"text": first + " " + last}}, "phones": []string{phone}})
+	w.register(t, "plain", obj{"id": "person-1", "names": []obj{{"given": first, "family": last}}, "phones": []string{phone}})
 	w.protect(t, "plain", strings.ToUpper(other)+" scrive a "+second)
 	w.protect(t, "kept", strings.ToUpper(other)+" e "+second)
 	w.protect(t, "old", other)

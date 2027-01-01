@@ -47,8 +47,9 @@ func TestProtectThenRestore(t *testing.T) {
 		t.Error("the same text is not protected the same, with its two values known")
 	}
 	w.exec(t, `UPDATE pandokos.pseudonymization_entry SET created_at = now() - interval '300 days', last_used_on = CURRENT_DATE - 300`)
-	if got := w.restored(t, "plain", out.Texts[0]); got != "Ho sentito Mario Rossi oggi." {
-		t.Error("normalized does not restore the name with its capitals")
+	// No capitals are added to a name: it comes back in the writing it was first found in.
+	if got := w.restored(t, "plain", out.Texts[0]); got != text {
+		t.Error("normalized does not restore the name as it was first written")
 	}
 	if got := w.restored(t, "kept", exact.Texts[0]); got != text {
 		t.Error("exact does not restore the characters as written")
@@ -837,13 +838,14 @@ func TestWithARecognizer(t *testing.T) {
 	})
 	refused(t, "a late recognizer", w.post(t, "/protect", obj{"scope": "c", "texts": []obj{{"text": "Sono Mario"}}}), 504, "recognizer_timeout")
 
-	// With the policy gone only the known values are replaced: the words of names are asked about, and no kind.
+	// With the policy gone only the known values are replaced: the words of names are asked about, and no kind. The
+	// address was found with no canonical form, so it is known as written, white space apart: a comma makes another.
 	if r := w.send(t, http.MethodDelete, "/policies/standard", nil); r.Status != http.StatusNoContent {
 		t.Fatalf("delete: %d %q", r.Status, r.Problem())
 	}
 	asked = w.rec.count.Load()
 	var known protectOut
-	w.must(t, "/protect", obj{"scope": "c", "texts": []obj{{"text": "via  Roma, 12 di Rossi"}}}, &known)
+	w.must(t, "/protect", obj{"scope": "c", "texts": []obj{{"text": "via  Roma 12 di Rossi"}}}, &known)
 	if !strings.HasPrefix(known.Texts[0], "<ADDRESS_1> di <SURNAME_") {
 		t.Errorf("no policy: %q", known.Texts[0])
 	}

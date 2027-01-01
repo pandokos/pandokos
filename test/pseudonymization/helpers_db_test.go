@@ -476,9 +476,18 @@ func (w *world) restored(t testing.TB, scope, text string) string {
 func person(id string, names ...string) obj {
 	list := []obj{}
 	for _, n := range names {
-		list = append(list, obj{"text": n})
+		list = append(list, declared(n))
 	}
 	return obj{"id": id, "names": list}
+}
+
+// declared is a name as these suites declare it: a name given as one text is looked for whole only, so one of two
+// words, whose words the tests use one at a time, is given as its two parts.
+func declared(name string) obj {
+	if given, family, two := strings.Cut(name, " "); two {
+		return obj{"given": given, "family": family}
+	}
+	return obj{"text": name}
 }
 
 func (w *world) register(t testing.TB, scope string, people ...obj) {
