@@ -55,3 +55,6 @@ anybody seeing it. The project has one maintainer, so what is promised has a cos
 
 - 2026-12-27: proposed, for release v1.0.0.
 - 2026-12-27: accepted with the merge of sprint 10.3, for release v1.0.0.
+- 2027-01-01: before the tag, what 1.x keeps includes version 2 of the recognizer's contract, the names of the kinds of personal data and the
+  members of a pseudonymization policy ([ADR 0113](0113-the-recognizer-finds-and-pandokos-replaces.md),
+  [ADR 0114](0114-kinds-their-levels-language-and-country.md)).
