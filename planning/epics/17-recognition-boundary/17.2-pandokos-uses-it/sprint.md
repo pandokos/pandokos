@@ -403,11 +403,16 @@ changed before 1.0 and not after: a stored token must go on being read.
 
 ### 5.8 What cannot be replaced
 
-Three things of a model call are read and never changed: the names of tools and of their members
-(`Identifiers`), the parts of a body that are kept as they are (`Searched`), and the values of metadata headers,
-which go to the usage record and not to the provider (`llmgateway/gateway/protect.go:65-67`). In v0.7 a call is
-refused when one of them holds a known value or something the Go patterns, expressions and terms find
-(`psgateway/protect.go:360-408`), and an identifier also when it holds a name of the lists (`410-433`).
+Three things of a model call are read and never changed: the names of participants (`Identifiers`), the parts of a
+body that are kept as they are (`Searched`), and the values of metadata headers, which go to the usage record and not
+to the provider (`llmgateway/gateway/protect.go:65-67`). In v0.7 a call is refused when one of them holds a known
+value or something the Go patterns, expressions and terms find (`psgateway/protect.go:360-408`), and a name also when
+it is of the lists (`410-433`).
+
+*Corrected on 2027-01-01, while building: this section, M-5 and the design (step 7) said that the names of tools and of
+their members are identifiers too. They are not, in v0.7 neither: the only identifiers the families give are the names
+of participants (`llmgateway/family/text.go`, `ruleParticipant`). The names of tools, of functions and of their
+members, and ids such as `tool_call_id`, are never read and go to the provider as they are; a term does not help.*
 
 **From this sprint only what is certain refuses there**: a value the scope knows; what an expression or a term of
 the tenant finds; and, in kept parts and metadata values, a finding of the recognizer that a **rule verified**, that
@@ -425,27 +430,20 @@ same way, so this keeps what it did.
 - **Kept parts and metadata values are texts of the question** the call asks anyway, with the same kinds, language
   and country: no question of their own, and nothing new to remember. With no kinds in the policy nothing is asked.
   Of their findings only those with `canonical` count, and each refuses the call; the others are dropped.
-- **Identifiers are not sent.** They are many (64 as texts of their own cost 1.2 s), and what a rule verifies can
-  hardly be written in the name of a tool. `identifiers()` (`psgateway/protect.go:410-433`) is deleted with the lists
-  it read. `firstValue` (`:401-408`) stays, with the stages that are left: known values, expressions, terms.
-- **What is lost against v0.7**, and is **M-5**: the name of a person that nobody declared, inside the name of a tool
-  or of a member, reaches the provider. v0.7 refused the Italian ones with its lists.
-- **The name of a participant** (`messages[].name`) is an identifier too, but what it holds is usually a person. It is
-  sent with the kept parts, and there a finding refuses when a rule verified it or when it is a `person`; an
-  unverified one of another kind does not, since participants are often numbers. A call has few of them, so the
-  reason against asking about tool names does not hold. A policy that allows a name lets it pass, as everywhere.
-  *Added on 2027-01-01, while building: without it the name of an undeclared person reached the provider in the one
-  field made for it, where v0.7 refused.*
-- A tenant that puts such names there writes a term or an expression in its policy: they run there as before.
-- **A known name word in an identifier refuses, and no verdict is asked.** Measured: on a known word inside an
-  identifier the verdict is `name` 48 times in 48, and also 12 times in 12 where the word is an ordinary one
-  (`mark_as_read`). The question would cost a request and change nothing. So a scope that knows a person called
-  Mark refuses a tool called `mark_as_read`: the refusal names the member, and the application renames the tool
-  or does not declare the word.
+- **`identifiers()` (`psgateway/protect.go:410-433`) is deleted** with the lists it read. `firstValue` (`:401-408`)
+  stays, with the stages that are left: known values, expressions, terms.
+- **The name of a participant** (`messages[].name`) is usually a person. It is sent with the kept parts, and there a
+  finding refuses when a rule verified it or when it is a `person`; an unverified one of another kind does not, since
+  participants are often numbers. A policy that allows a name lets it pass, as everywhere. *Added on 2027-01-01, while
+  building: without it the name of an undeclared person reached the provider in the one field made for it, where v0.7
+  refused.*
+- **M-5 is withdrawn** (2027-01-01): nothing is lost against v0.7 on the names of tools, which v0.7 did not read.
+- **A known name word in the name of a participant refuses, and no verdict is asked.** Measured on identifiers: on a
+  known word inside one the verdict is `name` 48 times in 48, and also 12 times in 12 where the word is an ordinary one
+  (`mark_as_read`). The question would cost a request and change nothing. So a scope that knows a person called Mark
+  refuses a participant called `mark_bot`.
 - Under `analyse: marked` the identifiers are still searched for known values, and `Searched` is not, as today
   (`psgateway/protect.go:148`).
-- **To check a set of tools beforehand** an application makes one call with it: the refusal names the member
-  (`Refusal.Member`), and never the value. No operation is added for it.
 
 ### 5.9 Migration 0056
 
@@ -663,7 +661,7 @@ IDs continue from T-2744 and T-R276. Tests first: plan, rule 2.
 | T-2759 | Names: parts to one token, `NAME` and `SURNAME` by role; `name` is `NAME`; a title and initials in clear; initials end a run; a part made of known words takes them; the role of the first time stays |
 | T-2760 | Verdicts: `name` replaces with the word's token; `not_a_name` leaves the word and keeps the finding there; a word inside an address; a word learnt in the call is asked once more with no kinds, and never a third time |
 | T-2761 | No recognizer configured: every occurrence of a known name word replaced, nothing asked. Configured and down: a call with a candidate refused; a call with no candidate and no kinds passes |
-| T-2762 | Identifiers: a known value, a known name word and a term of the tenant each refuse, naming the member and no value; a name the recognizer would find does not; nothing about an identifier is asked (the fake saw only the texts) |
+| T-2762 | Identifiers: a known value, a known name word and a term of the tenant each refuse, naming the member and no value; a name the recognizer would find does not; nothing about an identifier that is no participant's name is asked; the name of a participant is asked with the kept parts, and refuses on a person or a verified finding (added on 2027-01-01) |
 | T-2763 | Kept parts and metadata values: the same three refuse, and so does a finding with `canonical`; a finding without it does not; they are texts of the one question of the call; with no kinds nothing is asked; a refused call keeps no metadata, as today; under `analyse: marked` kept parts are not searched |
 | T-2764 | Declared names: `given` and `family` whole; `text` at white space and apostrophes; no role guessed |
 
@@ -805,11 +803,12 @@ These are measures of a design, on a few hundred values, run once. T-2775 repeat
 2. **Memory at the limit.** 17.1 measured a peak of 814 to 848 MiB and, once, 1,000 under a limit of 1,000 MB.
    The Compose file and the chart set exactly the 1,000 MB of PSN-12. A recognizer killed for memory refuses the
    calls until it is back; in the chart it also makes the pod not ready.
-3. **A name nobody declared is no longer refused in the name of a tool** (§5.8, M-5). And what is replaced is replaced
-   too often in structured content: if the values of a tool result are marked at the rates of §11, a model reads
-   `<PHONE_7>` where a time or an identifier was. They are restored in the answer, so nothing breaks, but the
-   model works with less. The figures of §11 are for a value asked alone; inside a document they may be better.
-   T-2775 measures it, and 17.1 measured 3 harmless words in 100 for the measured kinds on its texts.
+3. **What is replaced is replaced too often in structured content**: if the values of a tool result are marked at the
+   rates of §11, a model reads `<PHONE_7>` where a time or an identifier was. They are restored in the answer, so
+   nothing breaks, but the model works with less. The figures of §11 are for a value asked alone; inside a document
+   they may be better. T-2775 measures it, and 17.1 measured 3 harmless words in 100 for the measured kinds on its
+   texts. *Corrected on 2027-01-01: this risk also said that a name nobody declared is no longer refused in the name of
+   a tool; v0.7 did not refuse it (§5.8).*
 4. **`main` refuses a database of v0.7** between this sprint and 17.4. It is the fail-closed choice and it is
    what the maintainer asked; nobody should deploy `main` on such a database before 17.4.
 5. **Two questions for one call** when a call brings new names (§5.6): the second is small, but a call at the
@@ -826,7 +825,7 @@ These are measures of a design, on a few hundred values, run once. T-2775 repeat
 | M-2 | `ordinary_words`, `labels`, `detect` and `model_digest` are removed with no period of deprecation | Removed: each is refused with a message; nothing stored is lost (the columns stay until 17.4) | maintainer |
 | M-3 | Seventy words become reserved labels; a tenant of v0.7 may have values under one | New policies refused, stored ones refuse their calls; the stored values are listed by the command of 17.4. The other ways: fewer languages in the table, or a prefix for the tenant's labels | maintainer, by 17.4 |
 | M-4 | PSN-02, PSN-03 and PSN-11 are amended with the text of §3; PSN-12 as decided | Written as proposed texts in the requirements, marked with the date | maintainer |
-| M-5 | A name that nobody declared, in the name of a tool or of a member, is no longer refused: less than v0.7 for Italian names, and not what step 7 says | Taken: the other way refuses six calls in ten with thirty tool names (§11). E-mail addresses, cards, phones and codes in metadata and kept parts go on being refused (§5.8) | maintainer, by 17.4 |
+| M-5 | *Withdrawn on 2027-01-01, while building.* It said that a name nobody declared is no longer refused in the name of a tool or of a member: v0.7 did not read those names either, so nothing is lost (§5.8) | — | — |
 | T-1 | Memory entries sealed (D-2) | Sealed. Plain entries are 25 lines less and hold up to 64 MiB of canonical forms for an hour | reviewer of 17.4 |
 | T-2 | A national kind in a country that does not have it is accepted in a policy | Accepted, as decision B of step 6 | — |
 | T-3 | Clearing the country of a tenant whose policies list a national kind | Allowed; the calls are then refused with `country_required`. A check when the setting is written would be a second place for one rule | — |
@@ -839,11 +838,15 @@ first design asked the recognizer nothing about the three places; changed as §5
 or a card number in a metadata header was refused by v0.7 and would have been let through. M-1 to M-5 are listed for
 the maintainer at the end of the epic, and each can still be changed in 17.4.
 
+*Corrected on 2027-01-01, while building: M-5 is withdrawn (§5.8); M-1 to M-4 remain for the maintainer.*
+
 ### What the accepted design did not say, or said wrongly
 
-1. **The check of identifiers cannot move to the recognizer** (step 7): measured, §5.8 and M-5. And they could
-   not be "one more text of the same request" either: a request has one list of kinds, and the kinds of a policy
-   would refuse `get_weather_rome` for its place.
+1. **The check of identifiers cannot move to the recognizer** as one more text of the same request (step 7): a
+   request has one list of kinds, and the kinds of a policy would refuse an identifier such as `get_weather_rome` for
+   its place. *Corrected on 2027-01-01, while building: step 7 took the names of tools and of their members for
+   identifiers; they are never read, in v0.7 neither (§5.8). The names of participants are read, and asked about with
+   the kept parts.*
 2. **The table of labels reserves words tenants may already use** (step 3): §5.7, M-3.
 3. **`iban` is "translated" in one place and "not converted" in another** (step 7, the two tables). Both are true
    of different things: the kind of a policy is translated (17.4); a stored value is not converted (D-6).
