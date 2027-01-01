@@ -3,6 +3,7 @@ package scope_test
 import (
 	"testing"
 
+	"github.com/pandokos/pandokos/internal/modules/pseudonymization/jsontext"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/scope"
 )
 
@@ -34,5 +35,24 @@ func TestSignsAtTheEnds(t *testing.T) {
 		if a.out[0] != c.want {
 			t.Errorf("%q: %q, want %q", text, a.out[0], c.want)
 		}
+	}
+}
+
+// A new value whose writing has a sign that its place does not, as one found by a value learnt in the call, takes the
+// sign into its place.
+func TestSignsOfANewValue(t *testing.T) {
+	b := newBox(t, scope.Options{})
+	const text = "il numero +39 342 000 1234."
+	v, err := jsontext.Decode(text, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repl, _, _, err := b.s.Protect([]scope.Text{{View: v}}, [][]scope.Found{{{Start: 11, End: 26, Kind: scope.KindPhone,
+		Written: "+39 342 000 1234", Canonical: "+393420001234", Given: true}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := v.Rewrite(repl[0]); err != nil || out != "il numero <PHONE_1>." {
+		t.Errorf("%q %v", out, err)
 	}
 }
