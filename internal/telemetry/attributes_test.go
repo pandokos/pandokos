@@ -14,7 +14,7 @@ import (
 )
 
 // recognizerOutcomes are the outcomes of a request to the recognizer (sprint 16.1, section 5.3).
-var recognizerOutcomes = []string{"ok", "too_large", "timeout", "unavailable", "overloaded", "blocked", "invalid_response", "contract_mismatch", "model_mismatch"}
+var recognizerOutcomes = []string{"ok", "too_large", "timeout", "unavailable", "overloaded", "blocked", "invalid_response", "contract_mismatch", "digest_mismatch", "refused"}
 
 // errorCodes are the error codes of ADR 0020, the family.ErrorCode constants.
 var errorCodes = []string{

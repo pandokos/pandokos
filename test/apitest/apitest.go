@@ -34,7 +34,6 @@ import (
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/limits"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/perm"
 	"github.com/pandokos/pandokos/internal/modules/llmgateway/pricing/genaiprices"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	_ "github.com/pandokos/pandokos/internal/modules/pseudonymization/perm" // its permissions and role, as the binary declares them
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psadmin"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
@@ -527,10 +526,9 @@ func (b *build) compose(tb testing.TB, o *admin.Options) {
 	}
 	// Pseudonymization's part, unless the options already hold one of their own.
 	if !slices.ContainsFunc(parts, func(p admin.Part) bool { return p.Owner == psadmin.Owner }) {
-		lists := names.Load()
-		parts = append(parts, psadmin.New(psadmin.Options{Logger: base.Logger(), Lists: lists,
-			Store:    psstore.New(psstore.Options{DB: base.DB(), Keys: o.Keyring, Lists: lists, Logger: base.Logger()}),
-			Upgraded: base.DB().UpgradeCompleted}).Part())
+		parts = append(parts, psadmin.New(psadmin.Options{Logger: base.Logger(),
+			Store:    psstore.New(psstore.Options{DB: base.DB(), Keys: o.Keyring, Logger: base.Logger()}),
+			Upgraded: base.DB().UpgradeCompleted, Catalogues: NewRecognizerCatalogue()}).Part())
 	}
 	o.Base, o.Parts = base, parts
 	b.dirty = false

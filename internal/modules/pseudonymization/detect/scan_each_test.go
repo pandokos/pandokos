@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 )
 
@@ -22,7 +21,7 @@ func costly(instructions int) *policy.Compiled {
 }
 
 func TestScanEachBoundsEachText(t *testing.T) {
-	p := &detect.Pipeline{Lists: names.Load()}
+	p := &detect.Pipeline{}
 	r := costly(400) // 90,000 characters in all for Scan
 	text := strings.Repeat("a ", 30000) + "TK-12"
 	vs := views(t, text, text)
@@ -62,7 +61,7 @@ func (c *endsAfter) Err() error {
 }
 
 func TestScanEachEndsWithTheContext(t *testing.T) {
-	p := &detect.Pipeline{Lists: names.Load()}
+	p := &detect.Pipeline{}
 	c := &endsAfter{Context: context.Background(), left: 2}
 	_, err := p.ScanEach(c, views(t, "uno", "due", "tre", "quattro"), costly(400))
 	if !errors.Is(err, context.DeadlineExceeded) || c.left != -1 {

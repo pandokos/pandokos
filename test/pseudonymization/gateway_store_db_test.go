@@ -10,12 +10,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/pandokos/pandokos/internal/kernel/store"
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	kernelvault "github.com/pandokos/pandokos/internal/kernel/vault"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psgateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
@@ -33,13 +33,25 @@ func overRole(t *testing.T, d *dbtest.Database) func(store.Role) *psstore.Store 
 		if err != nil {
 			t.Fatal(err)
 		}
-		return psstore.New(psstore.Options{DB: db, Keys: ring, Lists: names.Load()})
+		return psstore.New(psstore.Options{DB: db, Keys: ring})
 	}
+}
+
+// overGateway is the gateway's protection over the store of its role, with a recognizer whose catalogue was read.
+func overGateway(t *testing.T, over func(store.Role) *psstore.Store) *psgateway.Gateway {
+	t.Helper()
+	client := newRecognizer(t).client(t)
+	if _, err := client.Info(ctxFor(t)); err != nil {
+		t.Fatal(err)
+	}
+	return psgateway.New(psgateway.Options{Store: psgateway.Database(over(store.RoleGateway)), Recognizer: client,
+		MaxCharacters: 1 << 20, MaxNewValues: 2000, ProtectTimeout: time.Minute, Concurrency: 2, CacheBytes: 1 << 20,
+		CacheAge: time.Hour})
 }
 
 // plainPolicy is a default policy with nothing to seal.
 func plainPolicy(name string) policy.Policy {
-	return policy.Policy{Name: name, Default: true, Kinds: []canon.Kind{canon.Email}, OrdinaryWords: "second_sign",
+	return policy.Policy{Name: name, Default: true, Kinds: []canon.Kind{canon.Email},
 		Unreadable: "refuse", Analyse: "all"}
 }
 
@@ -62,7 +74,7 @@ func TestPolicyWritesMakeTheDataKey(t *testing.T) {
 	t.Parallel()
 	d := newDB(t)
 	over := overRole(t, d)
-	admin, gateway := over(store.RoleAdmin), psgateway.New(psgateway.Options{Store: psgateway.Database(over(store.RoleGateway))})
+	admin, gateway := over(store.RoleAdmin), overGateway(t, over)
 	put := func(t *testing.T, id tenant.ID, name string) {
 		t.Helper()
 		if _, err := admin.PutPolicy(asPlatform(t), id, plainPolicy(name), true, nil); err != nil {
@@ -155,7 +167,7 @@ func TestGatewayTextsGiveWay(t *testing.T) {
 	if _, err := over(store.RoleAdmin).PutPolicy(asPlatform(t), id, plainPolicy("standard"), true, nil); err != nil {
 		t.Fatal(err)
 	}
-	g := psgateway.New(psgateway.Options{Store: psgateway.Database(over(store.RoleGateway))})
+	g := overGateway(t, over)
 	shaped := func(from, n int) string {
 		var b strings.Builder
 		for i := range n {

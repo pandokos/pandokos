@@ -321,9 +321,7 @@ linters:
             - "**/internal/modules/pseudonymization/scope/**"
             - "**/internal/modules/pseudonymization/token/**"
             - "**/internal/modules/pseudonymization/canon/**"
-            - "**/internal/modules/pseudonymization/role/**"
             - "**/internal/modules/pseudonymization/jsontext/**"
-            - "**/internal/modules/pseudonymization/pattern/**"
             - "**/internal/modules/pseudonymization/policy/**"
             - "!$test"
           deny:

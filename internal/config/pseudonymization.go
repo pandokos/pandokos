@@ -39,7 +39,9 @@ type Recognizer struct {
 	TLS             RecognizerTLS `yaml:"tls"`
 	RequestTimeout  Duration      `yaml:"request_timeout"`
 	MaxRequestBytes int           `yaml:"max_request_bytes"`
-	ModelDigest     string        `yaml:"model_digest"`
+	Digest          string        `yaml:"digest"`
+
+	RemovedRecognizer `yaml:",inline"`
 
 	// Filled by Load.
 	URL      *url.URL       `yaml:"-"`
@@ -76,7 +78,7 @@ func protectedCallKeys() []keyDef {
 			setInt(func(c *Config) *int { return &g(c).MaxCharacters })),
 		serveDef(gatewayPrefix+"max_new_values", "integer", "2000", "Most new values that one call adds to a scope, 1 to 10000",
 			setInt(func(c *Config) *int { return &g(c).MaxNewValues })),
-		serveDef(gatewayPrefix+"recognizer_concurrency", "integer", "2", "Most requests of protected calls at the recognizer at once, 1 to 64",
+		serveDef(gatewayPrefix+"recognizer_concurrency", "integer", "2", "Most requests at the recognizer at once, of protected calls and of the direct API, 1 to 64",
 			setInt(func(c *Config) *int { return &g(c).RecognizerConcurrency })),
 		serveDef(gatewayPrefix+"recognizer_cache", "integer", "67108864", "Memory in bytes for the answers of the recognizer about texts already read, 1048576 to 1073741824",
 			setInt(func(c *Config) *int { return &g(c).RecognizerCache })),
@@ -123,12 +125,12 @@ func recognizerKeys() []keyDef {
 			setDuration(func(c *Config) *Duration { return &r(c).RequestTimeout })),
 		serveDef(recognizerPrefix+"max_request_bytes", "integer", "262144", "Largest body of a request sent to the recognizer, 20480 to 1048576",
 			setInt(func(c *Config) *int { return &r(c).MaxRequestBytes })),
-		serveDef(recognizerPrefix+"model_digest", "string", "", "When set, the only model accepted: sha256: and 64 hexadecimal digits",
-			setString(func(c *Config) *string { return &r(c).ModelDigest })),
+		serveDef(recognizerPrefix+"digest", "string", "", "When set, the only recognizer accepted: sha256: and 64 hexadecimal digits",
+			setString(func(c *Config) *string { return &r(c).Digest })),
 	}
 }
 
-var reModelDigest = regexp.MustCompile(`^sha256:[0-9a-fA-F]{64}$`)
+var reDigest = regexp.MustCompile(`^sha256:[0-9a-fA-F]{64}$`)
 
 // validateRecognizer applies the rules of the keys of the recognizer; only serve reads them. It fills the parsed
 // address and networks. No message quotes the address, which may hold user information, or a file.
@@ -149,7 +151,7 @@ func validateRecognizer(c *Config) []Problem {
 			{"tls.client_key_file", r.TLS.ClientKeyFile != ""},
 			{"request_timeout", r.RequestTimeout != d.RequestTimeout},
 			{"max_request_bytes", r.MaxRequestBytes != d.MaxRequestBytes},
-			{"model_digest", r.ModelDigest != ""},
+			{"digest", r.Digest != ""},
 		} {
 			if k.set {
 				add(k.name, "must not be set without "+recognizerPrefix+"address")
@@ -220,8 +222,8 @@ func validateRecognizer(c *Config) []Problem {
 	if n := r.MaxRequestBytes; n < minRecognizerRequest || n > 1048576 {
 		add("max_request_bytes", "must be between 20480 and 1048576")
 	}
-	if r.ModelDigest != "" && !reModelDigest.MatchString(r.ModelDigest) {
-		add("model_digest", "must be sha256: followed by 64 hexadecimal digits")
+	if r.Digest != "" && !reDigest.MatchString(r.Digest) {
+		add("digest", "must be sha256: followed by 64 hexadecimal digits")
 	}
 	return ps
 }

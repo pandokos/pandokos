@@ -120,6 +120,7 @@ A record is *proposed* until the maintainer accepts it, by merging its pull requ
 | [0112](0112-what-1-0-keeps-stable.md) | What 1.0 keeps stable, how something is removed, and how long a version is supported | accepted |
 | [0113](0113-the-recognizer-finds-and-pandokos-replaces.md) | The recognizer finds and Pandokos replaces: contract version 2, an engine without Presidio, modules as data | proposed |
 | [0114](0114-kinds-their-levels-language-and-country.md) | Kinds and their levels; what language and country choose | proposed |
+| [0115](0115-what-the-module-does-alone-and-who-decides-on-a-known-word.md) | What the module does alone, and who decides on a known word | proposed |
 
 ## Questions from SOW 0.1 and where they were decided
 

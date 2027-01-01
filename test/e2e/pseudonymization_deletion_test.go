@@ -85,7 +85,7 @@ func TestDeletionOfATenantWithAVault(t *testing.T) {
 		t.Error("the protected call reached the provider with a value")
 	}
 	// Only a model that a policy exempts leaves a row for the day; an exempt account leaves none.
-	policy := testutil.WriteSecret(t, "exempting-policy", `{"name":"exempting","exempt_models":["openai/`+fakeprovider.ModelBasic+`"]}`)
+	policy := testutil.WriteSecret(t, "exempting-policy", `{"name":"exempting","kinds":[],"exempt_models":["openai/`+fakeprovider.ModelBasic+`"]}`)
 	run(doomedAdmin, "pseudonymization", "policy", "apply", "--tenant", doomed.TenantID, "--file", policy)
 	made := run(doomedAdmin, "service-account", "create", "--tenant", doomed.TenantID, "--role", "inference", "-o", "json", "exempting")
 	var lenient struct{ ID string }

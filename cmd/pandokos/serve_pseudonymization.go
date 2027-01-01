@@ -24,15 +24,12 @@ func (p *process) setupProtection(m *telemetry.Metrics) *psgateway.Gateway {
 	})}
 	o := psgateway.Options{
 		Store: psgateway.Database(g.store), PolicyTTL: time.Duration(p.cfg.Cache.PrincipalTTL),
-		Counted:        m.PseudonymizationRecognizerCache,
 		ProtectTimeout: time.Duration(limits.ProtectTimeout),
 		MaxCharacters:  limits.MaxCharacters,
 		MaxNewValues:   limits.MaxNewValues,
-		Concurrency:    limits.RecognizerConcurrency,
-		CacheBytes:     limits.RecognizerCache,
 	}
 	if p.recognizer != nil {
-		o.Recognizer = p.recognizer.client
+		o.Recognizer, o.Asks = p.recognizer.client, p.recognizer.asks
 	}
 	g.gw = psgateway.New(o)
 	g.out = p.newExport(g.store, m)
@@ -54,6 +51,7 @@ const recognizerProbeEvery = 30 * time.Second
 // protected accounts depend on it, so its state is a metric and a log line.
 type recognizerParts struct {
 	client *recognizer.Client
+	asks   *psgateway.Recognizer // how the gateway and the direct API ask it: one for the process
 	logger *slog.Logger
 	up     atomic.Bool
 }
@@ -75,22 +73,28 @@ func (p *process) setupRecognizer(metrics func() *telemetry.Metrics) error {
 	r := &recognizerParts{logger: p.logger}
 	r.client = recognizer.New(recognizer.Options{
 		Transport: transport, Address: cfg.URL, RequestTimeout: time.Duration(cfg.RequestTimeout),
-		MaxRequestBytes: cfg.MaxRequestBytes, ModelDigest: cfg.ModelDigest, Logger: p.logger,
+		MaxRequestBytes: cfg.MaxRequestBytes, Digest: cfg.Digest, Logger: p.logger,
 		Observe: func(outcome string, d time.Duration) { metrics().ObserveRecognizerRequest(outcome, d) },
+	})
+	limits := p.cfg.Pseudonymization.Gateway
+	r.asks = psgateway.NewRecognizer(psgateway.RecognizerOptions{Client: r.client,
+		Concurrency: limits.RecognizerConcurrency, CacheBytes: limits.RecognizerCache,
+		Counted: func(hits, misses int) { metrics().PseudonymizationRecognizerCache(hits, misses) },
 	})
 	p.recognizer = r
 	p.sources.Recognizer = func() telemetry.RecognizerStats { return telemetry.RecognizerStats{Up: r.up.Load()} }
 	return nil
 }
 
-// probe asks the recognizer for its description at start and every 30 s until ctx ends, and writes one line at
-// each change of the answer: available, or unavailable with its outcome.
+// probe reads the catalogue of the recognizer, which the client holds, at start and every 30 s until ctx ends. It
+// writes one line at each change of the outcome: available, or unavailable with its outcome; and one when another
+// recognizer than the last one read answers.
 func (r *recognizerParts) probe(ctx context.Context) {
 	t := time.NewTicker(recognizerProbeEvery)
 	defer t.Stop()
-	last := ""
+	last, digest := "", ""
 	for {
-		info, err := r.client.Info(ctx)
+		catalogue, err := r.client.Info(ctx)
 		if ctx.Err() != nil {
 			return
 		}
@@ -99,11 +103,17 @@ func (r *recognizerParts) probe(ctx context.Context) {
 		switch {
 		case outcome == last:
 		case err == nil:
-			r.logger.Info("recognizer available", "model", info.Model.Name, "model_digest", info.Model.Digest, "contract", info.Contract)
+			r.logger.Info("recognizer available", "model", catalogue.Model.Name, "digest", catalogue.Digest, "contract", catalogue.Contract)
 		default:
 			r.logger.Warn("recognizer unavailable", "outcome", outcome)
 		}
 		last = outcome
+		if err == nil {
+			if digest != "" && digest != catalogue.Digest {
+				r.logger.Warn("recognizer changed", "previous_digest", digest, "digest", catalogue.Digest)
+			}
+			digest = catalogue.Digest
+		}
 		select {
 		case <-ctx.Done():
 			return

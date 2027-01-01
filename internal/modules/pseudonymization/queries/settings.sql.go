@@ -24,9 +24,22 @@ func (q *Queries) CountScope(ctx context.Context, maximum int32) (int64, error) 
 	return result.RowsAffected(), nil
 }
 
+const getRetention = `-- name: GetRetention :one
+SELECT s.unused_retention_days FROM pandokos.pseudonymization_settings s
+`
+
+// What the worker reads: it has no right on the other columns.
+func (q *Queries) GetRetention(ctx context.Context) (*int32, error) {
+	row := q.db.QueryRow(ctx, getRetention)
+	var unused_retention_days *int32
+	err := row.Scan(&unused_retention_days)
+	return unused_retention_days, err
+}
+
 const getSettings = `-- name: GetSettings :one
 
-SELECT s.default_restore, s.default_similar_words, s.unused_retention_days, s.scopes, s.name_key_version
+SELECT s.default_restore, s.default_similar_words, s.unused_retention_days, s.scopes, s.name_key_version,
+       s.language, s.country
   FROM pandokos.pseudonymization_settings s
 `
 
@@ -36,6 +49,8 @@ type GetSettingsRow struct {
 	UnusedRetentionDays *int32
 	Scopes              int32
 	NameKeyVersion      *int32
+	Language            *string
+	Country             *string
 }
 
 // Statements of the settings of a tenant: the defaults of its scopes, the retention, the count of its scopes and the
@@ -49,6 +64,8 @@ func (q *Queries) GetSettings(ctx context.Context) (GetSettingsRow, error) {
 		&i.UnusedRetentionDays,
 		&i.Scopes,
 		&i.NameKeyVersion,
+		&i.Language,
+		&i.Country,
 	)
 	return i, err
 }
@@ -57,7 +74,8 @@ const lockSettings = `-- name: LockSettings :one
 INSERT INTO pandokos.pseudonymization_settings AS s (tenant_id)
 VALUES ($1)
     ON CONFLICT (tenant_id) DO UPDATE SET updated_at = s.updated_at
-RETURNING s.default_restore, s.default_similar_words, s.unused_retention_days, s.scopes, s.name_key_version
+RETURNING s.default_restore, s.default_similar_words, s.unused_retention_days, s.scopes, s.name_key_version,
+          s.language, s.country
 `
 
 type LockSettingsRow struct {
@@ -66,6 +84,8 @@ type LockSettingsRow struct {
 	UnusedRetentionDays *int32
 	Scopes              int32
 	NameKeyVersion      *int32
+	Language            *string
+	Country             *string
 }
 
 // Creates the row when the tenant has none and locks it until the transaction ends.
@@ -78,6 +98,8 @@ func (q *Queries) LockSettings(ctx context.Context, tenantID pgtype.UUID) (LockS
 		&i.UnusedRetentionDays,
 		&i.Scopes,
 		&i.NameKeyVersion,
+		&i.Language,
+		&i.Country,
 	)
 	return i, err
 }
@@ -115,6 +137,8 @@ UPDATE pandokos.pseudonymization_settings
    SET default_restore = $1::text,
        default_similar_words = $2::boolean,
        unused_retention_days = $3::integer,
+       language = $4::text,
+       country = $5::text,
        updated_at = now()
 `
 
@@ -122,9 +146,17 @@ type UpdateSettingsParams struct {
 	DefaultRestore      string
 	DefaultSimilarWords bool
 	UnusedRetentionDays *int32
+	Language            *string
+	Country             *string
 }
 
 func (q *Queries) UpdateSettings(ctx context.Context, arg UpdateSettingsParams) error {
-	_, err := q.db.Exec(ctx, updateSettings, arg.DefaultRestore, arg.DefaultSimilarWords, arg.UnusedRetentionDays)
+	_, err := q.db.Exec(ctx, updateSettings,
+		arg.DefaultRestore,
+		arg.DefaultSimilarWords,
+		arg.UnusedRetentionDays,
+		arg.Language,
+		arg.Country,
+	)
 	return err
 }

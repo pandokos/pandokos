@@ -129,6 +129,9 @@ func (s *State) selectValues(values []Value, keys map[Key]bool, m *selected) {
 		if ref.Label != "" { // a value without a label matches any
 			asked = append(slices.Clip(asked), wanted[Key{Kind: ref.Kind, Key: e.key}]...)
 		}
+		if written, other := s.writtenKey(ref, e); other {
+			asked = append(slices.Clip(asked), wanted[Key{Kind: ref.Kind, Label: ref.Label, Key: written}]...)
+		}
 		for _, i := range asked {
 			m.entries[ref], matched[i] = true, true
 		}

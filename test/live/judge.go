@@ -13,7 +13,7 @@ import (
 // read tokens with the code that writes them.
 const (
 	personLabels = `PERSONA|PERSON|COGNOME|SURNAME|NOME|NAME`
-	otherLabels  = `TELEFONO|EMAIL|INDIRIZZO|PHONE|ADDRESS|TAXCODE|CODICEFISCALE|IBAN|CARD|CARTA|VAT|PARTITAIVA|TEXT|TESTO`
+	otherLabels  = `TELEFONO|EMAIL|INDIRIZZO|PHONE|ADDRESS|TAXCODE|CODICEFISCALE|IBAN|CONTO|BANKACCOUNT|CARD|CARTA|VAT|PARTITAIVA|TEXT|TESTO`
 )
 
 // left finds what looks like a token, or a piece of one, in a text where every token should have been restored.

@@ -32,7 +32,7 @@ var (
 	PseudonymizationKinds      = []string{"name", "address", "email", "phone", "tax_code", "iban", "card", "vat", "text", "other"}
 	PseudonymizationValueKinds = []string{"known", "new"}
 	PseudonymizationTokenKinds = []string{"restored", "unknown", "incomplete", "near", "nested"}
-	PseudonymizationStages     = []string{"known", "pattern", "custom", "term", "recognizer", "allowed", "ordinary_left"}
+	PseudonymizationStages     = []string{"known", "custom", "term", "recognizer", "allowed"}
 
 	// Of the calls of the gateway. The reasons are those of a refusal of the module, and "port" for one that gave
 	// none.
@@ -41,7 +41,8 @@ var (
 		"restoration_failed", "invalid_request"}
 	PseudonymizationReasons = []string{"policy", "exempt_record", "body", "operation", "kept_at_provider", "unreadable", "scope_name",
 		"scope_required", "marker", "searched", "identifier", "document", "value", "successor", "panic", "timeout", "vault",
-		"recognizer", "scope_full", "new_values", "text", "internal", "port"}
+		"recognizer", "scope_full", "new_values", "text", "internal", "port", "label_reserved", "recognizer_not_configured",
+		"recognizer_unavailable", "kind_unknown", "country_required", "language", "country"}
 
 	// Why the text of a protected call was lost: the queue was full, the destination did not take it, the setting
 	// could not be read, or the process stopped.
@@ -97,19 +98,16 @@ func (m *Metrics) PseudonymizationRetention(entries int) {
 	m.inst.pseudonymizationRetained.Add(context.Background(), int64(entries))
 }
 
-// PseudonymizationFindings counts what the stages of one answer of protect found, what its allow list left and the
-// ordinary words it left (M99). A stage that is not one of the closed values is not counted.
-func (m *Metrics) PseudonymizationFindings(stages map[string]int, allowed, ordinaryLeft int) {
+// PseudonymizationFindings counts what the stages of one answer of protect found and what its allow list left (M99).
+// A stage that is not one of the closed values is not counted.
+func (m *Metrics) PseudonymizationFindings(stages map[string]int, allowed int) {
 	if m == nil || m.inst == nil {
 		return
 	}
 	for _, stage := range PseudonymizationStages {
 		n := stages[stage]
-		switch stage {
-		case "allowed":
+		if stage == "allowed" {
 			n = allowed
-		case "ordinary_left":
-			n = ordinaryLeft
 		}
 		if n > 0 {
 			m.inst.pseudonymizationFindings.Add(context.Background(), int64(n), metric.WithAttributes(attribute.String(AttrPseudonymizationStage, stage)))

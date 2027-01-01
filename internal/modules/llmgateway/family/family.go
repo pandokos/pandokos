@@ -216,7 +216,7 @@ func (c ErrorCode) Message() string {
 	case CodeNoCredential:
 		return "Pandokos: no usable provider credential for this provider."
 	case CodeInvalidRequest:
-		return `Pandokos: the request body is not accepted: it must be a JSON object with one string member "model", and must not ask for background processing or let another model answer.`
+		return `Pandokos: the request is not accepted: its body must be a JSON object with one string member "model" and must not ask for background processing or let another model answer, and each header must have a value that is accepted.`
 	case CodeRequestTimeout:
 		return "Pandokos: the request body was not received in time."
 	case CodeRateLimited:

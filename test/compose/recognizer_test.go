@@ -97,8 +97,8 @@ func TestRecognizerOverride(t *testing.T) {
 		len(r.Ports) != 0 || !strings.Contains(strings.Join(r.Healthcheck.Test, " "), "127.0.0.1:8091/readyz") {
 		t.Errorf("the service: %+v", r)
 	}
-	if got := r.MemLimit; got != "629145600" && got != float64(629145600) {
-		t.Errorf("mem_limit %v, want 600m", got)
+	if got := r.MemLimit; got != "1048576000" && got != float64(1048576000) {
+		t.Errorf("mem_limit %v, want 1000m", got)
 	}
 	network := c.Networks["recognizer"]
 	if !network.Internal || len(network.IPAM.Config) != 1 || network.IPAM.Config[0].Subnet != "172.31.254.0/29" {

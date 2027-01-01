@@ -191,6 +191,7 @@ func TestReplicasPersonalCanary(t *testing.T) {
 			c.Plant(name, mail)
 			own = append(own, name, mail)
 			recognizer.Person(name.Text)
+			recognizer.Canonical("email", mail.Text, mail.Text)
 			head, text := protectedCall(t, w, i, a.Key, "call", "Sono "+name.Text+". Scrivetemi a "+mail.Text+".", stream, nil)
 			if head.Get("X-Pandokos-Protection") != "protected" {
 				t.Errorf("replica %d: the call is not protected", i)
@@ -220,6 +221,7 @@ func TestReplicasPersonalCanary(t *testing.T) {
 		for i := range each {
 			mail := personal.For(a.Name, scope+string(rune('a'+i))).Value(personal.Email)
 			c.Plant(mail)
+			recognizer.Canonical("email", mail.Text, mail.Text)
 			texts = append(texts, map[string]string{"text": "scrivi a " + mail.Text})
 		}
 		body, err := json.Marshal(map[string]any{"scope": scope, "texts": texts})

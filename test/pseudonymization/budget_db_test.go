@@ -33,7 +33,7 @@ func TestCallBudget(t *testing.T) {
 	if testing.Short() {
 		t.Skip("measures times")
 	}
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	text := "Ha scritto Mario Rossi per la pratica, poi Giulia Bianchi ha risposto. " + strings.Repeat("Il resto del messaggio non ha nomi. ", 30)
 	w.rec.people("Mario", "Rossi", "Giulia", "Bianchi")
 	var fresh struct {
@@ -114,7 +114,8 @@ func TestPolicyBudget(t *testing.T) {
 		t.Skip("measures times")
 	}
 	w := newWorld(t)
-	six := []string{"email", "phone", "tax_code", "iban", "card", "vat"}
+	w.send(t, "PATCH", "/settings", obj{"country": "IT"})
+	six := []string{"email", "phone", "tax_code", "bank_account", "card", "vat"}
 	message := "Il resto del messaggio non ha nulla da proteggere. "
 	sizes := []struct {
 		name        string
@@ -152,9 +153,8 @@ func TestPolicyBudget(t *testing.T) {
 		if size.name == "the largest call" {
 			texts = []obj{{"text": size.text}, {"text": size.text}, {"text": size.text}}
 		}
-		body := obj{"scope": "budget", "texts": texts, "detect": "known"}
+		body := obj{"scope": "budget", "texts": texts}
 		base := measure(body)
-		delete(body, "detect")
 		for _, p := range []struct {
 			name   string
 			policy obj
@@ -183,6 +183,8 @@ func TestFindingsAreCounted(t *testing.T) {
 	w := newWorld(t)
 	w.putPolicy(t, "standard", obj{"default": true, "kinds": []string{"email"}, "terms": terms("PROJECT", "Aurora"),
 		"patterns": []obj{{"label": "PRACTICE", "expression": "PR-[0-9]{6}"}}, "allow": []string{"info@example.test"}})
+	w.rec.Value("email", "anna@example.test")
+	w.rec.Value("email", "info@example.test")
 	w.must(t, "/protect", obj{"scope": "counted", "texts": []obj{{"text": "Aurora, PR-123456, anna@example.test, info@example.test"}}}, nil)
 	scrape := httptest.NewRecorder()
 	w.metrics.Handler().ServeHTTP(scrape, httptest.NewRequest(http.MethodGet, "/metrics", nil))
@@ -197,7 +199,7 @@ func TestFindingsAreCounted(t *testing.T) {
 			got[stage] = line[strings.LastIndex(line, " ")+1:]
 		}
 	}
-	want := map[string]string{"pattern": "1", "custom": "1", "term": "1", "allowed": "1"}
+	want := map[string]string{"recognizer": "1", "custom": "1", "term": "1", "allowed": "1"}
 	if !maps.Equal(got, want) {
 		t.Errorf("the findings by stage are %v, want %v", got, want)
 	}

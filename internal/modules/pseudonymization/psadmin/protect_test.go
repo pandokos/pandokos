@@ -64,17 +64,18 @@ func (c *counting) Find(views []jsontext.View, spans detect.Spans, scanned detec
 }
 
 func emailPolicy(expression string) psstore.Applied {
-	p := policy.Normalize(policy.Policy{Name: "main", Kinds: []canon.Kind{canon.Email},
+	p := policy.Normalize(policy.Policy{Name: "main", Kinds: []canon.Kind{},
 		Content: policy.Content{Patterns: []policy.Pattern{{Label: "PRACTICE", Expression: expression}}}})
 	return psstore.Applied{Source: psstore.SourceDefault, ID: "id", Version: 1, Policy: &p}
 }
 
 // T-2015: the patterns run once a call. A call whose scope changes between the read and the lock is computed twice
-// and the texts are scanned once; the answer is that of the second computation.
+// and the texts are scanned once; the answer is that of the second computation. Each computation has a value to make,
+// and so finds twice: the second time what it made is looked for in every text.
 func TestThePatternsRunOnce(t *testing.T) {
 	t.Parallel()
 	const mail = "zeta@example.com"
-	changed := &scope.State{Lists: server(nil, &bytes.Buffer{}).lists()}
+	changed := &scope.State{}
 	changed.Apply(scope.Plan{Entries: []scope.NewEntry{{Kind: canon.Email, Number: 7,
 		Key: canon.Key(canon.Email, canon.Normalized, mail), Shown: mail}}})
 	f := &policied{applied: emailPolicy("PR-[0-9]{6}"), changed: changed}
@@ -82,17 +83,17 @@ func TestThePatternsRunOnce(t *testing.T) {
 	s := server(f, &logs)
 	var scans, finds int
 	s.newFinder = func() finder {
-		return &counting{Pipeline: detect.Pipeline{Lists: s.lists()}, scans: &scans, finds: &finds}
+		return &counting{Pipeline: detect.Pipeline{}, scans: &scans, finds: &finds}
 	}
 	out, err := s.ProtectTexts(caller(), adminapi.ProtectTextsInput{Tenant: aTenant,
-		Body: adminapi.ProtectRequest{Scope: "c", Texts: []adminapi.ProtectText{{Text: "a " + mail}}}})
+		Body: adminapi.ProtectRequest{Scope: "c", Texts: []adminapi.ProtectText{{Text: "a " + mail + " PR-123456"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if scans != 1 || finds != 2 || f.writes != 1 {
-		t.Errorf("%d scans, %d computations, %d writes", scans, finds, f.writes)
+	if scans != 1 || finds != 4 || f.writes != 1 {
+		t.Errorf("%d scans, %d findings, %d writes", scans, finds, f.writes)
 	}
-	if out.Texts[0].Text != "a <EMAIL_7>" || out.Policy != "main" {
+	if out.Texts[0].Text != "a <EMAIL_7> <PRACTICE_1>" || out.Policy != "main" {
 		t.Errorf("the answer is not that of the second computation: %q under %q", out.Texts[0].Text, out.Policy)
 	}
 }
@@ -108,7 +109,6 @@ func TestThePolicyIsReadForTheCaller(t *testing.T) {
 	f := &policied{applied: emailPolicy("PR-[0-9]{6}"), changed: &scope.State{}}
 	var logs bytes.Buffer
 	s := server(f, &logs)
-	f.changed.Lists = s.lists()
 	for _, p := range []authz.Principal{
 		{Kind: authz.KindServiceAccount, ID: account, TenantID: tid},
 		{Kind: authz.KindUser, ID: account, TenantID: tid},

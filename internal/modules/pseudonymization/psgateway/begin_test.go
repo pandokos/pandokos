@@ -10,7 +10,6 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psgateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
@@ -238,7 +237,7 @@ func TestMarkersWhereNoneIsRead(t *testing.T) {
 // BenchmarkMarkedParts is a call of 900,000 characters of which one part is marked: plain text, and a document
 // written in strings of JSON three deep.
 func BenchmarkMarkedParts(b *testing.B) {
-	g := psgateway.New(psgateway.Options{Store: with(func(p *policy.Policy) { p.Analyse = "marked" }), Lists: names.Load()})
+	g := gatewayOf(b, with(func(p *policy.Policy) { p.Analyse = "marked" }), nil)
 	nested := strings.Repeat(`{"line":"a \"word\" and\nanother"},`, 100)
 	for range 2 {
 		out, err := json.Marshal(nested)
@@ -266,7 +265,7 @@ func BenchmarkMarkedParts(b *testing.B) {
 func TestStablePrefix(t *testing.T) {
 	for _, scopeName := range []string{"", "s1"} {
 		w := recognizing(t, map[string]string{"my colleague Qorvel": "person"})
-		g := gatewayOf(t, with(func(p *policy.Policy) { p.Kinds = []canon.Kind{canon.Email, canon.Name} }),
+		g := gatewayOf(t, with(func(p *policy.Policy) { p.Kinds = []canon.Kind{canon.Email, "person"} }),
 			func(o *psgateway.Options) { o.Recognizer = w.client(t) })
 		var history, before []string
 		changes := 0

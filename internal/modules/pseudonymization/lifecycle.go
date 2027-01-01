@@ -15,9 +15,9 @@ import (
 // columns are named: with movedColumns, a destination whose tables differ is refused and nothing is left behind.
 var movedTables = []move.Table{
 	{Name: "pseudonymization_settings", Class: move.ClassRecord,
-		Export: "COPY (SELECT tenant_id, default_restore, default_similar_words, unused_retention_days, scopes, name_key_version, updated_at, export_enabled, export_endpoint, export_headers, export_headers_key_version" +
+		Export: "COPY (SELECT tenant_id, default_restore, default_similar_words, unused_retention_days, scopes, name_key_version, updated_at, export_enabled, export_endpoint, export_headers, export_headers_key_version, language, country" +
 			" FROM pandokos.pseudonymization_settings WHERE " + move.ByTenant + " ORDER BY tenant_id) TO STDOUT",
-		Import: "COPY pandokos.pseudonymization_settings (tenant_id, default_restore, default_similar_words, unused_retention_days, scopes, name_key_version, updated_at, export_enabled, export_endpoint, export_headers, export_headers_key_version) FROM STDIN",
+		Import: "COPY pandokos.pseudonymization_settings (tenant_id, default_restore, default_similar_words, unused_retention_days, scopes, name_key_version, updated_at, export_enabled, export_endpoint, export_headers, export_headers_key_version, language, country) FROM STDIN",
 		Delete: "DELETE FROM pandokos.pseudonymization_settings WHERE " + move.ByTenant,
 		Count:  "SELECT count(*) FROM pandokos.pseudonymization_settings WHERE " + move.ByTenant,
 		Order:  71},

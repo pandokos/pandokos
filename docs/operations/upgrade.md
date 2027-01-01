@@ -175,7 +175,7 @@ On Kubernetes, the commands `upgrade status` and `upgrade complete` run in a pod
 |---|---|---|---|
 | E1 | Back up the database, the keys and the configuration, and keep the heads of the audit chains (platform, organizations, tenants) with their `seq`. What is written after the backup is lost if you go back: with a longer window, take the backup of the database after E2 | operator | [backup guide](backup-and-restore.md#1-what-to-back-up) |
 | E2 | Stop **every** instance of v0.7. On Kubernetes, scale the Deployments to zero | operator | [section 4](#4-the-procedure-of-a-minor-upgrade), [Kubernetes guide](kubernetes.md#9-upgrading) |
-| E3 | Run `pandokos migrate` of v1.0.0. It must end with `schema is at version 55`. With the chart, the upgrade does it when `migration.rollingOnly` is `false` | operator | [what it changes](../releases/v1.0.0.md#database), [Kubernetes guide](kubernetes.md#9-upgrading) |
+| E3 | Run `pandokos migrate` of v1.0.0. It must end with `schema is at version 56`. With the chart, the upgrade does it when `migration.rollingOnly` is `false` | operator | [what it changes](../releases/v1.0.0.md#database), [Kubernetes guide](kubernetes.md#9-upgrading) |
 | E4 | If `migrate` refuses with a list, nothing was changed: start v0.7 again, resolve each item, run `pandokos upgrade complete` of v0.7, and repeat from E1. For any other error, read "What can go wrong" | operator | [each item](#before-v100), [what can go wrong](#the-upgrade-to-v100), [on Kubernetes](kubernetes.md#9-upgrading) |
 | E5 | Start v1.0.0 with the configuration of D2. With the chart, the upgrade has done it, but for a gateway with the autoscaler: scale it up from zero yourself | operator | [section 4](#4-the-procedure-of-a-minor-upgrade), [Kubernetes guide](kubernetes.md#9-upgrading) |
 | E6 | Run `pandokos upgrade complete`. It records that the upgrade is finished; there is nothing left to convert | operator | [the upgrade to v1.0.0](#the-upgrade-to-v100) |
@@ -265,7 +265,7 @@ changes nothing. Check the clock of the database: it decides what is old
 ([audit guide](audit.md#6-retention-of-the-logs)).
 
 **The migration.** `pandokos migrate` of v1.0.0 either refuses with [the list above](#before-v100), or applies `0045` to
-`0055` and says `schema is at version 55`. From here on each provider credential belongs to the address that its provider
+`0056` and says `schema is at version 56`. From here on each provider credential belongs to the address that its provider
 has at this moment.
 
 **The completion.** `pandokos upgrade complete` records that the upgrade is finished; nothing is left to convert. The gauge
@@ -281,7 +281,7 @@ What can go wrong:
   every instance and run it again. A deadlock (SQLSTATE `40P01`) is possible for the same reason, with the same
   outcome: nothing changes; stop the old instance and run `migrate` again.
 - A failure of `0046` after `0045` was applied (a lost connection, a lock) leaves the schema at 45, where no binary
-  starts. Run `pandokos migrate` again: it applies `0046` to `0055`.
+  starts. Run `pandokos migrate` again: it applies `0046` to `0056`.
 - `pandokos migrate --rolling-only`, which the Helm chart runs on an upgrade, exits 3 and applies nothing: follow the
   [Kubernetes guide](kubernetes.md#9-upgrading) for a minor that does not roll.
 - Going back is a restore of the backup taken before `migrate` (section 6).
@@ -314,6 +314,19 @@ With them go:
 
 A tenant without an organization no longer exists: the database refuses one. Tenant names stay unique in the whole
 installation.
+
+**Also removed, of pseudonymization**, with no deprecation before, since the recognizer now finds every kind
+([guide](pseudonymization.md#14-policies)). Until its policies are written again, **protected calls of a policy of v0.7
+are refused**.
+
+| What | In v1.0.0 | Do |
+|---|---|---|
+| the members `ordinary_words` and `labels` of a policy, in the API, the command and a declarative document | refused as unknown members | leave them out; the labels follow the [language](pseudonymization.md#language-and-country) |
+| a policy with no `kinds` | refused, naming `kinds` | list the kinds, or `[]` |
+| the kinds `name` and `iban` of a stored policy | its calls are refused (`kind_unknown`) | write the policy with `person` and `bank_account` |
+| the member `detect` of `protect` | refused as an unknown member | leave it out; under no policy only known values are replaced |
+| `pseudonymization.recognizer.model_digest` | refused at start | `pseudonymization.recognizer.digest`, with the digest of the recognizer, not of its model |
+| the recognizer of v0.7 and its variables `RECOGNIZER_PART_CHARS`, `RECOGNIZER_PART_OVERLAP` | not used | run the recognizer of the same release, with 1,000 MB of memory |
 
 ### The upgrade to v0.5 (organizations)
 
@@ -471,7 +484,7 @@ With several instances ([replicas guide](replicas.md), [ADR 0079](../adr/0079-re
    refuses, changing nothing, while something is left ([Before v1.0.0](#before-v100)). Migration `0047`, of the same version,
    rolls from schema 46 ([database guide](database.md#38-migration-0047-the-claim-of-the-event-relay-in-turn)), `0048` from
    schema 47 ([database guide](database.md#39-migration-0048-the-authorities-of-the-issuers-for-the-worker)), and `0049` to
-   `0055` from schema 48 ([database guide](database.md#40-migration-0049-whom-a-changed-issuer-or-identity-is-told-to) and the sections after it).
+   `0056` from schema 48 ([database guide](database.md#40-migration-0049-whom-a-changed-issuer-or-identity-is-told-to) and the sections after it).
 
 5. **Migrations `0019` and `0020` (sprints 8.3 and 8.4) do not roll.** `0020` drops what `0019` created and declares
    `compatible-from 20`, so only binaries that embed it run on that schema; v0.3.0 is stopped, the schema is migrated

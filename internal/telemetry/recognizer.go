@@ -12,7 +12,7 @@ import (
 const AttrRecognizerOutcome = "pandokos.recognizer.outcome"
 
 // RecognizerOutcomes are the values of pandokos.recognizer.outcome, in the order of the metrics reference.
-var RecognizerOutcomes = []string{"ok", "too_large", "timeout", "unavailable", "overloaded", "blocked", "invalid_response", "contract_mismatch", "model_mismatch"}
+var RecognizerOutcomes = []string{"ok", "too_large", "timeout", "unavailable", "overloaded", "blocked", "invalid_response", "contract_mismatch", "digest_mismatch", "refused"}
 
 // RecognizerStats is the recognizer (M90). Nothing in it names an address or a model. M91 and M92 are recorded
 // as they happen, with ObserveRecognizerRequest.

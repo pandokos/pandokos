@@ -167,8 +167,6 @@ func members(a, b *policy.Policy) []string {
 	differ("description", a.Description == b.Description)
 	differ("default", a.Default == b.Default)
 	differ("kinds", slices.Equal(a.Kinds, b.Kinds))
-	differ("ordinary_words", a.OrdinaryWords == b.OrdinaryWords)
-	differ("labels", a.Labels == b.Labels)
 	differ("unreadable", a.Unreadable == b.Unreadable)
 	differ("exempt_models", slices.Equal(a.ExemptModels, b.ExemptModels))
 	differ("analyse", a.Analyse == b.Analyse)
@@ -263,8 +261,6 @@ func put(tenant string, w policy.Policy) declare.Call {
 	return func(ctx context.Context, c *adminapi.Client) error {
 		body := adminapi.PseudonymizationPolicyRequest{Description: w.Description, Default: w.Default,
 			Kinds:         make([]adminapi.PseudonymizationPolicyKind, len(w.Kinds)),
-			OrdinaryWords: adminapi.PseudonymizationOrdinaryWords(w.OrdinaryWords),
-			Labels:        adminapi.PseudonymizationLabels(w.Labels),
 			Unreadable:    adminapi.PseudonymizationUnreadable(w.Unreadable),
 			ExemptModels:  w.ExemptModels,
 			Analyse:       adminapi.PseudonymizationAnalyse(w.Analyse),

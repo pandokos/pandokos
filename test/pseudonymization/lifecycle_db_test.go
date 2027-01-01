@@ -191,6 +191,7 @@ func TestMoveCarriesTheVault(t *testing.T) {
 
 	w := worldOn(t, d, newServer(t, d, newRecognizer(t)))
 	d.CompleteUpgrade(t)
+	w.detecting(t)
 	w.rec.people("Mario", "Giulia")
 	text := w.protected(t, "contact-1", "Mario e Giulia")
 	w.register(t, "contact-1", person("person-1", "Mario"))

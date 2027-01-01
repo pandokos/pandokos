@@ -546,8 +546,8 @@ func DefaultSpec() Spec {
 				"pandokos_admin": {
 					"INSERT",
 					// Not the sealed headers of the text export.
-					"SELECT(default_restore,default_similar_words,export_enabled,export_endpoint,export_headers_key_version,name_key_version,scopes,tenant_id,unused_retention_days,updated_at)",
-					"UPDATE(default_restore,default_similar_words,export_enabled,export_endpoint,export_headers,export_headers_key_version,name_key_version,scopes,unused_retention_days,updated_at)",
+					"SELECT(country,default_restore,default_similar_words,export_enabled,export_endpoint,export_headers_key_version,language,name_key_version,scopes,tenant_id,unused_retention_days,updated_at)",
+					"UPDATE(country,default_restore,default_similar_words,export_enabled,export_endpoint,export_headers,export_headers_key_version,language,name_key_version,scopes,unused_retention_days,updated_at)",
 				},
 				// Its retention and the other defaults; nothing of the text export.
 				"pandokos_worker": {"DELETE", "SELECT(default_restore,default_similar_words,name_key_version,scopes,tenant_id,unused_retention_days)"},

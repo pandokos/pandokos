@@ -8,7 +8,6 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/detect"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/recognizer"
 )
 
@@ -23,8 +22,10 @@ const (
 // Options configure a Gateway.
 type Options struct {
 	Store      Store
-	Lists      *names.Lists       // nil: the built-in ones, loaded by the first call that needs them
 	Recognizer *recognizer.Client // nil: none is configured
+	// Asks, when given, is how Recognizer is asked, shared with the rest of the process; Concurrency, CacheBytes,
+	// CacheAge and Counted are then its own.
+	Asks *Recognizer
 	// MaxCharacters bounds the analysed characters of one call, MaxNewValues the values that one call adds to a
 	// scope, and ProtectTimeout the time of Begin.
 	MaxCharacters, MaxNewValues int
@@ -39,9 +40,10 @@ type Options struct {
 // Gateway protects the calls of the inference gateway. A process has one. It holds no text of a call.
 type Gateway struct {
 	store      Store
-	builtIn    *names.Lists
 	recognizer *Recognizer
-	policies   policies
+	// catalogue is what the recognizer in use finds, false when none is held; nil when none is configured.
+	catalogue func() (recognizer.Catalogue, bool)
+	policies  policies
 
 	maxCharacters, maxNewValues int
 	protectTimeout              time.Duration
@@ -70,25 +72,25 @@ func New(o Options) *Gateway {
 	if o.PolicyTTL <= 0 {
 		o.PolicyTTL = defaultPolicyTTL
 	}
+	var catalogue func() (recognizer.Catalogue, bool)
+	if o.Recognizer != nil {
+		catalogue = o.Recognizer.Catalogue
+	}
+	// The options are not kept: the client holds, in the buffers of its connections, the texts last sent.
+	asks := o.Asks
+	if asks == nil {
+		asks = NewRecognizer(RecognizerOptions{Client: o.Recognizer, Concurrency: o.Concurrency,
+			CacheBytes: o.CacheBytes, MaxAge: o.CacheAge, Counted: o.Counted})
+	}
 	return &Gateway{
-		store: o.Store, builtIn: o.Lists,
-		// The options are not kept: the client holds, in the buffers of its connections, the texts last sent.
-		recognizer: NewRecognizer(RecognizerOptions{Client: o.Recognizer, Concurrency: o.Concurrency,
-			CacheBytes: o.CacheBytes, MaxAge: o.CacheAge, Counted: o.Counted}),
+		store: o.Store, catalogue: catalogue,
+		recognizer:     asks,
 		policies:       policies{store: o.Store, age: o.PolicyTTL, now: time.Now, entries: map[accountKey]known{}},
 		maxCharacters:  o.MaxCharacters,
 		maxNewValues:   o.MaxNewValues,
 		protectTimeout: o.ProtectTimeout,
 		exempt:         map[exemptKey]bool{},
 	}
-}
-
-// lists are the name lists. A process whose calls no policy protects never loads them.
-func (g *Gateway) lists() *names.Lists {
-	if g.builtIn != nil {
-		return g.builtIn
-	}
-	return names.Load()
 }
 
 // Input is one text of a request.
@@ -105,15 +107,17 @@ type Call struct {
 	Provider, Model string // what the catalogue resolved, never what the caller wrote
 	Operation       string
 	Scope, Marker   string // the two headers, "" when absent
-	Texts           []Input
-	Unreadable      int
-	KeptAtProvider  bool
-	Reasoning       bool
-	Searched        []string // never changed, searched: readable reasoning, and numbers in members nobody knows
-	Metadata        []string // the values of the metadata headers, searched as Searched
-	Identifiers     []Identifier
-	Fallbacks       bool // other models than the one named may answer
-	Unprotectable   bool // the body could not be read for protection
+	// Language and Country are those of the two headers, as written; "" when absent.
+	Language, Country string
+	Texts             []Input
+	Unreadable        int
+	KeptAtProvider    bool
+	Reasoning         bool
+	Searched          []string // never changed, searched: readable reasoning, and numbers in members nobody knows
+	Metadata          []string // the values of the metadata headers, searched as Searched
+	Identifiers       []Identifier
+	Fallbacks         bool // other models than the one named may answer
+	Unprotectable     bool // the body could not be read for protection
 }
 
 // The operations whose texts are known.
@@ -173,6 +177,11 @@ func (g *Gateway) Begin(ctx context.Context, c Call) (s *Session, err error) {
 		return nil, refuse(codeNotProtectable, "unreadable")
 	case c.Scope != "" && !scopeName.MatchString(c.Scope):
 		return nil, refuse(codeInvalidRequest, "scope_name")
+	}
+	if err := g.headers(c); err != nil {
+		return nil, err
+	}
+	switch {
 	case c.Scope == "" && (p.ScopeRequired || c.Operation == operationEmbeddings || c.Reasoning):
 		return nil, refuse(codeScopeRequired, "scope_required")
 	}
@@ -222,5 +231,5 @@ func (g *Gateway) recordExempt(ctx context.Context, c Call) error {
 
 // pipeline is what finds the values of the calls of a tenant.
 func (g *Gateway) pipeline(t tenant.ID) *detect.Pipeline {
-	return &detect.Pipeline{Recognizer: g.recognizer.Of(t), Lists: g.lists()}
+	return &detect.Pipeline{Recognizer: g.recognizer.Of(t)}
 }

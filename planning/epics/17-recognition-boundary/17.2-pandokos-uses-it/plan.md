@@ -57,7 +57,9 @@ expected, and nothing is skipped or weakened for it.
    `experiments/pseudonymization/corpus`, or under a `testdata` of `detect`.
 4. **No rule comes back.** No list of words, no expression for a kind of personal data, no checksum, no title and
    no particle is written in Go, in a test helper or in the fake of part F. If a test seems to need one, the
-   recognizer is told what to find instead (D-13).
+   recognizer is told what to find instead (D-13). The check characters of `test/personal/values.go` are allowed: they
+   make the invented values ones that the recognizer verifies when it runs from its image, and nothing of the product
+   reads them.
 5. **No gap is filled silently.** Every `file:line` of sprint.md is checked before it is built on. Where the plan
    is silent or wrong: verify in the code, take the resolution that keeps the guarantees of sprint.md §6, continue,
    and declare it in the report of the part. A point marked **M** is never decided by an implementer.
@@ -357,6 +359,8 @@ Files: `psgateway/{gateway,protect,marked}.go`, `psadmin/protect.go`, the root p
    place; kept parts and metadata values join the texts of the question, and a finding with `Canonical` there
    refuses the call (§5.8); `firstValue` keeps its meaning with what is left of the stages. This is its own commit,
    so that M-5 can be decided the other way in one place.
+   *Corrected on 2027-01-01, while building: M-5 is withdrawn, and the names of participants join the kept parts
+   (`sprint.md` §5.8).*
 4. `psadmin/protect.go`: `language`, `country`; `detect` removed from the document and the code; no policy is
    `Baseline()`; the statuses of §5.4; the counts (`:214`) in the order of the kinds of the vault.
 5. T-2769, T-2770 pass with the fake of part F.

@@ -79,7 +79,7 @@ func (p *process) moduleOptions() composition.Options {
 	// A destination of the text export may be private where one of an event may.
 	ps.ExportPrivateHosts = cfg.Events.Webhook.PrivateHosts
 	if p.recognizer != nil {
-		ps.Recognizer = p.recognizer.client
+		ps.Recognizer, ps.Asks = p.recognizer.client, p.recognizer.asks
 	}
 	return composition.Options{Pseudonymization: ps, Gateway: o, Broker: credentialbroker.Options{PrivateNetworks: cfg.CredentialBroker.PrivateNetworks, RedirectURI: cfg.CredentialBroker.RedirectURI(),
 		CallRecordRetention: time.Duration(cfg.CredentialBroker.Call.RecordRetention)}}

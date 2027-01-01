@@ -22,6 +22,7 @@ func TestGatewayMarkersInTools(t *testing.T) {
 	t.Parallel()
 	g := newGateway(t)
 	a := g.bound(t, obj{"kinds": []string{"email"}, "scope_required": false, "analyse": "marked"})
+	g.ai.emails(address(1), address(2))
 	const code = "k7f3q9"
 	first, second := address(1), address(2)
 	marked := obj{"to": marking(code, second)}
@@ -72,6 +73,7 @@ func TestGatewayMarkersWhereNoneIsRead(t *testing.T) {
 	t.Parallel()
 	g := newGateway(t)
 	a := g.bound(t, obj{"kinds": []string{"email"}, "scope_required": false, "analyse": "marked"})
+	g.ai.emails(address(1), address(2))
 	const code = "k7f3q9"
 	word := "Zanzibar"
 	turn := userTurn("Riassumi: " + marking(code, address(1)))[0]

@@ -25,8 +25,6 @@ import (
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
-const python = "/usr/bin/python3"
-
 // sink accepts on 80 and 443 and prints one line per connection.
 const sink = `
 import socket, threading
@@ -45,23 +43,22 @@ serve(443)
 `
 
 // inside runs Python in the container and returns what it wrote.
-func (c *container) inside(t *testing.T, script string, args ...string) (string, error) {
+func (c *container) inside(t *testing.T, script string) (string, error) {
 	t.Helper()
-	return docker(t, append([]string{"exec", c.ID, python, "-I", "-c", script}, args...)...)
+	return docker(t, "exec", c.ID, python, "-I", "-c", script)
 }
 
-// TestT1892NoWayOut is T-1892: on an internal network where another container answers for the names the library's
-// telemetry and others use, no connection arrives.
-func TestT1892NoWayOut(t *testing.T) {
+// noWayOut is that on an internal network where another container answers for the names the libraries could use, no
+// connection arrives.
+func noWayOut(t *testing.T) {
 	img := image(t)
-	network := unique(t, "pdk-internal")
+	network := unique(t, "pdk-internal2")
 	mustDocker(t, "network", "create", "--internal", network)
 	t.Cleanup(func() { _, _ = docker(t, "network", "rm", network) })
-	name := unique(t, "pdk-sink")
+	name := unique(t, "pdk-sink2")
 	args := []string{"run", "-d", "--name", name, "--network", network}
-	names := []string{"mobile.events.data.microsoft.com", "events.data.microsoft.com", "self.events.data.microsoft.com",
-		"huggingface.co", "cdn-lfs.huggingface.co", "pypi.org", "github.com", "api.github.com", "collector.example", "telemetry.example"}
-	for _, n := range names {
+	for _, n := range []string{"mobile.events.data.microsoft.com", "events.data.microsoft.com", "huggingface.co",
+		"cdn-lfs.huggingface.co", "pypi.org", "github.com", "api.github.com", "collector.example", "telemetry.example"} {
 		args = append(args, "--network-alias", n)
 	}
 	t.Cleanup(func() { _, _ = docker(t, "rm", "-f", name) })
@@ -78,9 +75,10 @@ func TestT1892NoWayOut(t *testing.T) {
 	out, err := c.inside(t, `
 import json, urllib.request
 for i in range(50):
-    body = json.dumps({"texts": ["Sono Maria Bianchi, via Roma %d" % i]}).encode()
-    r = urllib.request.Request("http://127.0.0.1:8090/v1/analyze", body, {"Content-Type": "application/json"})
-    assert urllib.request.urlopen(r, timeout=20).status == 200
+    body = json.dumps({"texts": ["Sono Maria Bianchi, via Roma %d" % i], "kinds": ["person", "address", "phone", "email", "url"],
+                       "language": "it", "country": "IT"}).encode()
+    r = urllib.request.Request("http://127.0.0.1:8090/v2/analyze", body, {"Content-Type": "application/json"})
+    assert urllib.request.urlopen(r, timeout=30).status == 200
 print("sent")
 `)
 	if err != nil || !strings.Contains(out, "sent") {
@@ -91,7 +89,7 @@ print("sent")
 		t.Errorf("connections arrived:\n%s", log)
 	}
 	// The control: a connection from the recognizer's container is seen.
-	if out, err := c.inside(t, `import socket; socket.create_connection(("mobile.events.data.microsoft.com", 443), timeout=5).close()`); err != nil {
+	if out, err := c.inside(t, `import socket; socket.create_connection(("huggingface.co", 443), timeout=5).close()`); err != nil {
 		t.Fatalf("the control: %v %s", err, out)
 	}
 	testutil.Eventually(t, 10*time.Second, "the control connection in the sink's log", func() bool {
@@ -118,10 +116,10 @@ func lockValues(t *testing.T) map[string]string {
 // filesOf are the regular files under path in the container, by their name in the archive of docker cp.
 func (c *container) filesOf(t *testing.T, path string) map[string][]byte {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), "docker", "cp", c.ID+":"+path, "-")
-	raw, err := cmd.Output()
+	raw, err := exec.CommandContext(t.Context(), "docker", "cp", c.ID+":"+path, "-").Output()
 	if err != nil {
-		t.Fatalf("docker cp %s: %v", path, err)
+		t.Errorf("the image has no %s: %v", path, err)
+		return nil
 	}
 	out := map[string][]byte{}
 	r := tar.NewReader(bytes.NewReader(raw))
@@ -144,9 +142,9 @@ func (c *container) filesOf(t *testing.T, path string) map[string][]byte {
 	}
 }
 
-// TestT1893HardeningAndIdentity is T-1893: the user, no shell, a read-only root, the labels of the model, the
-// notices, and one digest for the files, /v1/info, the label and model.lock.
-func TestT1893HardeningAndIdentity(t *testing.T) {
+// TestT2732Image is T-2732: the user, no shell, a read-only root and no volume, the labels of the model, the notices,
+// one digest for the files of the model, /v2/info, the label and model.lock, and no way out.
+func TestT2732Image(t *testing.T) {
 	img := image(t)
 	c := start(t, startOptions{}) // ready with a read-only root and no volume
 	var config struct {
@@ -169,43 +167,50 @@ func TestT1893HardeningAndIdentity(t *testing.T) {
 		}
 	}
 
-	var notices strings.Builder
-	for _, b := range c.filesOf(t, "/licenses") {
-		notices.Write(b)
-	}
-	for _, want := range []string{"MIT", "Simone Rizzo"} {
-		if !strings.Contains(notices.String(), want) {
-			t.Errorf("/licenses does not hold %q", want)
+	t.Run("notices", func(t *testing.T) {
+		var notices strings.Builder
+		for name, b := range c.filesOf(t, "/licenses") {
+			notices.WriteString(name + "\n")
+			notices.Write(b)
 		}
-	}
+		for _, want := range []string{"Horizon-Labs/pii-redactor-base", "jhu-clsp/mmBERT-base", "Apache License", "Presidio Contributors",
+			"python-stdnum", "GNU LESSER GENERAL PUBLIC LICENSE", "phonenumbers", "regex", "CNRI", "onnxruntime", "tokenizers", "numpy"} {
+			if !strings.Contains(notices.String(), want) {
+				t.Errorf("/licenses does not hold %q", want)
+			}
+		}
+	})
 
-	var sums strings.Builder
-	for _, name := range []string{"config.json", "model.onnx", "tokenizer.json"} {
-		files := c.filesOf(t, "/model/"+name)
-		fmt.Fprintf(&sums, "%x  %s\n", sha256.Sum256(files[name]), name)
-	}
-	digest := fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(sums.String())))
-	lock := lockValues(t)
-	info := c.analyze(t).Model
-	label := "org.pandokos.recognizer.model."
-	for what, got := range map[string]string{"/v1/info": info.Digest, "the label": config.Labels[label+"digest"], "model.lock": lock["digest"]} {
-		if got != digest {
-			t.Errorf("%s has the digest %q, the files %s", what, got, digest)
+	t.Run("identity", func(t *testing.T) {
+		var sums strings.Builder
+		for _, name := range []string{"config.json", "model.onnx", "tokenizer.json"} {
+			fmt.Fprintf(&sums, "%x  %s\n", sha256.Sum256(c.filesOf(t, "/model/"+name)[name]), name)
 		}
-	}
-	for _, key := range []string{"name", "source", "revision"} {
-		if config.Labels[label+key] == "" || config.Labels[label+key] != lock[key] {
-			t.Errorf("label %s: %q, model.lock %q", label+key, config.Labels[label+key], lock[key])
+		digest := fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(sums.String())))
+		lock := lockValues(t)
+		info := c.info(t).Model
+		label := "org.pandokos.recognizer.model."
+		for what, got := range map[string]string{"/v2/info": info.Digest, "the label": config.Labels[label+"digest"], "model.lock": lock["digest"]} {
+			if got != digest {
+				t.Errorf("%s has the digest %q, the files %s", what, got, digest)
+			}
 		}
-	}
-	if info.Name != lock["name"] {
-		t.Errorf("the model is named %q, model.lock %q", info.Name, lock["name"])
-	}
+		for _, key := range []string{"name", "source", "revision"} {
+			if config.Labels[label+key] == "" || config.Labels[label+key] != lock[key] {
+				t.Errorf("label %s: %q, model.lock %q", label+key, config.Labels[label+key], lock[key])
+			}
+		}
+		if info.Name != lock["name"] {
+			t.Errorf("the model is named %q, model.lock %q", info.Name, lock["name"])
+		}
+	})
+
+	t.Run("no way out", noWayOut)
 }
 
-// TestT1894TLS is T-1894: with the three files the API takes only a client certificate of the authority, over
-// TLS 1.2 or later; the health listener stays plain and serves its two paths.
-func TestT1894TLS(t *testing.T) {
+// TestT2735TLS is T-2735: with the three files the API takes only a client certificate of the authority, over TLS 1.2
+// or later; the health listener stays plain and serves its two paths.
+func TestT2735TLS(t *testing.T) {
 	ca, err := testcert.NewCA(time.Hour)
 	if err != nil {
 		t.Fatal(err)
@@ -245,14 +250,14 @@ func TestT1894TLS(t *testing.T) {
 	get := func(cfg *tls.Config) (int, error) {
 		tr := &http.Transport{TLSClientConfig: cfg}
 		defer tr.CloseIdleConnections()
-		status, _, _, err := call(&http.Client{Transport: tr, Timeout: 10 * time.Second}, "GET", "https://"+c.API+"/v1/info", nil, nil)
+		status, _, _, err := call(&http.Client{Transport: tr, Timeout: 10 * time.Second}, "GET", "https://"+c.API+"/v2/info", nil, nil)
 		return status, err
 	}
 	other, err := testcert.NewCA(time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if status, _, _, err := call(http.DefaultClient, "GET", "http://"+c.API+"/v1/info", nil, nil); err == nil && status == 200 {
+	if status, _, _, err := call(http.DefaultClient, "GET", "http://"+c.API+"/v2/info", nil, nil); err == nil && status == 200 {
 		t.Error("plain HTTP is answered")
 	}
 	if _, err := get(&tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}); err == nil {
@@ -268,10 +273,46 @@ func TestT1894TLS(t *testing.T) {
 	if _, err := get(&tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS10, MaxVersion: tls.VersionTLS11, Certificates: []tls.Certificate{mine}}); err == nil {
 		t.Error("TLS 1.1 passes")
 	}
-	for path, want := range map[string]int{"/healthz": 200, "/readyz": 200, "/v1/info": 404, "/v1/analyze": 404, "/": 404} {
+	for path, want := range map[string]int{"/healthz": 200, "/readyz": 200, "/v2/info": 404, "/v2/analyze": 404, "/": 404} {
 		status, _, _, err := call(http.DefaultClient, "GET", "http://"+c.Health+path, nil, nil)
 		if err != nil || status != want {
 			t.Errorf("health listener %s: %d %v, want %d", path, status, err, want)
 		}
 	}
+}
+
+// TestT2737Broken is T-2737: an image with a model that is cut off never becomes ready, and one with a shape that
+// does not compile exits at start and names the file.
+func TestT2737Broken(t *testing.T) {
+	exits := func(t *testing.T, over, content string) string {
+		t.Helper()
+		dir := t.TempDir()
+		if err := os.Chmod(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		file := filepath.Join(dir, "broken")
+		if err := os.WriteFile(file, []byte(content), 0o444); err != nil {
+			t.Fatal(err)
+		}
+		c := start(t, startOptions{NoPorts: true, Args: []string{"-v", file + ":" + over + ":ro"}})
+		testutil.Eventually(t, 2*time.Minute, "the recognizer exits", func() bool {
+			return strings.TrimSpace(mustDocker(t, "inspect", "-f", "{{.State.Running}}", c.ID)) == "false"
+		})
+		if code := strings.TrimSpace(mustDocker(t, "inspect", "-f", "{{.State.ExitCode}}", c.ID)); code == "0" {
+			t.Error("it ends with 0")
+		}
+		log := c.log(t)
+		if !strings.Contains(log, "did not start") || strings.Contains(log, `"recognizer started"`) {
+			t.Errorf("the log:\n%s", log)
+		}
+		return log
+	}
+	t.Run("a model cut off", func(t *testing.T) { exits(t, "/model/model.onnx", "\x08\x08") })
+	t.Run("a shape that does not compile", func(t *testing.T) {
+		log := exits(t, "/app/recognizer/modules/countries/IT/rules.toml",
+			"[[rules]]\nname = \"x\"\nkind = \"email\"\nshapes = [\"(\"]\n")
+		if !strings.Contains(log, "countries/IT/rules.toml") {
+			t.Errorf("the log does not name the file:\n%s", log)
+		}
+	})
 }

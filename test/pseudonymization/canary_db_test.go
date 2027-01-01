@@ -42,6 +42,9 @@ func (c canaries) plant(t *testing.T, w *world) (bodies []string) {
 	w.rec.people(c.text, c.name)
 	note := func(r *apitest.Response) { bodies = append(bodies, string(r.Body)) }
 	out := w.protected(t, c.scope, "scrive "+c.text+" ora")
+	if strings.Contains(out, c.text) {
+		t.Fatal("the planted value is left in clear")
+	}
 	w.register(t, c.scope, obj{"id": c.person, "names": []obj{{"text": c.name}}, "phones": []string{c.phone},
 		"others": []obj{{"label": "TICKET", "value": c.labelled}}})
 	if !strings.Contains(w.restored(t, c.scope, out), c.text) {
@@ -126,7 +129,7 @@ func (c canaries) absent(t *testing.T, w *world, bodies []string) {
 // T-1951: the canary of the normal working.
 func TestCanary(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	c := newCanaries()
 	// The search finds a leak written by the test on purpose.
 	w.exec(t, `UPDATE pandokos.tenant SET display_name = $2 WHERE id = $1::uuid`, w.tid, c.text)
@@ -149,7 +152,7 @@ func TestCanary(t *testing.T) {
 // echoes its request, a panic.
 func TestCanaryUnderFailure(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
+	w := newWorld(t).detecting(t)
 	c := newCanaries()
 	bodies := c.plant(t, w)
 	fail := func(what string, body any) {
@@ -215,7 +218,7 @@ func (c planted) sealed() []string {
 }
 
 func (c planted) policy() obj {
-	return obj{"description": c.description, "default": true, "kinds": []string{"email", "name", "address"},
+	return obj{"description": c.description, "default": true, "kinds": []string{"email", "person", "address"},
 		"terms": terms("PROJECT", c.term), "allow": []string{c.allowed},
 		"patterns": []obj{{"label": "PRACTICE", "expression": c.literal + "-[0-9]{6}"}, {"label": "CASEFILE", "expression": "Vy[a-z]{9}"}}}
 }
@@ -255,7 +258,7 @@ func (c planted) plantPolicies(t *testing.T, w *world) (bodies []string) {
 	for _, bad := range []any{
 		with(c.member, c.term),
 		with("kinds", []string{c.term}),
-		with("labels", c.term),
+		with("language", c.term),
 		with("exempt_models", []string{c.term}),
 		with("default", c.term),
 		with("terms", c.term),

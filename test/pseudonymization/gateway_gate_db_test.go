@@ -108,8 +108,7 @@ func TestGatewayGateOfTheImport(t *testing.T) {
 			rec := newRecognizer(t)
 			w := worldOn(t, src.d, newServer(t, src.d, rec))
 			if held == "vault" {
-				rec.people("Mario")
-				w.protected(t, "one", "Mario")
+				w.register(t, "one", person("p1", "Mario"))
 			}
 			org := w.api.TenantsOrganization(t)
 			platform := w.api.Client(w.api.PlatformKey())

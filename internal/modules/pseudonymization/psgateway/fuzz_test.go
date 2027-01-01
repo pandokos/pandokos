@@ -160,8 +160,8 @@ func FuzzCutAndJoin(f *testing.F) {
 			t.Fatal("the parts do not cover the text")
 		}
 
-		// The spans of each part are sorted and apart, on the boundaries of its characters, as the client gives them.
-		spans := make([][]recognizer.Span, len(parts))
+		// The findings of each part are sorted and apart, on the boundaries of its characters, as the client gives them.
+		spans := make([]recognizer.Result, len(parts))
 		next := 0
 		for i, p := range parts {
 			var places []int // the byte of the part at which each character starts, and its end
@@ -188,13 +188,13 @@ func FuzzCutAndJoin(f *testing.F) {
 				if at >= end {
 					continue
 				}
-				spans[i] = append(spans[i], recognizer.Span{Start: places[at], End: places[end],
-					Kind: recognizer.Person, Score: float64(b) / 255})
+				spans[i].Findings = append(spans[i].Findings,
+					recognizer.Finding{Start: places[at], End: places[end], Kind: "place"})
 				at = end
 			}
 		}
 
-		out := join(text, parts, spans)
+		out := join(text, parts, nil, spans).Findings
 		end := 0
 		for _, s := range out {
 			if s.Start < end || s.End <= s.Start || s.End > len(text) || !boundary(s.Start) || !boundary(s.End) {
@@ -204,10 +204,10 @@ func FuzzCutAndJoin(f *testing.F) {
 		}
 		starts, ends := map[int]bool{}, map[int]bool{}
 		for i, p := range parts {
-			for _, s := range spans[i] {
+			for _, s := range spans[i].Findings {
 				from, to := p.start+s.Start, p.start+s.End
 				starts[from], ends[to] = true, true
-				covered := slices.ContainsFunc(out, func(o recognizer.Span) bool { return o.Start <= from && to <= o.End })
+				covered := slices.ContainsFunc(out, func(o recognizer.Finding) bool { return o.Start <= from && to <= o.End })
 				seen := len(parts) > 1 && !holds(text, parts, i, from, to) &&
 					(i > 0 && holds(text, parts, i-1, from, to) || i < len(parts)-1 && holds(text, parts, i+1, from, to))
 				if !covered && !seen {

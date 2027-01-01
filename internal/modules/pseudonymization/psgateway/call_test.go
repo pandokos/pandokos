@@ -11,7 +11,6 @@ import (
 
 	"github.com/pandokos/pandokos/internal/kernel/tenant"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/policy"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psgateway"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/psstore"
@@ -55,7 +54,7 @@ func (v *vaultStore) AppliedPolicy(ctx context.Context, _ tenant.ID, _ string) (
 }
 
 func (v *vaultStore) build(name string) (*scope.State, psstore.Meta) {
-	s := &scope.State{Lists: names.Load(), Options: scope.Options{Restore: canon.Normalized}}
+	s := &scope.State{Options: scope.Options{Restore: canon.Normalized}}
 	for _, p := range v.plans[name] {
 		s.Apply(p)
 	}
@@ -112,8 +111,11 @@ func (v *vaultStore) RecordExemptTraffic(ctx context.Context, _ tenant.ID, _, _,
 	return nil
 }
 
-func over(v *vaultStore, change func(*psgateway.Options)) *psgateway.Gateway {
-	o := psgateway.Options{Store: v, Lists: names.Load()}
+func over(t testing.TB, v *vaultStore, change func(*psgateway.Options)) *psgateway.Gateway {
+	o := psgateway.Options{Store: v}
+	if lists(v.applied, canon.Email) {
+		o.Recognizer = recognizing(t, nil).client(t)
+	}
 	if change != nil {
 		change(&o)
 	}
@@ -144,7 +146,7 @@ func TestDependenciesFail(t *testing.T) {
 				}
 				return way(ctx)
 			}
-			g := over(v, func(o *psgateway.Options) { o.ProtectTimeout = 100 * time.Millisecond })
+			g := over(t, v, func(o *psgateway.Options) { o.ProtectTimeout = 100 * time.Millisecond })
 			s, err := g.Begin(context.Background(), call("s", "Zanzibar"))
 			if s != nil || code(t, err) != "protection_unavailable" {
 				t.Errorf("%s %s: %q", op, how, code(t, err))
@@ -156,14 +158,15 @@ func TestDependenciesFail(t *testing.T) {
 }
 
 func TestRecognizerFails(t *testing.T) {
-	named := func(p *policy.Policy) { p.Kinds = []canon.Kind{canon.Name} }
-	_, err := over(vault(named), nil).Begin(context.Background(), call("", "Zanzibar"))
+	named := func(p *policy.Policy) { p.Kinds = []canon.Kind{"person"} }
+	_, err := over(t, vault(named), nil).Begin(context.Background(), call("", "Zanzibar"))
 	if code(t, err) != "protection_unavailable" {
 		t.Errorf("no recognizer: %q", code(t, err))
 	}
 	w := recognizing(t, nil)
+	client := w.client(t)
 	w.Close()
-	_, err = over(vault(named), func(o *psgateway.Options) { o.Recognizer = w.client(t) }).Begin(context.Background(), call("", "Zanzibar"))
+	_, err = over(t, vault(named), func(o *psgateway.Options) { o.Recognizer = client }).Begin(context.Background(), call("", "Zanzibar"))
 	if code(t, err) != "protection_unavailable" {
 		t.Errorf("a recognizer that is away: %q", code(t, err))
 	}
@@ -174,7 +177,7 @@ func TestRecognizerFails(t *testing.T) {
 func TestPolicyAge(t *testing.T) {
 	ask := func(g *psgateway.Gateway) { begin(t, g, call("", "x")) }
 	v := vault(nil)
-	g := over(v, func(o *psgateway.Options) { o.PolicyTTL = 50 * time.Millisecond })
+	g := over(t, v, func(o *psgateway.Options) { o.PolicyTTL = 50 * time.Millisecond })
 	ask(g)
 	ask(g)
 	time.Sleep(60 * time.Millisecond)
@@ -183,7 +186,7 @@ func TestPolicyAge(t *testing.T) {
 		t.Errorf("%d reads", v.policies)
 	}
 	v = vault(nil)
-	g = over(v, func(o *psgateway.Options) { o.PolicyTTL = time.Hour })
+	g = over(t, v, func(o *psgateway.Options) { o.PolicyTTL = time.Hour })
 	ask(g)
 	for i, payload := range []string{"pseudonymization:" + acme.String(), "tenant:" + acme.String()} {
 		g.Invalidate(payload)
@@ -216,7 +219,7 @@ func TestPolicyAge(t *testing.T) {
 // Calls at once on one scope give one value one token, and another value another. Run with -race.
 func TestOneNumberOneValue(t *testing.T) {
 	v := vault(nil)
-	g := over(v, nil)
+	g := over(t, v, nil)
 	got := make([][]string, 20)
 	var wg sync.WaitGroup
 	for i := range got {
@@ -241,7 +244,7 @@ func TestOneNumberOneValue(t *testing.T) {
 // call restores what it issued before.
 func TestErasedScope(t *testing.T) {
 	v := vault(nil)
-	g := over(v, nil)
+	g := over(t, v, nil)
 	old := begin(t, g, call("s", "Quokka")).Texts()[0]
 	v.at = func(_ context.Context, op string) error {
 		if op == "write" {
@@ -265,7 +268,7 @@ func TestErasedScope(t *testing.T) {
 
 // A session restores the tokens of its own call alone, also those another call wrote with the same number.
 func TestSessionsDoNotShare(t *testing.T) {
-	g := over(vault(nil), nil)
+	g := over(t, vault(nil), nil)
 	a := begin(t, g, call("", "Quokka"))
 	b := begin(t, g, call("", "Zanzibar"))
 	_, fromA := feed(t, a.NewText(false), a.Texts()[0]+" <CLIENT_2>")
@@ -276,11 +279,12 @@ func TestSessionsDoNotShare(t *testing.T) {
 }
 
 func TestIdentifiers(t *testing.T) {
-	named := func(p *policy.Policy) { p.Kinds = []canon.Kind{canon.Name, canon.Email} }
+	named := func(p *policy.Policy) { p.Kinds = []canon.Kind{canon.Email, "person"} }
 	w := recognizing(t, nil)
-	g := over(vault(named), func(o *psgateway.Options) { o.Recognizer = w.client(t) })
+	g := over(t, vault(named), func(o *psgateway.Options) { o.Recognizer = w.client(t) })
+	// The name of a participant is asked about: a name nobody found passes, an address that was verified refuses.
 	for value, refused := range map[string]bool{
-		"mario_rossi": true, "Mario": true, "a@example.com": true, "Zanzibar": true,
+		"mario_rossi": false, "Mario": false, "a@example.com": true, "Zanzibar": true,
 		"support-agent": false, "weather_bot": false, "session-42": false,
 	} {
 		c := call("s", "hello")
@@ -290,9 +294,6 @@ func TestIdentifiers(t *testing.T) {
 		if got := errors.As(err, &r); got != refused || got && (r.Member != "messages[].name" || strings.Contains(err.Error(), value)) {
 			t.Errorf("%q: %v", value, err)
 		}
-	}
-	if w.times("mario") != 0 {
-		t.Error("an identifier reached the recognizer")
 	}
 	// A value this call adds is known to what is searched.
 	c := call("", "write to a@example.com")
@@ -309,7 +310,7 @@ func TestIdentifiers(t *testing.T) {
 
 func TestExemptRows(t *testing.T) {
 	v := vault(func(p *policy.Policy) { p.ExemptModels = []string{"openai/m-1"} })
-	g := over(v, nil)
+	g := over(t, v, nil)
 	for range 3 {
 		if s := begin0(t, g, call("", "Zanzibar")); s.State() != "exempt_model" || s.Texts() != nil {
 			t.Fatal(s.State())
@@ -336,7 +337,7 @@ func begin0(t *testing.T, g *psgateway.Gateway, c psgateway.Call) *psgateway.Ses
 }
 
 func TestUnprotectableAndEmbeddings(t *testing.T) {
-	g := over(vault(func(p *policy.Policy) { p.Unreadable = "allow" }), nil)
+	g := over(t, vault(func(p *policy.Policy) { p.Unreadable = "allow" }), nil)
 	c := call("s", "x")
 	c.Unprotectable = true
 	if _, err := g.Begin(context.Background(), c); code(t, err) != "content_not_protectable" {
@@ -351,13 +352,13 @@ func TestUnprotectableAndEmbeddings(t *testing.T) {
 
 // The cap on new values is of what is added to a scope: a long conversation without one adds nothing.
 func TestNewValuesWithoutScope(t *testing.T) {
-	g := over(vault(nil), func(o *psgateway.Options) { o.MaxNewValues = 1 })
+	g := over(t, vault(nil), func(o *psgateway.Options) { o.MaxNewValues = 1 })
 	begin(t, g, call("", "a@example.com b@example.com"))
 }
 
 func TestEnd(t *testing.T) {
 	v := vault(nil)
-	g := over(v, nil)
+	g := over(t, v, nil)
 	s := begin(t, g, call("", "Zanzibar", "Quokka"))
 	if err := s.End(context.Background(), true); err != nil || len(v.restored) != 0 {
 		t.Fatalf("no token restored: %d rows, %v", len(v.restored), err)
@@ -398,7 +399,7 @@ func TestEnd(t *testing.T) {
 func TestNotProtectedSession(t *testing.T) {
 	v := vault(nil)
 	v.applied = psstore.Applied{Source: psstore.SourceNone}
-	s := begin0(t, over(v, nil), call("", "x"))
+	s := begin0(t, over(t, v, nil), call("", "x"))
 	if _, out := feed(t, s.NewText(false), "<NAME_1> CLIENT_2"); out != "<NAME_1> CLIENT_2" {
 		t.Error(out)
 	}
@@ -412,14 +413,14 @@ func TestMayProtect(t *testing.T) {
 	for source, want := range map[string]bool{"binding": true, "default": true, psstore.SourceExempt: false, psstore.SourceNone: false} {
 		v := vault(nil)
 		v.applied.Source = source
-		if got := over(v, nil).MayProtect(context.Background(), acme, "account-1"); got != want {
+		if got := over(t, v, nil).MayProtect(context.Background(), acme, "account-1"); got != want {
 			t.Errorf("%s: %v", source, got)
 		}
 	}
 	v := vault(nil)
 	v.applied.Source = psstore.SourceNone
 	v.at = func(context.Context, string) error { return errors.New("down") }
-	if !over(v, nil).MayProtect(context.Background(), acme, "account-1") {
+	if !over(t, v, nil).MayProtect(context.Background(), acme, "account-1") {
 		t.Error("a policy that cannot be read is taken for none")
 	}
 }

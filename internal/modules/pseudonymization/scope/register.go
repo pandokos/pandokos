@@ -8,7 +8,6 @@ import (
 	"unicode"
 
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/canon"
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/role"
 	"github.com/pandokos/pandokos/internal/modules/pseudonymization/token"
 )
 
@@ -183,40 +182,38 @@ func at(err error, member string, i int) error {
 	return err
 }
 
-// declaredName gives the entries of the words of a declared name, in order.
+// declaredName gives the entries of the words of a declared name, in order. A given and a family name are each one
+// word; a name given as a text is divided, and the role of its words is not said.
 func (d *draft) declaredName(n Name) ([]Ref, error) {
 	words := canon.Words(n.Text)
-	split := n.Given != "" || n.Family != ""
-	given := 0
-	if split {
+	var roles []Role
+	if n.Given != "" || n.Family != "" {
 		if n.Text != "" {
 			return nil, &Error{Code: codeInvalid}
 		}
-		words = canon.Words(n.Given)
-		given = len(words)
-		words = append(words, canon.Words(n.Family)...)
+		words = nil
+		for _, part := range []struct {
+			written string
+			role    Role
+		}{{n.Given, Given}, {n.Family, Family}} {
+			if word := strings.Join(strings.Fields(part.written), " "); word != "" {
+				words, roles = append(words, word), append(roles, part.role)
+			}
+		}
 	}
 	if len(words) == 0 {
 		return nil, &Error{Code: codeInvalid}
 	}
-	keys := make([]string, len(words))
+	refs := make([]Ref, len(words))
 	for j, w := range words {
 		if len(w) > maxValue {
 			return nil, &Error{Code: codeInvalid}
 		}
-		keys[j] = keyOf(canon.Name, canon.Normalized, w)
-	}
-	refs := make([]Ref, len(words))
-	for j, w := range words {
-		var declared *role.Role
-		if split {
-			r := role.Given
-			if j >= given {
-				r = role.Family
-			}
-			declared = &r
+		var declared *Role
+		if roles != nil {
+			declared = &roles[j]
 		}
-		ref, err := d.declaredWord(w, keys, j, declared)
+		ref, err := d.declaredWord(w, declared)
 		if err != nil {
 			return nil, err
 		}
@@ -227,12 +224,12 @@ func (d *draft) declaredName(n Name) ([]Ref, error) {
 
 // declaredWord gives the entry of a word of a declared name. A declared word is never taken for another, and takes
 // the role the caller says.
-func (d *draft) declaredWord(written string, keys []string, i int, declared *role.Role) (Ref, error) {
+func (d *draft) declaredWord(written string, declared *Role) (Ref, error) {
 	mode := d.s.Options.Restore
 	id := identity{kind: canon.Name, key: keyOf(canon.Name, mode, written)}
 	ref, ok := d.find(id)
 	if !ok {
-		r := role.Decide(keys, i, false, d.s.Lists)
+		r := Given
 		if declared != nil {
 			r = *declared
 		}

@@ -26,6 +26,11 @@ func TestGatewayNumbers(t *testing.T) {
 		return obj{"model": claudeModel, "max_tokens": 9, "messages": []obj{{"role": "user", "content": "ciao", member: v}}}
 	}
 	n := func(s string) json.Number { return json.Number(s) }
+	// What a rule verified refuses where nothing is changed: a phone, a card, and a phone that a text holds.
+	const held = "1766750499"
+	g.ai.Canonical("phone", phone, "+"+phone)
+	g.ai.Canonical("card", card, card)
+	g.ai.Canonical("phone", held, "+"+held)
 
 	// Each way to write a number, in a member that the gateway does not know: one that is a phone, one that is not.
 	for _, c := range []struct{ phone, other string }{
@@ -55,7 +60,7 @@ func TestGatewayNumbers(t *testing.T) {
 		"a card":                            {respPath, add(respPath, "zz", n(card))},
 		"a member of a message":             {msgPath, turn("customer_phone", n(phone))},
 		"a value that a text of the call holds": {msgPath, obj{"model": claudeModel, "max_tokens": 9,
-			"messages": []obj{{"role": "user", "content": "chiama il numero 1766750400", "zz": n("1766750400")}}}},
+			"messages": []obj{{"role": "user", "content": "chiama il numero " + held, "zz": n(held)}}}},
 		"an attribute of a file": {respPath, obj{"model": chatModel, "input": []obj{{"type": "file_search_call", "id": "f1", "queries": []string{"q"},
 			"results": []obj{{"file_id": "f", "filename": "a.txt", "text": "x", "attributes": obj{"phone": n(phone)}}}}}}},
 	} {
@@ -108,6 +113,7 @@ func TestGatewayPhoneAtEachPlace(t *testing.T) {
 	g := newGateway(t)
 	a := g.bound(t, obj{"kinds": []string{"phone"}, "scope_required": false})
 	const phone = "3951234567"
+	g.ai.Canonical("phone", phone, "+"+phone)
 	for _, c := range []struct {
 		name, path, body string
 		status           int

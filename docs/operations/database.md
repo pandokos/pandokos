@@ -1407,6 +1407,14 @@ have passed. It does not count them in its answer. A failure leaves the schema a
 
 ## 46. Migration 0055: the check of the restored tokens
 
-v1.0.0 also adds `0055_restoration_tokens` (pseudonymization), and its schema ends at 55. It replaces the function
+v1.0.0 also adds `0055_restoration_tokens` (pseudonymization), and brings the schema to 55. It replaces the function
 `pseudonymization_record_gateway_restoration`, with the same signature and the same rights: it accepts and refuses the same tokens
 and checks them with one match for the whole list. A failure leaves the schema at 54: run `migrate` again.
+
+## 47. Migration 0056: the kinds of the new recognizer, language and country
+
+v1.0.0 also adds `0056_recognition_kinds` (pseudonymization), and its schema ends at 56. It adds the columns `language`
+and `country` to `pseudonymization_settings`, which the administration role reads and writes, and widens three checks:
+the kinds of a policy, the kind of an entry and the series of a counter. **It rewrites no row**: what version 0.7 stored
+stays valid. It does not roll (`compatible-from 56`), since an earlier binary cannot read a value of a new kind: stop
+every instance, migrate, start. A failure leaves the schema at 55: run `migrate` again.

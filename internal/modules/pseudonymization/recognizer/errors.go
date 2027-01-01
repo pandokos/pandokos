@@ -19,7 +19,8 @@ var (
 	ErrBlocked         = errors.New("recognizer: the address is refused")
 	ErrInvalidResponse = errors.New("recognizer: invalid answer")
 	ErrContract        = errors.New("recognizer: another major version of the contract")
-	ErrModel           = errors.New("recognizer: not the pinned model")
+	ErrDigest          = errors.New("recognizer: not the pinned digest")
+	ErrRefused         = errors.New("recognizer: the question is refused")
 )
 
 // outcomes are the words of the errors, for metrics and logs.
@@ -34,7 +35,8 @@ var outcomes = []struct {
 	{ErrBlocked, "blocked"},
 	{ErrInvalidResponse, "invalid_response"},
 	{ErrContract, "contract_mismatch"},
-	{ErrModel, "model_mismatch"},
+	{ErrDigest, "digest_mismatch"},
+	{ErrRefused, "refused"},
 }
 
 // Outcome is the word for the result of a call, as metrics and logs write it.
@@ -56,6 +58,14 @@ type Error struct {
 	Err    error
 	Status int
 	Class  string
+
+	refused bool // an answer 400 with a code that says the question was not accepted
+}
+
+// refusals are those codes.
+var refusals = map[string]bool{
+	"unknown_kind": true, "unknown_language": true, "unknown_country": true, "country_required": true,
+	"similar_unavailable": true, "invalid_request": true,
 }
 
 func (e *Error) Error() string {

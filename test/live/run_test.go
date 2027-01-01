@@ -1158,10 +1158,15 @@ func (r *run) start(t *testing.T, up *fakeprovider.Server) {
 			t.Fatal(err)
 		}
 	}
-	// No kind that asks the recognizer: the people of each case are declared. Tokens are in the language of the
-	// corpus, and a declared name that is also an ordinary word is replaced.
+	// No kind, so that no recognizer is needed: the people of each case are declared, and what a scope knows is replaced,
+	// a declared name that is also an ordinary word too. Tokens are in the language of the corpus.
+	settings := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(settings, []byte(`{"language":"it","country":"IT"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cli(adminKey, "pseudonymization", "settings", "update", "--tenant", r.tenant, "--file", settings)
 	policy := filepath.Join(dir, "policy.yaml")
-	if err := os.WriteFile(policy, []byte("name: live\nkinds: [email, phone, tax_code, iban, card, vat]\nlabels: it\nordinary_words: always\n"), 0o600); err != nil {
+	if err := os.WriteFile(policy, []byte("name: live\nkinds: []\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	cli(adminKey, "pseudonymization", "policy", "apply", "--tenant", r.tenant, "--file", policy)

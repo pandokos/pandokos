@@ -411,7 +411,7 @@ var wantKeys = []string{
 	"pseudonymization.recognizer.tls.client_key_file",
 	"pseudonymization.recognizer.request_timeout",
 	"pseudonymization.recognizer.max_request_bytes",
-	"pseudonymization.recognizer.model_digest",
+	"pseudonymization.recognizer.digest",
 	"pseudonymization.gateway.protect_timeout",
 	"pseudonymization.gateway.max_characters",
 	"pseudonymization.gateway.max_new_values",

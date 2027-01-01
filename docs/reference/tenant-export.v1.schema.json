@@ -1185,20 +1185,6 @@
       ],
       "type": "object"
     },
-    "PseudonymizationLabels": {
-      "enum": [
-        "en",
-        "it"
-      ],
-      "type": "string"
-    },
-    "PseudonymizationOrdinaryWords": {
-      "enum": [
-        "second_sign",
-        "always"
-      ],
-      "type": "string"
-    },
     "PseudonymizationPolicy": {
       "additionalProperties": false,
       "properties": {
@@ -1232,19 +1218,14 @@
           "type": "array"
         },
         "kinds": {
+          "description": "A policy written before release 1.0 may hold name or iban.",
           "items": {
-            "$ref": "#/$defs/PseudonymizationPolicyKind"
+            "type": "string"
           },
           "type": "array"
         },
-        "labels": {
-          "$ref": "#/$defs/PseudonymizationLabels"
-        },
         "name": {
           "type": "string"
-        },
-        "ordinary_words": {
-          "$ref": "#/$defs/PseudonymizationOrdinaryWords"
         },
         "pattern_count": {
           "type": "integer"
@@ -1259,9 +1240,17 @@
         "unreadable": {
           "$ref": "#/$defs/PseudonymizationUnreadable"
         },
+        "unusable_reason": {
+          "description": "Why it cannot: recognizer_not_configured, recognizer_unavailable, kind_unknown, country_required or label_reserved.",
+          "type": "string"
+        },
         "updated_at": {
           "format": "date-time",
           "type": "string"
+        },
+        "usable": {
+          "description": "Whether the installation can apply the policy now.",
+          "type": "boolean"
         },
         "version": {
           "format": "int64",
@@ -1273,8 +1262,7 @@
         "description",
         "default",
         "kinds",
-        "ordinary_words",
-        "labels",
+        "usable",
         "unreadable",
         "exempt_models",
         "analyse",
@@ -1289,19 +1277,6 @@
         "updated_at"
       ],
       "type": "object"
-    },
-    "PseudonymizationPolicyKind": {
-      "enum": [
-        "email",
-        "phone",
-        "tax_code",
-        "iban",
-        "card",
-        "vat",
-        "name",
-        "address"
-      ],
-      "type": "string"
     },
     "PseudonymizationRestoreMode": {
       "enum": [
@@ -1356,6 +1331,13 @@
     "PseudonymizationSettings": {
       "additionalProperties": false,
       "properties": {
+        "country": {
+          "description": "The country of the tenant; absent when it has none.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "default_restore": {
           "$ref": "#/$defs/PseudonymizationRestoreMode"
         },
@@ -1373,6 +1355,13 @@
         "export_headers_set": {
           "description": "Whether headers are stored for the destination of the tenant. No header is ever returned.",
           "type": "boolean"
+        },
+        "language": {
+          "description": "The language of the tenant; absent when it has none.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "organization_export_endpoint": {
           "description": "The destination of the organization, used when the tenant has none.",
@@ -2151,7 +2140,7 @@
           "$ref": "#/$defs/ID"
         },
         "token": {
-          "description": "With its brackets. A label is written in English; a token in Italian names the same value. A token of a person holds several words, each a line.",
+          "description": "With its brackets. A token of a person holds several words, each a line.",
           "maxLength": 120,
           "type": "string"
         },

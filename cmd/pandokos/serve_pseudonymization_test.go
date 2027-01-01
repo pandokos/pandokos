@@ -13,41 +13,47 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pandokos/pandokos/internal/modules/pseudonymization/names"
 	"github.com/pandokos/pandokos/test/dbtest"
 	"github.com/pandokos/pandokos/test/testutil"
 )
 
 const probedModel = "rizzo-pii-0.3b-it-q8"
 
-var probedDigest = "sha256:" + strings.Repeat("ab", 32)
+var (
+	probedDigest = "sha256:" + strings.Repeat("ab", 32)
+	otherDigest  = "sha256:" + strings.Repeat("cd", 32)
+)
 
-// probedRecognizer answers /v1/info: not ready until it is brought up.
+// probedRecognizer answers /v2/info and nothing else: not ready until it is brought up.
 type probedRecognizer struct {
 	*httptest.Server
-	mu       sync.Mutex
-	up       bool
-	contract string
-	paths    []string
+	mu               sync.Mutex
+	up               bool
+	contract, digest string
+	paths            []string
 }
 
 func newProbedRecognizer(t *testing.T, up bool, contract string) *probedRecognizer {
 	t.Helper()
-	p := &probedRecognizer{up: up, contract: contract}
+	p := &probedRecognizer{up: up, contract: contract, digest: probedDigest}
 	p.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		p.paths = append(p.paths, r.Method+" "+r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
-		if !p.up {
+		switch {
+		case r.URL.Path != "/v2/info":
+			w.WriteHeader(http.StatusNotFound)
+		case !p.up:
 			w.WriteHeader(http.StatusServiceUnavailable)
 			_, _ = io.WriteString(w, `{"error":{"code":"not_ready","message":"starting"}}`)
-			return
+		default:
+			_, _ = io.WriteString(w, `{"contract":"`+p.contract+`","engine":{"name":"pandokos-recognizer","version":"1.0.0"},`+
+				`"digest":"`+p.digest+`","model":{"name":"`+probedModel+`","digest":"`+probedDigest+`"},`+
+				`"languages":{"it":{"roles":true,"similar":true}},"countries":["IT"],`+
+				`"kinds":{"person":{"level":"measured","measured":["it-IT"]},"tax_code":{"level":"declared","countries":["IT"]}},`+
+				`"limits":{"max_body_bytes":1048576,"max_texts":256,"max_text_chars":20000,"max_total_chars":60000,"max_candidates":1000}}`)
 		}
-		_, _ = io.WriteString(w, `{"contract":"`+p.contract+`","engine":{"name":"pandokos-recognizer","version":"0.7.0"},`+
-			`"model":{"name":"`+probedModel+`","digest":"`+probedDigest+`"},"languages":["it"],"kinds":["person","address","other"],`+
-			`"parameters":{"part_chars":400,"part_overlap":80,"floor":0.05},`+
-			`"limits":{"max_body_bytes":1048576,"max_texts":256,"max_text_chars":20000,"max_total_chars":60000}}`)
 	}))
 	t.Cleanup(p.Close)
 	return p
@@ -57,6 +63,13 @@ func (p *probedRecognizer) bringUp() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.up = true
+}
+
+// replace is the recognizer after another one took its place at the same address.
+func (p *probedRecognizer) replace(digest string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.digest = digest
 }
 
 func (p *probedRecognizer) requests() []string {
@@ -127,7 +140,7 @@ func probeGoroutines() int {
 	return count
 }
 
-var recognizerLines = []string{"recognizer available", "recognizer unavailable", "recognizer model changed", "recognizer request failed"}
+var recognizerLines = []string{"recognizer available", "recognizer unavailable", "recognizer changed", "recognizer request failed"}
 
 func ready(t *testing.T, health string) (int, string) {
 	t.Helper()
@@ -141,7 +154,7 @@ func ready(t *testing.T, health string) (int, string) {
 }
 
 // TestRecognizerAbsent is T-1883: without an address nothing of the recognizer exists: no goroutine of a probe,
-// no instrument, no line, no name list loaded, the readiness unchanged. The control shows that each of these is
+// no instrument, no line, the readiness unchanged. The control shows that each of these is
 // seen when there is one.
 func TestRecognizerAbsent(t *testing.T) {
 	t.Run("without an address", func(t *testing.T) {
@@ -159,9 +172,6 @@ func TestRecognizerAbsent(t *testing.T) {
 				t.Errorf("%d lines %q", n, line)
 			}
 		}
-		if names.Loaded() {
-			t.Error("the name lists were loaded")
-		}
 		if _, body := ready(t, health); strings.Contains(body, "recognizer") {
 			t.Errorf("/readyz names the recognizer: %s", body)
 		}
@@ -171,7 +181,7 @@ func TestRecognizerAbsent(t *testing.T) {
 	})
 
 	t.Run("the control, with an address", func(t *testing.T) {
-		f := newProbedRecognizer(t, true, "1.0")
+		f := newProbedRecognizer(t, true, "2.0")
 		p, _, metrics := recognizerServe(t, "gateway,admin,worker", "PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_ADDRESS="+f.URL)
 		testutil.Eventually(t, 10*time.Second, "the first probe", func() bool { return len(p.logs.Find(t, "recognizer available")) > 0 })
 		if probeGoroutines() == 0 {
@@ -198,7 +208,7 @@ func TestRecognizerProbe(t *testing.T) {
 	}
 
 	t.Run("down, then up", func(t *testing.T) {
-		f := newProbedRecognizer(t, false, "1.0")
+		f := newProbedRecognizer(t, false, "2.0")
 		// A gateway alone is not ready until it has seen a worker, whatever the recognizer does.
 		p, health, metrics := recognizerServe(t, "gateway,worker", address+f.URL)
 		unavailable(t, p, "unavailable")
@@ -209,7 +219,7 @@ func TestRecognizerProbe(t *testing.T) {
 		f.bringUp()
 		testutil.Eventually(t, 45*time.Second, "recognizer available", func() bool { return len(p.logs.Find(t, "recognizer available")) > 0 })
 		l := p.logs.Find(t, "recognizer available")[0]
-		if l["level"] != "INFO" || l["model"] != probedModel || l["model_digest"] != probedDigest || l["contract"] != "1.0" {
+		if l["level"] != "INFO" || l["model"] != probedModel || l["digest"] != probedDigest || l["contract"] != "2.0" {
 			t.Errorf("the line: %v", l)
 		}
 		if got := upMetric(metrics()); got != "1" {
@@ -218,8 +228,17 @@ func TestRecognizerProbe(t *testing.T) {
 		if n := len(p.logs.Find(t, "recognizer unavailable")); n != 1 {
 			t.Errorf("recognizer unavailable %d times, want once", n)
 		}
+		if n := len(p.logs.Find(t, "recognizer changed")); n != 0 {
+			t.Errorf("%d lines recognizer changed before it changed", n)
+		}
+		f.replace(otherDigest)
+		testutil.Eventually(t, 45*time.Second, "recognizer changed", func() bool { return len(p.logs.Find(t, "recognizer changed")) > 0 })
+		l = p.logs.Find(t, "recognizer changed")[0]
+		if l["level"] != "WARN" || l["previous_digest"] != probedDigest || l["digest"] != otherDigest {
+			t.Errorf("the line: %v", l)
+		}
 		for _, r := range f.requests() {
-			if r != "GET /v1/info" {
+			if r != "GET /v2/info" {
 				t.Errorf("the probe sent %s", r)
 			}
 		}
@@ -229,9 +248,10 @@ func TestRecognizerProbe(t *testing.T) {
 		contract, extra, outcome string
 		roles                    string
 	}{
-		"another major":   {"2.0", "", "contract_mismatch", "admin"},
-		"another digest":  {"1.0", "PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_MODEL_DIGEST=sha256:" + strings.Repeat("cd", 32), "model_mismatch", "gateway,admin,worker"},
-		"the same digest": {"1.0", "PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_MODEL_DIGEST=" + probedDigest, "", "gateway,admin,worker"},
+		"another major":        {"3.0", "", "contract_mismatch", "admin"},
+		"a contract of before": {"1.0", "", "contract_mismatch", "admin"},
+		"another digest":       {"2.0", "PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_DIGEST=" + otherDigest, "digest_mismatch", "gateway,admin,worker"},
+		"the same digest":      {"2.0", "PANDOKOS_PSEUDONYMIZATION_RECOGNIZER_DIGEST=" + probedDigest, "", "gateway,admin,worker"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newProbedRecognizer(t, true, c.contract)
@@ -255,7 +275,7 @@ func TestRecognizerProbe(t *testing.T) {
 	}
 
 	t.Run("a worker does not probe", func(t *testing.T) {
-		f := newProbedRecognizer(t, true, "1.0")
+		f := newProbedRecognizer(t, true, "2.0")
 		p, health, metrics := recognizerServe(t, "worker", address+f.URL)
 		testutil.Eventually(t, 30*time.Second, "ready", func() bool { code, _ := ready(t, health); return code == 200 })
 		time.Sleep(2 * time.Second)
