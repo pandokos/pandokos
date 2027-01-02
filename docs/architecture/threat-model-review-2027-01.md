@@ -27,7 +27,7 @@ read that part as it was before release 1.0 changed it, and it stays the record 
 - **Fifteen findings, F-128 to F-142: one high, four medium, ten low.** None is critical.
 - **The five above low are corrected.** In short: a token could come back as another value (F-128, F-129, F-131), and a name could leave in
   clear, in part (F-130) or whole (F-132). None was in a release.
-- **The ten low ones are limits, or sentences that were wrong.** The documents now state them. The maintainer has not accepted them one by one.
+- **The ten low ones are limits, or sentences that were wrong.** The documents now state them. The maintainer accepted them together, not one by one, on 2027-01-02.
 - **The stop of the upgrade holds**: no way was found for a policy or a stored value of 0.x to enter 1.0. The numbers of old tokens did get through (F-128).
 - **No way was found from one tenant to the data of another, and no personal value in a log or an error**, in what was tried. Part of both was
   checked by reading only.
@@ -183,7 +183,7 @@ Every row and every described finding of the assessment of December 2026, and of
 ## Residual exposures
 
 Those of the [assessment](threat-model-review-2026-12e.md#residual-exposures) stay, with their dates. This review adds the ones below. **The
-maintainer has not accepted them with a date.**
+maintainer accepted those that carry a finding number on 2027-01-02, with the other low findings.**
 
 - **What the recognizer misses leaves in clear**, and a recognizer that lies by leaving values out cannot be noticed. Run it by the digest of its image.
 - A faulty recognizer can give two values one token (F-138).
