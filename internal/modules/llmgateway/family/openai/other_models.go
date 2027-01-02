@@ -24,10 +24,11 @@ const (
 	toolModelMember    = "model"
 	toolSettingModel   = "parameters.model"
 	toolSettingsModels = "parameters.analysis_models"
+	toolSVGModel       = "svg.model"
 )
 
 // ToolModels are the members of a tool that name a model.
-var ToolModels = []string{toolModelMember, toolSettingModel, toolSettingsModels}
+var ToolModels = []string{toolModelMember, toolSettingModel, toolSettingsModels, toolSVGModel}
 
 // toolNode is a value on the way of ToolPlaces: the paths that begin alike share it.
 type toolNode struct {
@@ -144,7 +145,8 @@ func toolsModel(c *family.Cursor) string {
 }
 
 // toolModel reads a tool and returns how it names a model, or "". What a function or a custom tool holds is
-// content, and so is a definition without a type. The model of an image tool makes the images and answers nothing.
+// content, and so is a definition without a type. The model of an image tool makes the images and answers nothing;
+// the one of its "svg" is a language model that writes the file, and it is refused.
 // The type may come after what it decides about, and a second type hides none.
 func toolModel(c *family.Cursor) string {
 	if c.Next() != '{' {
@@ -153,7 +155,7 @@ func toolModel(c *family.Cursor) string {
 	}
 	c.Step()
 	var ran, notImages bool // a type of a tool that is not the caller's; one that is not an image tool's
-	var own, inside string
+	var own, svg, inside string
 	keep := func(to *string, name string) {
 		if *to == "" {
 			*to = name
@@ -172,6 +174,15 @@ func toolModel(c *family.Cursor) string {
 		case family.SameName(name, "model") && c.Next() != 'n':
 			keep(&own, toolModelMember)
 			c.Skip()
+		case family.SameName(name, "svg") && c.Next() == '{':
+			c.Step()
+			for c.Next() != '}' {
+				if family.SameName(c.Text(), "model") && c.Next() != 'n' {
+					keep(&svg, toolSVGModel)
+				}
+				c.Skip()
+			}
+			c.Step()
 		case family.SameName(name, "tools"):
 			keep(&inside, toolsModel(c))
 		case family.SameName(name, "parameters") && c.Next() == '{':
@@ -201,6 +212,8 @@ func toolModel(c *family.Cursor) string {
 		return ""
 	case notImages && own != "":
 		return own
+	case svg != "":
+		return svg
 	}
 	return inside
 }

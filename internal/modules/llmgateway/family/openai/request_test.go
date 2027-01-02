@@ -331,6 +331,8 @@ func FuzzParseRequest(f *testing.F) {
 	f.Add([]byte(`{"model":"m","tools":[{"type":"function","parameters":{"model":{}}},{"type":"x","parameters":{"model":null,"tools":[{"type":"y"}]}}]}`), uint8(0))
 	f.Add([]byte(`{"model":"m","tools":[{"parameters":{"analysis_models":["n"]},"type":"x"}]}`), uint8(0))
 	f.Add([]byte(`{"model":"m","input":[{"tools":[{"type":"namespace","tools":[{"type":"x","model":"n"}]}]}]}`), uint8(1))
+	f.Add([]byte(`{"model":"m","tools":[{"type":"image_generation","model":"i","svg":{"model":null,"reasoning":{}}}]}`), uint8(0))
+	f.Add([]byte(`{"model":"m","tools":[{"svg":{"model":"n"},"type":"image_generation","model":"i"}]}`), uint8(1))
 	f.Fuzz(func(t *testing.T, in []byte, which uint8) {
 		op := []string{OperationChatCompletions, OperationResponses, OperationEmbeddings}[int(which)%3]
 		orig := append([]byte(nil), in...)

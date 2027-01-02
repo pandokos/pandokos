@@ -54,6 +54,9 @@ func TestOtherModelMembers(t *testing.T) {
 		{"two types, the first a function", `"tools":[{"type":"function","type":"openrouter:advisor","parameters":{"model":"n"}}]`, "tools[].parameters.model"},
 		{"two types, the last a function", `"tools":[{"type":"openrouter:advisor","type":"function","parameters":{"model":"n"}}]`, "tools[].parameters.model"},
 		{"two types, one an image tool", `"tools":[{"type":"image_generation","Type":"openrouter:advisor","parameters":{"model":"n"}}]`, "tools[].parameters.model"},
+		{"an image tool, the model that writes the SVG", `"tools":[{"type":"image_generation","svg":{"model":"n"}}]`, "tools[].svg.model"},
+		{"an image tool with both models, its type last", `"tools":[{"model":"i","SVG":{"reasoning":{},"Model":"n"},"type":"image_generation"}]`, "tools[].svg.model"},
+		{"two svg, null last", `"tools":[{"type":"image_generation","svg":{"model":"n"},"svg":null}]`, "tools[].svg.model"},
 		{"two parameters, null last", `"tools":[{"type":"openrouter:advisor","parameters":{"model":"n"},"parameters":null}]`, "tools[].parameters.model"},
 		{"two models, null last", `"tools":[{"type":"openrouter:advisor","parameters":{"model":"n","model":null}}]`, "tools[].parameters.model"},
 		{"two tools members", `"tools":[{"type":"openrouter:advisor","parameters":{"model":"n"}}],"tools":[]`, "tools[].parameters.model"},
@@ -81,6 +84,7 @@ func TestOtherModelOfAToolInTheInput(t *testing.T) {
 	for body, member := range map[string]string{
 		`{"model":"m","input":["x",{"role":"user","content":"hi"},{"type":"additional_tools","tools":[{"type":"openrouter:advisor","parameters":{"model":"n"}}]}]}`: "input[].tools[].parameters.model",
 		`{"model":"m","input":[{"type":"tool_search_output","tools":[{"type":"some_future_tool","model":"n"}]}]}`:                                                   "input[].tools[].model",
+		`{"model":"m","input":[{"type":"additional_tools","tools":[{"type":"image_generation","svg":{"model":"n"}}]}]}`:                                             "input[].tools[].svg.model",
 	} {
 		if _, err := openai.ParseOperation(openai.OperationResponses, []byte(body)); family.InvalidMember(err) != member {
 			t.Errorf("%s: %v, member %q, want %q", body, err, family.InvalidMember(err), member)
@@ -108,6 +112,8 @@ func TestOtherModelMembersAccepted(t *testing.T) {
 		`{"model":"m","input":[{"type":"function_call","name":"f","arguments":"{\"tools\":[{\"type\":\"x\",\"model\":\"n\"}]}"}]}`,
 		`{"model":"m","moderation":{"model":"n"}}`,
 		`{"model":"m","input":[{"type":"additional_tools","tools":[{"type":"image_generation","model":"n"}]}]}`,
+		`{"model":"m","tools":[{"type":"image_generation","svg":{"model":null,"reasoning":{"effort":"low"}}},{"type":"image_generation","svg":null}]}`,
+		`{"model":"m","tools":[{"type":"function","name":"f","svg":{"model":"n"}}]}`,
 		`{"model":"m","metadata":{"models":"n","fallbacks":"n"}}`,
 		`{"model":"m","preset":null,"context_window_fallbacks":null,"context_window_fallback_dict":null,"content_policy_fallbacks":null,"user_config":null}`,
 		`{"model":"m","router_settings_override":{"fallbacks":null,"num_retries":2},"extra_body":{"models":null,"top_k":1}}`,
