@@ -52,9 +52,11 @@ In the order they were taken.
 | 2027-01-01 | Epic 10 is not reopened; three things are proved again in 17.4 |
 | 2027-01-01 | Identity and sessions stay not assessed |
 
-## Decisions to confirm
+<a id="decisions-to-confirm"></a>
 
-Taken without the maintainer. Each can still be changed before the tag.
+## Decisions confirmed on 2027-01-02
+
+Taken during the sprints without the maintainer, who confirmed all of them as they are on 2027-01-02, after `v1.0.0-rc.1`.
 
 | From | Decision |
 |---|---|
@@ -113,5 +115,5 @@ sprints left as not measured were taken there on 2027-01-01. They are on the [re
 
 ## Maintainer actions
 
-Those of the release, the open points among them, are on its
+Those of the release are on its
 [page](../../releases/v1.0.0.md#maintainer-actions-outside-the-repository).
